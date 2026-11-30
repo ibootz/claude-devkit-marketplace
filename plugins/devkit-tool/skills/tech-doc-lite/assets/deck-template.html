@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-kind="{{KIND}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/* 配色与 devkit-svg-diagram 的 mac 主题同源：同一份汇报里 CSS 组件与 svg-diagram 图看起来是一套 */
+:root{
+  --ink:#1d1d1f; --ink2:#3a3a3c; --muted:#6e6e73; --line:#e5e5ea; --bg:#f5f5f7; --paper:#fff;
+  --blue:#0a84ff; --blue-s:#e8f1fd; --blue-b:#cfe0f7; --blue-d:#0060c7;
+  --green:#248a3d; --green-s:#e4f5e9; --green-b:#c7e7d0;
+  --amber:#9a6700; --amber-s:#fdf3dc; --amber-b:#f1dfb3;
+  --rose:#d70015; --rose-s:#fde8e7; --rose-b:#f4c9c6;
+  --violet:#7d4fe0; --violet-s:#efe9fb; --violet-b:#dcd0f5;
+  --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",system-ui,sans-serif;
+  --mono:"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#e8e8ed;font-family:var(--font);color:var(--ink)}
+
+/* ---------- 默认：滚动阅读（无 JS、钉钉预览、打印时也是这个样子） ---------- */
+#stage{width:1280px;margin:24px auto;counter-reset:pg}
+.slide{position:relative;width:1280px;height:720px;margin:0 auto 28px;padding:64px 72px 52px;background:var(--paper);
+  border-radius:10px;box-shadow:0 6px 28px rgba(0,0,0,.08);overflow:hidden;counter-increment:pg}
+.slide::after{content:counter(pg);position:absolute;right:28px;bottom:16px;font-size:12px;color:var(--muted)}
+.chrome,#notes,#nav{display:none}
+
+/* ---------- 翻页模式（JS 给 <html> 加 .deck） ---------- */
+html.deck,html.deck body{height:100%;overflow:hidden;background:#1c1c1e}
+html.deck #viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+html.deck #stage{position:relative;width:1280px;height:720px;margin:0;transform-origin:center center}
+html.deck .slide{position:absolute;inset:0;margin:0;display:none;box-shadow:0 20px 60px rgba(0,0,0,.45);border-radius:6px}
+html.deck .slide.active{display:block}
+html.deck .slide::after{display:none}
+html.deck .chrome{display:block}
+html.deck #nav{display:flex}
+.crumb{position:absolute;top:18px;left:72px;right:110px;display:flex;gap:6px;font-size:12px;color:var(--muted);z-index:2}
+.crumb:empty{display:none}
+.crumb span{padding:3px 10px;border-radius:999px;background:var(--bg);white-space:nowrap}
+.crumb span.on{background:var(--blue);color:#fff;font-weight:600}
+.crumb span.done{background:var(--blue-s);color:var(--blue-d)}
+.pageno{position:absolute;right:28px;top:20px;font-size:12px;color:var(--muted);z-index:2}
+.progress{position:absolute;left:0;bottom:0;height:4px;background:var(--blue);transition:width .2s;z-index:2}
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:rgba(28,28,30,.95);color:#e5e5ea;
+  font-size:16px;line-height:1.7;padding:14px 28px 18px;z-index:5}
+html.deck #notes.show{display:block}
+#notes h4{margin:0 0 6px;font-size:13px;color:#9ecbff;font-weight:600}
+#notes ul{margin:0;padding-left:20px}
+#nav{position:fixed;right:14px;bottom:12px;gap:6px;z-index:6;opacity:.15;transition:opacity .2s}
+#nav:hover,#nav:focus-within{opacity:1}
+#nav button{background:#2c2c2e;color:#e5e5ea;border:1px solid #3a3a3c;border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;font-family:var(--font)}
+#nav button:hover{background:#3a3a3c}
+
+/* ---------- 打印 / 导出 PDF：一页一张 ---------- */
+@media print{
+  @page{size:1280px 720px;margin:0}
+  html,body{background:#fff!important;height:auto!important;overflow:visible!important}
+  #viewport{position:static!important;display:block!important}
+  #stage{transform:none!important;zoom:1!important;width:1280px!important;height:auto!important;margin:0!important}
+  .slide{display:block!important;position:relative!important;margin:0!important;border-radius:0!important;box-shadow:none!important;break-after:page}
+  .chrome,#notes,#nav{display:none!important}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+/* ---------- 文字 ---------- */
+h1{font-size:44px;line-height:1.25;margin:0 0 18px;letter-spacing:.5px}
+h2{font-size:34px;line-height:1.3;margin:0 0 10px}
+.lead{font-size:20px;line-height:1.55;color:var(--ink2);margin:0 0 26px}
+.lead b{color:var(--blue-d)}
+.src{position:absolute;left:72px;right:110px;bottom:14px;font-size:12px;line-height:1.4;color:var(--muted)}
+aside.notes{display:none}
+.tbd{display:inline-block;background:var(--amber-s);color:var(--amber);border:1px solid #e0b040;border-radius:4px;font-size:12px;font-weight:700;padding:0 6px;margin-left:6px;vertical-align:2px;line-height:18px;white-space:nowrap}
+.tag{display:inline-block;border-radius:4px;font-size:12px;font-weight:700;padding:0 6px;line-height:20px;background:var(--bg);color:var(--ink2)}
+.tag.blue{background:var(--blue-s);color:var(--blue-d)} .tag.green{background:var(--green-s);color:var(--green)}
+.tag.amber{background:var(--amber-s);color:var(--amber)} .tag.rose{background:var(--rose-s);color:var(--rose)} .tag.violet{background:var(--violet-s);color:var(--violet)}
+.hl{color:var(--blue-d);font-weight:700} .hl.rose{color:var(--rose)} .hl.green{color:var(--green)} .hl.amber{color:var(--amber)}
+
+/* ---------- 封面 ---------- */
+.slide.cover{padding:150px 96px 52px 110px}
+.slide.cover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:14px;background:var(--blue)}
+.cover .kicker{display:inline-block;background:var(--blue-s);color:var(--blue-d);border-radius:6px;font-size:15px;font-weight:700;padding:3px 12px;margin-bottom:22px}
+.cover .sub{font-size:22px;line-height:1.5;color:var(--ink2);margin:0}
+.cover .meta{position:absolute;left:110px;bottom:56px;font-size:15px;color:var(--muted);line-height:1.8}
+
+/* ---------- 一页结论 ---------- */
+.bluf{font-size:30px;font-weight:700;line-height:1.45;border-left:6px solid var(--blue);padding:4px 0 4px 22px;margin:8px 0 30px}
+.bluf b{color:var(--blue-d)}
+
+/* ---------- 栅格与卡片 ---------- */
+.grid2,.grid3,.grid4{display:grid;gap:20px;align-items:stretch}
+.grid2{grid-template-columns:repeat(2,1fr)} .grid3{grid-template-columns:repeat(3,1fr)} .grid4{grid-template-columns:repeat(4,1fr)}
+.card{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:22px 24px}
+.card h3{font-size:22px;line-height:1.35;margin:0 0 10px}
+.card p,.card li{font-size:18px;line-height:1.6;margin:0;color:var(--ink2)}
+.card p+p{margin-top:8px}
+.card ul{margin:0;padding-left:20px}
+.card li+li{margin-top:4px}
+.card .idx{display:inline-block;font-size:48px;font-weight:800;line-height:1;color:var(--blue);margin-bottom:10px}
+.card.blue{background:var(--blue-s);border-color:var(--blue-b)} .card.green{background:var(--green-s);border-color:var(--green-b)}
+.card.amber{background:var(--amber-s);border-color:var(--amber-b)} .card.rose{background:var(--rose-s);border-color:var(--rose-b)}
+.card.violet{background:var(--violet-s);border-color:var(--violet-b)}
+.card.rec{border:3px solid var(--blue);background:var(--blue-s)}
+.card.rec::before{content:"推荐";position:absolute;top:-12px;right:18px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;border-radius:999px;padding:2px 12px}
+.card .foot{margin-top:12px;font-size:15px;color:var(--muted)}
+
+/* ---------- 大数字 ---------- */
+.kpis{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:20px;margin:4px 0 0}
+.kpi{background:var(--bg);border-radius:16px;padding:24px 26px}
+.kpi .num{font-size:64px;font-weight:800;line-height:1.05;color:var(--blue)}
+.kpi .num small{font-size:24px;font-weight:700;margin-left:4px}
+.kpi .label{font-size:18px;line-height:1.5;color:var(--ink2);margin-top:10px}
+.kpi.green .num{color:var(--green)} .kpi.amber .num{color:var(--amber)} .kpi.rose .num{color:var(--rose)} .kpi.violet .num{color:var(--violet)}
+
+/* ---------- 步骤条 ---------- */
+.steps{display:flex;list-style:none;margin:6px 0 0;padding:0}
+.steps li{flex:1;position:relative;background:var(--bg);padding:22px 26px 22px 42px;margin-right:-8px;
+  clip-path:polygon(0 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,0 100%,20px 50%)}
+.steps li:first-child{padding-left:26px;clip-path:polygon(0 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,0 100%)}
+.steps li b{display:block;font-size:21px;line-height:1.4}
+.steps li span{display:block;font-size:16px;line-height:1.5;color:var(--muted);margin-top:4px}
+.steps li.on{background:var(--blue-s)} .steps li.on b{color:var(--blue-d)}
+.steps li.warn{background:var(--amber-s)} .steps li.bad{background:var(--rose-s)}
+
+/* ---------- 时间线 ---------- */
+.timeline{list-style:none;display:flex;margin:18px 0 0;padding:0;position:relative}
+.timeline::before{content:"";position:absolute;left:10px;right:0;top:9px;height:3px;background:var(--line)}
+.timeline li{flex:1;position:relative;padding:36px 16px 0 0}
+.timeline li::before{content:"";position:absolute;top:0;left:0;width:20px;height:20px;border-radius:50%;background:#fff;border:4px solid var(--blue)}
+.timeline li.done::before{background:var(--blue)}
+.timeline li.risk::before{border-color:var(--rose)}
+.timeline .date{display:block;font-size:19px;font-weight:700}
+.timeline .what{display:block;font-size:17px;line-height:1.5;color:var(--ink2);margin-top:4px}
+
+/* ---------- 表格 ---------- */
+table.t{border-collapse:collapse;width:100%;font-size:18px}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:12px 14px;text-align:left;vertical-align:top;line-height:1.5}
+table.t th{background:var(--bg);color:var(--ink2);font-weight:700}
+table.t .rec{background:var(--blue-s)}
+table.t th.rec::after{content:"推荐";margin-left:6px;background:var(--blue);color:#fff;font-size:12px;border-radius:999px;padding:1px 8px}
+.yes{color:var(--green);font-weight:700} .no{color:var(--rose);font-weight:700}
+
+/* ---------- 要拍板 ---------- */
+.ask{background:var(--amber-s);border:1px solid var(--amber-b);border-radius:16px;padding:20px 26px}
+.ask h3{margin:0 0 10px;font-size:22px;color:var(--amber)}
+.ask ol,.ask ul{margin:0;padding-left:22px}
+.ask li{font-size:19px;line-height:1.6;color:var(--ink)}
+.ask li+li{margin-top:6px}
+
+/* ---------- 引文与图 ---------- */
+.quote{border-left:4px solid var(--blue);background:var(--blue-s);padding:14px 18px;border-radius:0 8px 8px 0;font-size:18px;line-height:1.6;color:var(--ink2);margin:0 0 16px}
+.quote small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+figure.fig{margin:0;display:flex;justify-content:center}
+figure.fig img{display:block;max-width:100%;max-height:450px;object-fit:contain}
+.slide.appendix figure.fig img{max-height:560px}
+.mono{font-family:var(--mono)}
+/* 同一页里两块视觉上下相邻时留出间距 */
+.slide > :is(.grid2,.grid3,.grid4,.kpis,.steps,.timeline,table.t,.ask,figure.fig,.quote,.card) + :is(.grid2,.grid3,.grid4,.kpis,.steps,.timeline,table.t,.ask,figure.fig,.quote,.card){margin-top:24px}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+
+<!-- 幻灯片写在这里：每页一个 <section class="slide">，页型与组件见 references/pages.md -->
+{{SLIDES}}
+
+<div class="crumb chrome" id="crumb"></div>
+<div class="pageno chrome" id="pageno"></div>
+<div class="progress chrome" id="progress"></div>
+</div></div>
+
+<div id="notes"><h4 id="notesTitle">讲稿备注</h4><div id="notesBody"></div></div>
+<div id="nav"><button id="prev" type="button">‹ 上一页</button><button id="modeBtn" type="button">滚动阅读 S</button><button id="notesBtn" type="button">备注 N</button><button id="next" type="button">下一页 ›</button></div>
+
+<script>
+/* 翻页 ←→ / 空格 / PageUp PageDown；N 讲稿备注；F 全屏；S 在翻页与滚动阅读之间切换。
+   URL 加 ?mode=scroll 直接进滚动阅读，加 ?notes=1 默认展开备注，#3 定位到第 3 页。
+   不执行 JS 的环境（部分网盘与 IM 预览）停在滚动阅读，所有页照常可读。 */
+(function(){
+  var root=document.documentElement, stage=document.getElementById('stage');
+  var slides=[].slice.call(document.querySelectorAll('#stage > .slide'));
+  if(!slides.length) return;
+  var crumb=document.getElementById('crumb'), pageno=document.getElementById('pageno'), prog=document.getElementById('progress');
+  var notes=document.getElementById('notes'), notesBody=document.getElementById('notesBody'), notesTitle=document.getElementById('notesTitle');
+  var modeBtn=document.getElementById('modeBtn'), vp=document.getElementById('viewport');
+  var secs=[];
+  slides.forEach(function(s,i){ s.id=s.id||('p'+(i+1)); var n=s.getAttribute('data-sec'); if(n&&secs.indexOf(n)<0) secs.push(n); });
+  var q=location.search, mode=/[?&]mode=scroll/.test(q)?'scroll':'deck';
+  var h=parseInt((location.hash||'').slice(1),10), cur=isNaN(h)?0:Math.max(0,Math.min(slides.length-1,h-1));
+  function fit(){
+    if(mode==='deck'){
+      /* 备注展开时把页面缩进备注上方，不让备注盖住页脚 */
+      var nh=notes.classList.contains('show')?notes.offsetHeight:0;
+      vp.style.bottom=nh+'px'; stage.style.zoom='';
+      stage.style.transform='scale('+(Math.min(innerWidth/1280,(innerHeight-nh)/720)*0.98)+')';
+    } else { vp.style.bottom=''; stage.style.transform=''; stage.style.zoom=Math.min(1,(innerWidth-32)/1280); }
+  }
+  function toggleNotes(){ notes.classList.toggle('show'); fit(); }
+  function show(i){
+    i=Math.max(0,Math.min(slides.length-1,i));
+    slides[cur].classList.remove('active'); cur=i;
+    var sl=slides[cur]; sl.classList.add('active');
+    var sec=sl.getAttribute('data-sec'), k=secs.indexOf(sec);
+    crumb.innerHTML=(sec&&!sl.classList.contains('cover'))?secs.map(function(n,j){
+      return '<span class="'+(j===k?'on':(j<k?'done':''))+'">'+n+'</span>'; }).join(''):'';
+    pageno.textContent=(cur+1)+' / '+slides.length;
+    prog.style.width=((cur+1)/slides.length*100)+'%';
+    var n=sl.querySelector('aside.notes');
+    notesTitle.textContent='讲稿备注 · 第 '+(cur+1)+' 页';
+    notesBody.innerHTML=n?n.innerHTML:'<p>（本页无备注）</p>';
+    if(notes.classList.contains('show')) fit();
+    if(location.hash!=='#'+(cur+1)) history.replaceState(null,'','#'+(cur+1));
+  }
+  function setMode(m){
+    mode=m; root.classList.toggle('deck',m==='deck');
+    modeBtn.textContent=m==='deck'?'滚动阅读 S':'翻页 S';
+    fit();
+    if(m==='deck') show(cur); else slides[cur].scrollIntoView();
+  }
+  function curInView(){
+    var best=0, d=Infinity;
+    slides.forEach(function(s,i){ var t=Math.abs(s.getBoundingClientRect().top); if(t<d){d=t;best=i;} });
+    return best;
+  }
+  document.addEventListener('keydown',function(e){
+    if(e.metaKey||e.ctrlKey||e.altKey) return;
+    var k=e.key;
+    if(k==='s'||k==='S'){ if(mode==='scroll') cur=curInView(); setMode(mode==='deck'?'scroll':'deck'); return; }
+    if(k==='f'||k==='F'){ if(!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); return; }
+    if(mode!=='deck') return;
+    if(e.repeat) return;
+    if(k==='ArrowRight'||k==='PageDown'||k===' '||k==='ArrowDown'){e.preventDefault();show(cur+1)}
+    else if(k==='ArrowLeft'||k==='PageUp'||k==='ArrowUp'){e.preventDefault();show(cur-1)}
+    else if(k==='Home'){show(0)} else if(k==='End'){show(slides.length-1)}
+    else if(k==='n'||k==='N'){toggleNotes()}
+  });
+  document.getElementById('prev').onclick=function(){show(cur-1)};
+  document.getElementById('next').onclick=function(){show(cur+1)};
+  document.getElementById('notesBtn').onclick=function(){ if(mode==='deck') toggleNotes(); };
+  modeBtn.onclick=function(){ setMode(mode==='deck'?'scroll':'deck'); };
+  window.addEventListener('resize',fit);
+  window.addEventListener('beforeprint',function(){ stage.style.transform=''; stage.style.zoom=''; });
+  window.addEventListener('afterprint',fit);
+  if(/[?&]notes=1/.test(q)) notes.classList.add('show');
+  slides[cur].classList.add('active');
+  setMode(mode);
+})();
+</script>
+</body>
+</html>

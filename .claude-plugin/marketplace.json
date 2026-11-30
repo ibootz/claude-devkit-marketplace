@@ -41,8 +41,8 @@
       "name": "devkit-tool",
       "source": "./plugins/devkit-tool",
       "category": "Development",
-      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、话题可视化、技术文档写法、新事物认知与为我所用等 16 技能",
-      "version": "6.45.0"
+      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、话题可视化、技术文档与汇报稿、新事物认知与为我所用等 17 技能",
+      "version": "6.46.0"
     },
     {
       "name": "devkit-spec",

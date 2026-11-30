@@ -1,6 +1,6 @@
 ---
 name: tech-doc
-description: "写给人读的技术文档：先判类型套骨架，按「零上下文读者也读得懂」写正文、按图文分工配图，交付前逐条自检；交付 md（带 figures/）或图片内嵌的单文件 HTML。新写、大改、评审受众含人的文档（方案、调研 / 分析报告、架构说明、README、操作指南、教程、设计文档）前调用。写给 AI 的 skill / CLAUDE.md 走 writing-for-agents。"
+description: "写给人读的技术文档：先判类型套骨架，按「零上下文读者也读得懂」写正文、按图文分工配图，交付前逐条自检；交付 md（带 figures/）或图片内嵌的单文件 HTML。新写、大改、评审受众含人的文档（方案、调研 / 分析报告、架构说明、README、操作指南、教程、设计文档）前调用。写给 AI 的 skill / CLAUDE.md 走 writing-for-agents；给上级的精简汇报稿走 tech-doc-lite。"
 when_to_use: "触发词：写文档 / 出一份报告 / 整理成文档 / 写方案 / 写导读 / 写 README / 改文档 / 这文档看不懂 / 评审这份文档 / 出个 HTML 版 / 写成单个 HTML / 图片打包进文件发给别人。devkit-discipline 判定 md 受众含人时点名调用。"
 ---
 
@@ -14,6 +14,8 @@ when_to_use: "触发词：写文档 / 出一份报告 / 整理成文档 / 写方
 规则后的 【有出处】【推断】【判断】 标的是依据强度，来源与原文在 [`references/sources.md`](references/sources.md)。
 
 ## 第零步：定交付格式
+
+**先判是不是汇报稿**：用户要简版、精简版、汇报版、讲稿、一页看懂、做成 PPT，或明说拿去给上级汇报的，改调 `devkit-tool:tech-doc-lite`，本 skill 到此为止。只是有事等拍板的方案、设计文档，仍按本 skill 写。用户同时要完整版和汇报稿时，先按本 skill 写完整版，再调 tech-doc-lite 压成汇报稿。
 
 两种格式各自是第一公民：选 md 就写 md，选 HTML 就直接写 HTML，不互相转换。第一到第五步的规则对两者一样，只是落成不同的语法。
 
