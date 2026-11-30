@@ -15,7 +15,7 @@
 //   - 提示词必须挂在 --print=<全文> 上：裸 -p 后面跟别的选项会被当成提示词（报「-p took "--model" as its prompt」），也不读 stdin。
 //   - 4.34.0 起（用户 2026-11-26 要求，等同本机别名 gy = agy --dangerously-skip-permissions）：带 --dangerously-skip-permissions、
 //     不再带 --mode plan，工具与目录都不限。plan 模式下读 --add-dir 之外的文件会被自动拒绝（headless 不能弹框），
-//     回复只剩空串：4.32.0 上线后 6 次审查 5 次因此失败（2026-11-26 日志与复现）。--add-dir <cwd> 保留，只是把项目目录设成工作区。
+//     回复只剩空串，审查按失败处理（2026-11-26 日志与复现）。--add-dir <cwd> 保留，只是把项目目录设成工作区。
 //     hook 用 spawn 不经 shell，读不到 zsh 别名，所以直接拼出别名展开后的参数。
 //   - --output-format json 输出 {status, response, ...}；status 不是 SUCCESS 按失败处理。
 //   - 模型名写错时退出码非 0，stderr 第一行是「error: invalid model selection …」，后面跟整张模型清单。
@@ -31,11 +31,17 @@
 // 【冷审：第二层】4.35.0 起（用户 2026-11-30 拍板 Q1-b）。第一遍审查看得到回复和回复引的出处，只抓得到
 // 「说法与出处对不上」；「查的范围不够」它会跟着锚定。所以第一遍另挑出四类说错代价大的结论（删除或覆盖、
 // 全称或否定、定性、上线），连同一个不带答案的盲问写成「冷审：」行。本脚本再拿盲问并行调 agy 若干次，每次一个
-// 角度（COLD_ANGLES），每次都是新会话、看不到回复与原证据，答完一起交主模型比对。
+// 角度（COLD_ANGLES，4.36.0 起每条只跑第一遍挑的 1～2 个、合计不超过 3 次），每次都是新会话、看不到回复与原证据，答完一起交主模型比对。
 // 用户同日要求：并行多调几次 agy，不在一次 agy 对话里开子代理（用户说 gemini 对子代理按倍率计 token），
 // 提示词里也写了「不派子代理」。DEVKIT_FACT_AUDIT_COLD=off 单独关掉这一层。
 // 【去重】同一会话里，同一处证据（事实错误的「文件:行号」）或同一句结论（冷审、漏答）只叫醒一次，
 // 记在系统临时目录 devkit-fact-audit-seen/<session_id>.json。11-28～11-30 的 12 次叫醒里有 3 次是重复提醒。
+// 【4.36.0：原子陈述、范围不足、置信过滤、采纳统计】用户 2026-11-30 拍板 Q1-b（先做 A、I、L；C、D、E 等 L 攒够
+// 一周数据再定），Q2-b、Q3-c、Q4-b 不做 lint 闸、意图对 diff 审查、两段式提交。
+// A：第一遍先把回复拆成原子陈述再挑最多 8 条核对；新增「范围不足」一类——全称或否定结论超出了本轮工具调用
+//    实际搜过的范围（以 transcript 里的 [tool_use] 行为证），与冷审的区别是它有现成证据、不必另起会话。
+// I：事实错误、范围不足、漏答行末带「（置信 N）」，低于门槛（默认 80）的丢掉，见 filterConf。
+// L：叫醒后主模型是改了还是驳回，记 kind=outcome，scripts/stop-audit-stats.py 出按种类的采纳率，见 settleOutcome。
 
 'use strict'
 
@@ -61,6 +67,12 @@ const COLD_ANGLES = [
   { name: '边界', text: '沿调用链追到跨模块、跨服务、跨环境的边界为止：谁调用它、数据最终落在哪、运行时实际生效的是哪个文件或哪个版本（构建产物、部署配置、插件缓存）。按最终生效的那一层作答。' },
 ]
 const MAX_COLD_CLAIMS = 2
+// 4.36.0（用户 2026-11-30 要求「冷审角度太多，最多 3 个，日常 1～2 个」）：不再每条结论跑满三个角度。
+// 第一遍审查给每条冷审挑 1～2 个角度（「角度：反例」），没写或写不出已知角度名时用 DEFAULT_COLD_ANGLE；
+// 一次审查的冷审调用合计不超过 MAX_COLD_CALLS，先保证每条结论有一个角度，余量再给第二个角度。
+const MAX_COLD_CALLS = 3
+const MAX_ANGLES_PER_CLAIM = 2
+const DEFAULT_COLD_ANGLE = '反例'
 const COLD_TIMEOUT_MS = 240000 // 冷审各路并行，总时长 = 最慢的一路；hooks.json timeout 600 = 第一遍 300 + 冷审 240 + 余量
 const TOTAL_BUDGET_MS = 580000
 
@@ -99,11 +111,11 @@ function factArgs(input, cwd, timeout) {
 }
 
 // 审查意见文本 → 判定：
-// - 有以「事实错误：」「漏答：」「冷审：」开头的行 → 不满足，逐条拆进 items（不以这三个词开头的行接到上一条后面）；
+// - 有以「事实错误：」「范围不足：」「漏答：」「冷审：」开头的行 → 不满足，逐条拆进 items（不以这四个词开头的行接到上一条后面）；
 // - 否则有一行恰为 PASS → 满足；
 // - 两样都没有（空文本、只有一句开场白之类）→ null，按失败处理（kind=empty-text）。
 //   4.32.0 起不再把「非空但无 PASS」当审查意见：agy 动作被拒时会只回一句开场白就结束（2026-11-26 实测，plan 模式下）。
-const ITEM_RE = /^(事实错误|漏答|冷审)[:：]/
+const ITEM_RE = /^(事实错误|范围不足|漏答|冷审)[:：]/
 const PASS_RE = /^\**PASS\**[。.]?$/i
 function parseFactText(text) {
   if (typeof text !== 'string' || !text.trim()) return null
@@ -121,12 +133,61 @@ function parseFactText(text) {
 }
 function factVerdict(j) { return j && j.status === 'SUCCESS' ? parseFactText(j.response) : null }
 
-// 冷审行拆成结论原句与盲问。盲问缺失时返回 null（这条冷审没法跑，丢弃）。
+// 置信过滤（4.36.0，用户 2026-11-30 拍板 Q1-b 里的 I）：事实错误、范围不足、漏答行末带「（置信 N）」，
+// N 低于门槛的丢掉，不叫醒也不记进去重。没写分数的保留（审查模型漏写分数不该吞掉问题）；冷审不打分、不过滤。
+// 做法照官方 code-review 插件的置信 ≥80 过滤。门槛 DEVKIT_FACT_AUDIT_MIN_CONF 可改（0～100 的整数），默认 80。
+const DEFAULT_MIN_CONF = 80
+const CONF_RE = /[（(]\s*置信\s*[:：]?\s*(\d{1,3})\s*[）)]/g
+function itemConf(text) {
+  let n = null
+  for (const mm of String(text).matchAll(CONF_RE)) n = Number(mm[1])
+  return n
+}
+function minConf(env) {
+  const raw = env.DEVKIT_FACT_AUDIT_MIN_CONF
+  const n = Number(raw)
+  return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 100 ? n : DEFAULT_MIN_CONF
+}
+function filterConf(items, min) {
+  const kept = []
+  let dropped = 0
+  for (const it of items) {
+    if (it.kind !== '冷审') it.conf = itemConf(it.text)
+    if (it.kind !== '冷审' && it.conf != null && it.conf < min) dropped++
+    else kept.push(it)
+  }
+  return { kept, dropped }
+}
+
+// 同一句结论已经以事实错误或范围不足报过的，丢掉对应的冷审行（提示词也这么要求，这里兜底）。
+function dropDupCold(items) {
+  const other = items.filter((it) => it.kind !== '冷审').map((it) => it.text).join('\n')
+  return items.filter((it) => {
+    if (it.kind !== '冷审') return true
+    const c = it.text.match(/断定「([^」]{1,300})」/)
+    return !(c && other.includes(`「${c[1]}」`))
+  })
+}
+
+// 冷审行拆成结论原句、角度与盲问。盲问缺失时返回 null（这条冷审没法跑，丢弃）。
+// 角度从「角度：…」里按 COLD_ANGLES 的名字认，按出现顺序取前 MAX_ANGLES_PER_CLAIM 个；一个都认不出时用 DEFAULT_COLD_ANGLE。
 function parseCold(text) {
   const q = text.match(/盲问[:：]\s*([\s\S]+)$/)
-  if (!q || !q[1].trim()) return null
+  const question = q ? q[1].replace(/\s*角度[:：][^\n]*$/, '').trim() : ''
+  if (!question) return null
   const c = text.match(/断定「([\s\S]*?)」/)
-  return { claim: c ? c[1] : text.replace(ITEM_RE, '').split(/盲问[:：]/)[0].trim(), question: q[1].trim(), text }
+  const a = text.match(/角度[:：]\s*([^\n]*?)(?=[。.]|盲问|$)/)
+  const angles = a ? COLD_ANGLES.map((x) => ({ x, i: a[1].indexOf(x.name) })).filter((o) => o.i >= 0).sort((p, r) => p.i - r.i).map((o) => o.x.name) : []
+  if (!angles.length) angles.push(DEFAULT_COLD_ANGLE)
+  return { claim: c ? c[1] : text.replace(ITEM_RE, '').split(/盲问[:：]/)[0].trim(), question, angles: angles.slice(0, MAX_ANGLES_PER_CLAIM), text }
+}
+
+// 给每条冷审定本次实际跑的角度（c.plan），合计不超过 MAX_COLD_CALLS：先每条一个，余量按顺序补第二个。
+function planColdCalls(colds, max = MAX_COLD_CALLS) {
+  let left = max
+  for (const c of colds) { c.plan = []; if (left > 0) { c.plan.push(c.angles[0]); left-- } }
+  for (const c of colds) for (const n of c.angles.slice(1)) if (left > 0) { c.plan.push(n); left-- }
+  return colds.filter((c) => c.plan.length)
 }
 
 // 去重键：事实错误按证据位置（「但 <路径:行号>」），取不到位置的与漏答、冷审按第一个「」里的原句。
@@ -162,6 +223,72 @@ function dedupeItems(items, sessionId) {
   return fresh
 }
 
+// 采纳统计（4.36.0，用户 2026-11-30 拍板 Q1-b 里的 L）：叫醒时把这次叫醒的条目（种类、置信）记进
+// 去重目录下的 <session_id>.pending.json。之后本脚本每次被 Stop 调起都先结算它，含 stop_hook_active 的那一轮：
+// transcript 里 pending 时刻之后出现了带 tag() 的 user 行或附件行，才算叫醒已送达，这时按最后一条回复分类、
+// 记一行 kind=outcome，再删掉 pending。只看 stop_hook_active 不够：同步审查打回后的重写也带它，那时叫醒可能还没到。
+// 分类：corrected 写了更正块（原说 / 实为）；already 回「已在 X 处更正」；consistent 冷审各角度一致；
+// explained 其余，按主模型核实后认为原文无误处理。一次叫醒带几条时只能整体分一类，统计脚本另算单类叫醒的采纳率。
+// 30 分钟还没送达、或新的叫醒把它顶掉，记 expired。超时与失败的叫醒只是告知，不记 pending。
+const PENDING_TTL_MS = 30 * 60 * 1000
+function pendingFile(sessionId) {
+  const f = seenFile(sessionId)
+  return f ? f.replace(/\.json$/, '.pending.json') : null
+}
+function classifyReply(text) {
+  const t = String(text || '')
+  if (/原说|实为/.test(t)) return 'corrected'
+  if (/已在.{0,60}更正/.test(t)) return 'already'
+  if (/结论一致/.test(t)) return 'consistent'
+  return 'explained'
+}
+function wakeDelivered(raw, since) {
+  const mark = tag()
+  for (const ln of String(raw).split('\n')) {
+    if (!ln.includes(mark)) continue
+    let r
+    try { r = JSON.parse(ln) } catch { continue }
+    if ((r.type === 'user' || r.type === 'attachment') && typeof r.timestamp === 'string' && r.timestamp >= since) return true
+  }
+  return false
+}
+function outcomeRow(p, result, now) {
+  const kinds = {}
+  for (const it of p.items) kinds[it.kind] = (kinds[it.kind] || 0) + 1
+  return {
+    stage: 'fact', result, adopted: result === 'corrected' || result === 'already',
+    kinds, confs: p.items.map((it) => (it.conf == null ? null : it.conf)), wait_ms: now - Date.parse(p.at),
+  }
+}
+function savePending(sessionId, items, now = Date.now()) {
+  const f = pendingFile(sessionId)
+  if (!f) return
+  try {
+    const old = JSON.parse(fs.readFileSync(f, 'utf8'))
+    if (old && Array.isArray(old.items) && old.at) m.logFailure('outcome', {}, 0, outcomeRow(old, 'expired', now))
+  } catch { /* 没有旧的 */ }
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true })
+    fs.writeFileSync(f, JSON.stringify({ at: new Date(now).toISOString(), items: items.map((it) => ({ kind: it.kind, conf: it.conf == null ? null : it.conf })) }))
+  } catch { /* 写不了只是少一条统计 */ }
+}
+function settleOutcome(hookInput, now = Date.now()) {
+  const f = pendingFile(hookInput.session_id)
+  if (!f || !fs.existsSync(f)) return null
+  let p = null
+  try { p = JSON.parse(fs.readFileSync(f, 'utf8')) } catch { /* 坏文件，删掉 */ }
+  if (!p || !Array.isArray(p.items) || !p.at) { try { fs.unlinkSync(f) } catch { /* 已删 */ } return null }
+  let raw = ''
+  try { if (hookInput.transcript_path) raw = m.readTail(hookInput.transcript_path) } catch { /* 读不到按未送达 */ }
+  let result = null
+  if (wakeDelivered(raw, p.at)) result = classifyReply(hookInput.last_assistant_message)
+  else if (now - Date.parse(p.at) > PENDING_TTL_MS) result = 'expired'
+  if (!result) return null
+  m.logFailure('outcome', {}, 0, outcomeRow(p, result, now))
+  try { fs.unlinkSync(f) } catch { /* 已删 */ }
+  return result
+}
+
 function coldInput(question, angle, cwd, template) {
   return template.split('$CWD').join(cwd || '（未知）').split('$QUESTION').join(question)
     .split('$ANGLE_NAME').join(angle.name).split('$ANGLE_TEXT').join(angle.text)
@@ -190,6 +317,7 @@ function tag() { return `🔍【异步审查 · ${FACT_MODEL}（agy）】` }
 function wakeText(reason, last) {
   return `后台事实审查（${FACT_MODEL}，可读本机文件）审的是你开头为「${m.cut(last, 40)}」的那条回复，发现：\n${reason.trim()}\n` +
     '先用工具逐条核实。确有错：在回复开头写更正块（原说、实为、错因）后改正；核实后原文无误：用一两句说明依据，不必重写整条回复。' +
+    '范围不足的：把它说没查的范围补查完再下结论；补查不了就把原结论改成条件式、写明只查了哪里，这也按更正块写。' +
     '你在后续回复里已经更正过的，只回一句「已在 X 处更正」。'
 }
 
@@ -202,7 +330,8 @@ function coldText(colds, last) {
       : `【${a.angle}角度】没答出来：${m.cut(a.fail || '未知原因', 160)}`).join('\n\n')
     return `冷审 ${i + 1}：你断定「${c.claim}」。\n盲问：${c.question}\n\n${ans}`
   }).join('\n\n---\n\n')
-  return `后台冷审（${FACT_MODEL}，${COLD_ANGLES.length} 个角度各开一个新会话，看不到你的回复和证据，只拿盲问从头作答）审的是你开头为「${m.cut(last, 40)}」的那条回复里说错代价大的结论：\n\n${blocks}\n\n` +
+  const n = colds.reduce((k, c) => k + c.answers.length, 0)
+  return `后台冷审（${FACT_MODEL}，按审查员挑的角度共开 ${n} 个新会话，看不到你的回复和证据，只拿盲问从头作答）审的是你开头为「${m.cut(last, 40)}」的那条回复里说错代价大的结论：\n\n${blocks}\n\n` +
     '逐条拿各角度的答案与依据去比你的原结论：\n' +
     '- 某个角度找到了与原结论矛盾的依据：先用工具打开那几处原文核实；确实推翻，在回复开头写更正块（原说、实为、错因）后改正；核实后是它看错了，用一句话说明依据。\n' +
     '- 各角度答案与原结论一致：只回一句「冷审 N 条，几个角度结论一致」，不重写原回复。\n' +
@@ -248,7 +377,9 @@ async function main() {
   if (!factAuditEnabled(process.env)) return 0
   let hookInput
   try { hookInput = JSON.parse(fs.readFileSync(0, 'utf8')) } catch { return 0 }
-  if (hookInput.stop_hook_active || !hookInput.last_assistant_message) return 0
+  if (!hookInput.last_assistant_message) return 0
+  try { settleOutcome(hookInput) } catch { /* 统计失败不影响审查 */ }
+  if (hookInput.stop_hook_active) return 0
   const agy = resolveAgy(process.env)
   if (!agy) return 0
 
@@ -270,26 +401,30 @@ async function main() {
 
   let items = v && v.ok === false && Array.isArray(v.items) ? v.items : []
   if (!coldEnabled(process.env)) items = items.filter((it) => it.kind !== '冷审')
+  // 先按置信过滤、再去掉与事实错误或范围不足重复的冷审，最后才去重：被过滤掉的不记进已叫醒集合
+  const fc = filterConf(items, minConf(process.env))
+  items = dropDupCold(fc.kept)
   const total = items.length
   items = dedupeItems(items, hookInput.session_id)
   const issues = items.filter((it) => it.kind !== '冷审')
-  let colds = items.filter((it) => it.kind === '冷审').map((it) => parseCold(it.text)).filter(Boolean).slice(0, MAX_COLD_CLAIMS)
+  let colds = planColdCalls(items.filter((it) => it.kind === '冷审').map((it) => parseCold(it.text)).filter(Boolean).slice(0, MAX_COLD_CLAIMS))
+  const coldCalls = colds.reduce((n, c) => n + c.plan.length, 0)
 
-  // 冷审：每条结论 × 每个角度各一次 agy 调用，全部并行
+  // 冷审：每条结论按 c.plan 里的角度各一次 agy 调用，全部并行，合计不超过 MAX_COLD_CALLS
   let coldFailed = 0
   // 模板读不到时只丢冷审、记日志，第一遍的事实错误照常叫醒（读文件抛错会被顶层兜底吞成 exit 0，连第一遍一起丢；2026-11-30 冷审实测三个角度都指出了这一点）
   let coldTemplate = null
   if (colds.length) {
     try { coldTemplate = fs.readFileSync(path.join(__dirname, 'stop-fact-audit-cold-prompt.txt'), 'utf8').trimEnd() } catch (e) {
       m.logFailure('cold-template', {}, Date.now() - t0, { stage: 'fact', error: String(e && e.message) })
-      coldFailed = colds.length * COLD_ANGLES.length
+      coldFailed = coldCalls
       colds = []
     }
   }
   if (colds.length) {
     const ct = Math.max(1000, Math.min(COLD_TIMEOUT_MS, factTimeout(process.env), TOTAL_BUDGET_MS - (Date.now() - t0)))
     await Promise.all(colds.map(async (c) => {
-      c.answers = await Promise.all(COLD_ANGLES.map(async (angle) => {
+      c.answers = await Promise.all(c.plan.map((n) => COLD_ANGLES.find((x) => x.name === n)).map(async (angle) => {
         const ci = coldInput(c.question, angle, hookInput.cwd, coldTemplate)
         let cf = null
         const cv = await m.judgeAsync(agy, ci, {
@@ -305,13 +440,14 @@ async function main() {
   const wake = issues.length > 0 || colds.length > 0
   m.logFailure('run', {}, Date.now() - t0, {
     stage: 'fact', blocked: wake, timed_out: timedOut, failed,
-    issues: issues.length, deduped: total - items.length, cold_claims: colds.length, cold_failed: coldFailed,
+    issues: issues.length, deduped: total - items.length, low_conf: fc.dropped, cold_claims: colds.length, cold_calls: colds.length ? coldCalls : 0, cold_failed: coldFailed,
   })
   const last = hookInput.last_assistant_message
   if (wake) {
     const parts = []
     if (issues.length) parts.push(wakeText(issues.map((it) => it.text).join('\n'), last))
     if (colds.length) parts.push(coldText(colds, last))
+    savePending(hookInput.session_id, [...issues, ...colds.map(() => ({ kind: '冷审' }))])
     fs.writeSync(2, tag() + parts.join('\n\n======\n\n'))
     return 2
   }
@@ -324,4 +460,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code), () => process.exit(0))
 }
 
-module.exports = { parseCold, itemKey, dedupeItems, coldInput, coldVerdict, coldText, coldEnabled, COLD_ANGLES, parseFactText, factVerdict, FACT_EFFORT, FACT_MODEL, factArgs, factEnv, buildFactInput, wakeText, timeoutText, failText, failDetail, tag, factAuditEnabled, factTimeout, resolveAgy, FACT_TIMEOUT_MS }
+module.exports = { planColdCalls, MAX_COLD_CALLS, itemConf, minConf, filterConf, dropDupCold, classifyReply, wakeDelivered, settleOutcome, savePending, pendingFile, DEFAULT_MIN_CONF, parseCold, itemKey, dedupeItems, coldInput, coldVerdict, coldText, coldEnabled, COLD_ANGLES, parseFactText, factVerdict, FACT_EFFORT, FACT_MODEL, factArgs, factEnv, buildFactInput, wakeText, timeoutText, failText, failDetail, tag, factAuditEnabled, factTimeout, resolveAgy, FACT_TIMEOUT_MS }

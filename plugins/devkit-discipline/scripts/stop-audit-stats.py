@@ -9,7 +9,11 @@
      失败原因：timeout 超时、exit-nonzero 退出码非 0、no-structured-output 没有结构化输出、
      bad-verdict-text 文字判定解析不了 等；
   2. 整次审查（kind=run）分组的次数、打回次数与平均、P90 耗时：sync 同步四路审查、fact 后台事实审查
-     （这一组的「打回」指叫醒了主模型）；4.19.0 的旧行按「是否开第三方」另列两组。
+     （这一组的「打回」指叫醒了主模型）；4.19.0 的旧行按「是否开第三方」另列两组；
+  3. 后台事实审查叫醒之后主模型怎么处理（kind=outcome，4.36.0 起）：按问题种类（事实错误 / 范围不足 / 漏答 / 冷审）
+     列叫醒次数与采纳率。采纳 = 主模型写了更正块或回「已在 X 处更正」。一次叫醒可能带几种问题、回复只能整体
+     分一类，所以另列「单类叫醒」——只带这一种问题的叫醒——的采纳率，它才是这一种的准确数。
+     超时未送达（expired）不进采纳率，单列次数。再按置信分档列单条叫醒的采纳率，用来校准置信门槛。
 
 用法：
   python3 stop-audit-stats.py                 # 全部记录
@@ -50,7 +54,7 @@ def read_rows(log, since, include_legacy=False):
                         r = json.loads(line)
                     except ValueError:
                         continue
-                    if not include_legacy and r.get('kind') != 'run' and 'audit' not in r:
+                    if not include_legacy and r.get('kind') not in ('run', 'outcome') and 'audit' not in r:
                         continue
                     if since:
                         try:
@@ -76,8 +80,52 @@ def sec(ms):
     return '-' if ms is None else f'{ms / 1000:.1f}s'
 
 
+def conf_bucket(c):
+    if c is None:
+        return '无分数'
+    if c >= 90:
+        return '90+'
+    if c >= 80:
+        return '80-89'
+    return '<80'
+
+
+def summarize_outcomes(outs):
+    kinds = defaultdict(lambda: {'wakes': 0, 'adopted': 0, 'single': 0, 'single_adopted': 0})
+    results = Counter()
+    conf = defaultdict(lambda: {'n': 0, 'adopted': 0})
+    for r in outs:
+        res = r.get('result') or 'unknown'
+        results[res] += 1
+        if res == 'expired':
+            continue
+        ks = r.get('kinds') or {}
+        adopted = bool(r.get('adopted'))
+        for k in ks:
+            g = kinds[k]
+            g['wakes'] += 1
+            g['adopted'] += 1 if adopted else 0
+            if len(ks) == 1:
+                g['single'] += 1
+                g['single_adopted'] += 1 if adopted else 0
+        confs = r.get('confs') or []
+        if len(confs) == 1 and '冷审' not in ks:
+            b = conf[conf_bucket(confs[0])]
+            b['n'] += 1
+            b['adopted'] += 1 if adopted else 0
+    rate = lambda a, n: round(a / n, 3) if n else None
+    return {
+        'total': len(outs),
+        'results': dict(results.most_common()),
+        'kinds': {k: {**g, 'rate': rate(g['adopted'], g['wakes']), 'single_rate': rate(g['single_adopted'], g['single'])}
+                  for k, g in sorted(kinds.items())},
+        'conf': {b: {**g, 'rate': rate(g['adopted'], g['n'])} for b, g in sorted(conf.items())},
+    }
+
+
 def summarize(rows):
     by_route = defaultdict(lambda: {'ok': 0, 'fail': 0, 'ok_ms': [], 'fail_kinds': Counter()})
+    outs = []
     runs = defaultdict(lambda: {'n': 0, 'blocked': 0, 'ms': []})
     first = last = None
     for r in rows:
@@ -86,6 +134,9 @@ def summarize(rows):
             first = at if first is None or at < first else first
             last = at if last is None or at > last else last
         kind = r.get('kind')
+        if kind == 'outcome':
+            outs.append(r)
+            continue
         if kind == 'run':
             # 4.20.0 起带 stage（sync / fact）；4.19.0 的旧行只有 thirdParty，按它分两组
             g = runs[r.get('stage') or ('third-party on' if r.get('thirdParty') else 'third-party off')]
@@ -103,7 +154,7 @@ def summarize(rows):
         else:
             g['fail'] += 1
             g['fail_kinds'][kind] += 1
-    out = {'range': [first, last], 'routes': {}, 'runs': {}}
+    out = {'range': [first, last], 'routes': {}, 'runs': {}, 'outcomes': summarize_outcomes(outs)}
     for route in list(ROUTES) + sorted(k for k in by_route if k not in ROUTES):
         if route not in by_route:
             continue
@@ -151,6 +202,26 @@ def print_table(s, log):
         print(f'| {label} | {g["n"]} | {g["blocked"]} | {sec(g["avg_ms"])} | {sec(g["p90_ms"])} |')
     if not s['runs']:
         print('| （无记录） | | | | |')
+    o = s['outcomes']
+    print()
+    pc = lambda x: '-' if x is None else f'{x * 100:.1f}%'
+    res = '、'.join(f'{k} {v}' for k, v in o['results'].items()) or '无'
+    print(f'叫醒后的处理（4.36.0 起记录）：共 {o["total"]} 次；{res}')
+    print('（corrected 写了更正块、already 已在别处更正、consistent 冷审各角度一致、explained 核实后原文无误、expired 未送达）')
+    print()
+    print('| 问题种类 | 叫醒次数 | 采纳 | 采纳率 | 单类叫醒 | 单类采纳 | 单类采纳率 |')
+    print('|---|---|---|---|---|---|---|')
+    for k, g in o['kinds'].items():
+        print(f'| {k} | {g["wakes"]} | {g["adopted"]} | {pc(g["rate"])} | {g["single"]} | {g["single_adopted"]} | {pc(g["single_rate"])} |')
+    if not o['kinds']:
+        print('| （无记录） | | | | | | |')
+    print()
+    print('| 置信分档（只算单条、非冷审的叫醒） | 次数 | 采纳 | 采纳率 |')
+    print('|---|---|---|---|')
+    for b, g in o['conf'].items():
+        print(f'| {b} | {g["n"]} | {g["adopted"]} | {pc(g["rate"])} |')
+    if not o['conf']:
+        print('| （无记录） | | | |')
 
 
 def main():

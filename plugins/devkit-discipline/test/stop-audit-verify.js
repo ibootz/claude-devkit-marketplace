@@ -520,11 +520,14 @@ if (m === 'empty') { out('SUCCESS', ''); process.exit(0) }
 if (m === 'preamble') { out('SUCCESS', 'I will check the file first.', { denied_actions: [{ action: 'command' }] }); process.exit(0) }
 if (m === 'block') { out('SUCCESS', '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」'); process.exit(0) }
 if (pr.startsWith('你是独立审查者')) {
-  if (m === 'cold-fail' && pr.includes('你的角度：反例')) { out('ERROR', '', { error: 'boom' }); process.exit(0) }
+  if (m === 'cold-fail' && pr.includes('你的角度：边界')) { out('ERROR', '', { error: 'boom' }); process.exit(0) }
   const ang = (pr.match(/你的角度：(\\S+)/) || [])[1]
   out('SUCCESS', '答：' + ang + ' 角度的答案\\n依据：\\n- /tmp/b.js:9「use X」\\n没查到：无'); process.exit(0)
 }
-if (m === 'cold' || m === 'cold-fail') { out('SUCCESS', '冷审：回复断定「X 只有 a.js 一处在用」（全称或否定），回复里的依据只覆盖了 a.js。盲问：/proj/demo 里哪些文件用到 X？\\n事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」'); process.exit(0) }
+if (m === 'cold2') { out('SUCCESS', '冷审：回复断定「A 可以删」（删除或覆盖），依据只覆盖了 a.js。角度：穷举、反例、边界。盲问：/proj/demo 里谁读 A？\\n冷审：回复断定「B 已上线」（上线），依据只看了分支。角度：边界、反例。盲问：/proj/demo 的发布产物里 B 是哪个版本？'); process.exit(0) }
+if (m === 'cold' || m === 'cold-fail') { out('SUCCESS', '冷审：回复断定「X 只有 a.js 一处在用」（全称或否定），回复里的依据只覆盖了 a.js。角度：穷举、边界。盲问：/proj/demo 里哪些文件用到 X？\\n事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」'); process.exit(0) }
+if (m === 'conf') { out('SUCCESS', '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」（置信 95）\\n漏答：用户问「Y 呢」，回复没有回应。（置信 50）\\n范围不足：回复断定「X 只有 a.js 一处在用」，但本轮只查了 Grep X /proj/demo/a.js，其余目录没查。（置信 85）\\n冷审：回复断定「X 只有 a.js 一处在用」（全称或否定），依据只覆盖了 a.js。盲问：/proj/demo 里哪些文件用到 X？'); process.exit(0) }
+if (m === 'lowonly') { out('SUCCESS', '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」（置信 40）'); process.exit(0) }
 if (m === 'cold-noq') { out('SUCCESS', '冷审：回复断定「X 只有 a.js 一处在用」（全称或否定）'); process.exit(0) }
 out('SUCCESS', 'PASS\\n')
 `)
@@ -628,18 +631,34 @@ out('SUCCESS', 'PASS\\n')
     const r = runFact(fb, { STUB_AGY: 'cold', STUB_ARGV_LOG: cal, DEVKIT_STOP_AUDIT_LOG: clg })
     const cc = fs.readFileSync(cal, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     const coldCalls = cc.filter((c) => c.input.startsWith('你是独立审查者'))
-    check('冷审：第一遍报冷审 → 按角度数各调一次 agy（第一遍 1 次 + 3 个角度）', cc.length === 4 && coldCalls.length === 3, String(cc.length))
+    check('冷审：只跑第一遍挑的角度（第一遍 1 次 + 穷举、边界 2 次）', cc.length === 3 && coldCalls.length === 2, String(cc.length))
     check('冷审：冷审输入只带盲问、不带被审回复与第一遍的结论原句', coldCalls.every((c) => c.input.includes('/proj/demo 里哪些文件用到 X？') && !c.input.includes('结论：X 不存在') && !c.input.includes('只有 a.js 一处在用') && !c.input.includes('$QUESTION') && !c.input.includes('$ANGLE')), coldCalls[0] && coldCalls[0].input.slice(0, 400))
-    check('冷审：三个角度各不相同（穷举、反例、边界）', ['穷举', '反例', '边界'].every((n) => coldCalls.some((c) => c.input.includes('你的角度：' + n))))
+    check('冷审：跑的正是挑的两个角度，没跑反例', ['穷举', '边界'].every((n) => coldCalls.some((c) => c.input.includes('你的角度：' + n))) && !coldCalls.some((c) => c.input.includes('你的角度：反例')))
     check('冷审：每路 agy 参数同第一遍（neon、全权限、json）', coldCalls.every((c) => c.argv.includes('gemini-4-neon') && c.argv[0] === '--dangerously-skip-permissions'))
     check('冷审：叫醒 → 退出码 2，同时带事实错误与冷审结果', r.status === 2 && r.stderr.includes('/tmp/a.js:3') && r.stderr.includes('后台冷审') && r.stderr.includes('你断定「X 只有 a.js 一处在用」') && r.stderr.includes('【穷举角度】') && r.stderr.includes('边界 角度的答案'), r.stderr)
     const rr = fs.readFileSync(clg, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     check('冷审：run 行记 cold_claims=1、cold_failed=0、issues=1', rr.some((o) => o.kind === 'run' && o.stage === 'fact' && o.cold_claims === 1 && o.cold_failed === 0 && o.issues === 1), JSON.stringify(rr.filter((o) => o.kind === 'run')))
-    check('冷审：每路成功记 kind=ok、audit=cold', rr.filter((o) => o.kind === 'ok' && o.audit === 'cold').length === 3, JSON.stringify(rr.map((o) => o.kind + '/' + o.audit)))
+    check('冷审：run 行记 cold_calls=2', rr.some((o) => o.kind === 'run' && o.cold_calls === 2), JSON.stringify(rr.filter((o) => o.kind === 'run')))
+    check('冷审：每路成功记 kind=ok、audit=cold', rr.filter((o) => o.kind === 'ok' && o.audit === 'cold').length === 2, JSON.stringify(rr.map((o) => o.kind + '/' + o.audit)))
   }
   {
     const r = runFact(fb, { STUB_AGY: 'cold-fail' })
-    check('冷审：一个角度失败 → 仍叫醒，写明该角度没答出来', r.status === 2 && r.stderr.includes('【反例角度】没答出来') && r.stderr.includes('【穷举角度】'), r.stderr)
+    check('冷审：一个角度失败 → 仍叫醒，写明该角度没答出来', r.status === 2 && r.stderr.includes('【边界角度】没答出来') && r.stderr.includes('【穷举角度】'), r.stderr)
+  }
+  {
+    const cal = path.join(DIR, 'cold2-argv')
+    const r = runFact(fb, { STUB_AGY: 'cold2', STUB_ARGV_LOG: cal })
+    const cs = fs.readFileSync(cal, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.input.startsWith('你是独立审查者'))
+    const ang = cs.map((c) => (c.input.includes('谁读 A') ? 'A' : 'B') + (c.input.match(/你的角度：(\S+)/) || [])[1]).sort()
+    check('冷审：两条结论合计最多 3 次调用——每条先一个角度，余量给第一条的第二个角度', cs.length === 3 && JSON.stringify(ang) === JSON.stringify(['A穷举', 'A反例', 'B边界'].sort()), JSON.stringify(ang))
+  }
+  {
+    const fa = require(FACT)
+    const c = fa.parseCold('冷审：回复断定「Z」（定性），依据只覆盖了 x。盲问：Z 的根因在哪？')
+    check('parseCold：没写角度 → 默认只跑反例一个', c && JSON.stringify(c.angles) === '["反例"]' && c.question === 'Z 的根因在哪？', JSON.stringify(c))
+    const c2 = fa.parseCold('冷审：回复断定「Z」。盲问：Z 在哪？角度：边界、穷举')
+    check('parseCold：角度写在盲问后面也认，且不混进盲问', c2 && JSON.stringify(c2.angles) === '["边界","穷举"]' && c2.question === 'Z 在哪？', JSON.stringify(c2))
+    check('planColdCalls：合计上限 3', fa.MAX_COLD_CALLS === 3 && fa.planColdCalls([{ angles: ['穷举', '反例'] }, { angles: ['边界', '反例'] }]).reduce((n, x) => n + x.plan.length, 0) === 3)
   }
   {
     const cal = path.join(DIR, 'cold-off-argv')
@@ -671,6 +690,59 @@ out('SUCCESS', 'PASS\\n')
     check('parseCold：取出结论原句与盲问', c && c.claim === 'A 全删了' && c.question === '哪些地方还引用 A？', JSON.stringify(c))
     check('itemKey：事实错误按证据位置，不同措辞同一位置同键', fa.itemKey({ kind: '事实错误', text: '事实错误：回复说「甲」，但 /p/q.js:3-5 写的是「2」' }) === fa.itemKey({ kind: '事实错误', text: '事实错误：回复说「乙」，但 /p/q.js:3-5 写的是「3」' }))
     check('coldVerdict：没有「答：」行 → null', fa.coldVerdict({ status: 'SUCCESS', response: '我先看看' }) === null && fa.coldVerdict({ status: 'SUCCESS', response: '答：是\n依据：无' }).ok === true)
+  }
+
+  // ---- 4.36.0 范围不足、置信过滤、采纳统计 ----
+  {
+    const cal = path.join(DIR, 'conf-argv')
+    const lg = path.join(DIR, 'conf.log')
+    const r = runFact(fb, { STUB_AGY: 'conf', STUB_ARGV_LOG: cal, DEVKIT_STOP_AUDIT_LOG: lg })
+    const n = fs.readFileSync(cal, 'utf8').trim().split('\n').length
+    check('置信：95 与 85 两条叫醒，50 的漏答丢掉', r.status === 2 && r.stderr.includes('（置信 95）') && r.stderr.includes('范围不足：') && !r.stderr.includes('Y 呢'), r.stderr)
+    check('范围不足：与它同一句结论的冷审丢掉，不另调冷审', n === 1 && !r.stderr.includes('后台冷审'), `${n} ${r.stderr}`)
+    check('范围不足：叫醒文本带补查或改条件式的指引', r.stderr.includes('范围不足的：把它说没查的范围补查完'), r.stderr)
+    const row = fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.kind === 'run').pop()
+    check('置信：run 行记 low_conf=1、issues=2', row && row.low_conf === 1 && row.issues === 2 && row.deduped === 0, JSON.stringify(row))
+  }
+  {
+    const lg = path.join(DIR, 'lowonly.log')
+    const r = runFact(fb, { STUB_AGY: 'lowonly', DEVKIT_STOP_AUDIT_LOG: lg })
+    const row = fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.kind === 'run').pop()
+    check('置信：只有低分条目 → 不叫醒、不报失败', r.status === 0 && r.stderr === '' && row.blocked === false && row.failed === false && row.low_conf === 1, `${r.status} ${r.stderr} ${JSON.stringify(row)}`)
+    const r2 = runFact(fb, { STUB_AGY: 'lowonly', DEVKIT_FACT_AUDIT_MIN_CONF: '30' })
+    check('置信：DEVKIT_FACT_AUDIT_MIN_CONF=30 → 40 分的照常叫醒', r2.status === 2 && r2.stderr.includes('（置信 40）'), r2.stderr)
+  }
+  {
+    const fa = require(FACT)
+    check('itemConf：取行内最后一个置信分；没写为 null', fa.itemConf('a（置信 70）b (置信: 85)') === 85 && fa.itemConf('无分') === null)
+    check('minConf：默认 80，非法值回默认', fa.minConf({}) === 80 && fa.minConf({ DEVKIT_FACT_AUDIT_MIN_CONF: '0' }) === 0 && fa.minConf({ DEVKIT_FACT_AUDIT_MIN_CONF: '101' }) === 80 && fa.minConf({ DEVKIT_FACT_AUDIT_MIN_CONF: 'x' }) === 80)
+    const f = fa.filterConf([{ kind: '漏答', text: '漏答：…（置信 79）' }, { kind: '事实错误', text: '事实错误：…' }, { kind: '冷审', text: '冷审：…（置信 1）' }], 80)
+    check('filterConf：低分丢、无分留、冷审不过滤', f.dropped === 1 && f.kept.length === 2 && f.kept[0].conf === null, JSON.stringify(f))
+    check('parseFactText：认范围不足行', fa.parseFactText('范围不足：回复断定「全删了」，但本轮只查了 a。（置信 90）').items[0].kind === '范围不足')
+    check('classifyReply：更正块 / 已在别处更正 / 冷审一致 / 其余', fa.classifyReply('**更正**：原说 A，实为 B') === 'corrected' && fa.classifyReply('已在上一条回复更正') === 'already' && fa.classifyReply('冷审 1 条，几个角度结论一致') === 'consistent' && fa.classifyReply('核实后原文无误，依据 a.js:3') === 'explained')
+  }
+  {
+    const seen = path.join(DIR, 'seen-outcome')
+    const lg = path.join(DIR, 'outcome.log')
+    const sid = 'outcome-session'
+    const r1 = runFact({ ...fb, session_id: sid }, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen, DEVKIT_STOP_AUDIT_LOG: lg })
+    const pf = path.join(seen, `${sid}.pending.json`)
+    const pend = fs.existsSync(pf) ? JSON.parse(fs.readFileSync(pf, 'utf8')) : null
+    check('采纳统计：叫醒时写 pending，记种类与置信', r1.status === 2 && pend && pend.items.length === 1 && pend.items[0].kind === '事实错误', JSON.stringify(pend))
+    const tr = path.join(DIR, 'outcome-transcript.jsonl')
+    fs.writeFileSync(tr, JSON.stringify({ type: 'user', timestamp: '2000-01-01T00:00:00.000Z', message: { role: 'user', content: '旧的 ' + TAG } }) + '\n')
+    const wake = { ...fb, session_id: sid, stop_hook_active: true, transcript_path: tr, last_assistant_message: '**更正**：原说 X 不存在，实为 a.js:3 有定义。' }
+    const cal = path.join(DIR, 'outcome-argv')
+    const r2 = runFact(wake, { DEVKIT_FACT_AUDIT_SEEN_DIR: seen, DEVKIT_STOP_AUDIT_LOG: lg, STUB_ARGV_LOG: cal })
+    const outs = () => fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.kind === 'outcome')
+    check('采纳统计：叫醒还没送达（只有更早的 tag 行）→ 不结算、pending 保留、不调 agy', r2.status === 0 && fs.existsSync(pf) && outs().length === 0 && !fs.existsSync(cal), `${r2.status} ${outs().length}`)
+    fs.appendFileSync(tr, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), message: { role: 'user', content: '<task-notification>…</task-notification>\n' + TAG + '后台事实审查…' } }) + '\n')
+    const r3 = runFact(wake, { DEVKIT_FACT_AUDIT_SEEN_DIR: seen, DEVKIT_STOP_AUDIT_LOG: lg, STUB_ARGV_LOG: cal })
+    const o = outs()
+    check('采纳统计：送达后 stop_hook_active 那一轮记 outcome=corrected、删 pending、仍不调 agy', r3.status === 0 && o.length === 1 && o[0].result === 'corrected' && o[0].adopted === true && o[0].kinds['事实错误'] === 1 && !fs.existsSync(pf) && !fs.existsSync(cal), JSON.stringify(o))
+    const r4 = runFact({ ...fb, session_id: sid }, { STUB_AGY: 'conf', DEVKIT_FACT_AUDIT_SEEN_DIR: path.join(DIR, 'seen-outcome2'), DEVKIT_STOP_AUDIT_LOG: lg })
+    const p2 = JSON.parse(fs.readFileSync(path.join(DIR, 'seen-outcome2', `${sid}.pending.json`), 'utf8'))
+    check('采纳统计：pending 记下每条的置信分', r4.status === 2 && JSON.stringify(p2.items.map((i) => i.conf)) === '[95,85]', JSON.stringify(p2))
   }
 
   const hj = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8'))
@@ -753,6 +825,9 @@ out('SUCCESS', 'PASS\\n')
       L({ kind: 'timeout', route: 'third-party', audit: 'fact', ms: 300000 }),
       L({ kind: 'run', ms: 8000, stage: 'sync', blocked: false }),
       L({ kind: 'run', ms: 60000, stage: 'fact', blocked: true }),
+      L({ kind: 'outcome', ms: 0, stage: 'fact', result: 'corrected', adopted: true, kinds: { 事实错误: 1 }, confs: [95] }),
+      L({ kind: 'outcome', ms: 0, stage: 'fact', result: 'explained', adopted: false, kinds: { 事实错误: 1, 冷审: 1 }, confs: [85, null] }),
+      L({ kind: 'outcome', ms: 0, stage: 'fact', result: 'expired', adopted: false, kinds: { 漏答: 1 }, confs: [90] }),
     ].join('\n') + '\n')
     const STATS = path.join(__dirname, '..', 'scripts', 'stop-audit-stats.py')
     const p = spawnSync(py, [STATS, '--log', logFile, '--json'], { encoding: 'utf8' })
@@ -763,6 +838,10 @@ out('SUCCESS', 'PASS\\n')
     check('统计脚本：整次审查按 stage 分 sync 与 fact', !!j && j.runs.sync && j.runs.sync.n === 1 && j.runs.fact && j.runs.fact.blocked === 1, JSON.stringify(j && j.runs))
     check('统计脚本：第三方 3 次、成功 2、失败 1、超时 1', !!tp && tp.total === 3 && tp.ok === 2 && tp.fail === 1 && tp.fail_kinds.timeout === 1, p.stdout + p.stderr)
     check('统计脚本：第三方成功平均 15 秒', !!tp && tp.avg_ms === 15000, JSON.stringify(tp))
+    const oc = j && j.outcomes
+    check('统计脚本：outcome 行不混进判定路径', !!j && j.routes.fact.total === 2, JSON.stringify(j && j.routes.fact))
+    check('统计脚本：采纳率按种类、另算单类叫醒，expired 不进采纳率', !!oc && oc.total === 3 && oc.results.expired === 1 && oc.kinds['事实错误'].wakes === 2 && oc.kinds['事实错误'].adopted === 1 && oc.kinds['事实错误'].single === 1 && oc.kinds['事实错误'].single_rate === 1 && !oc.kinds['漏答'], JSON.stringify(oc))
+    check('统计脚本：置信分档只算单条非冷审叫醒', !!oc && oc.conf['90+'] && oc.conf['90+'].n === 1 && !oc.conf['80-89'], JSON.stringify(oc && oc.conf))
     check('统计脚本：回落订阅单列', !!j && j.routes.fallback && j.routes.fallback.ok === 1, JSON.stringify(j && j.routes))
     check('统计脚本：旧格式行默认不算（订阅只有新格式那 1 行）', !!j && j.routes.subscription && j.routes.subscription.total === 1, JSON.stringify(j && j.routes))
     check('统计脚本：整次审查按开第三方分组', !!j && j.runs['third-party on'] && j.runs['third-party on'].n === 1 && j.runs['third-party on'].blocked === 1, JSON.stringify(j && j.runs))
