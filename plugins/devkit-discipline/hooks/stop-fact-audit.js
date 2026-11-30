@@ -27,6 +27,15 @@
 // 【失灵时怎样】超时、报错、输出不合格式都叫醒（4.26.0 / 4.28.0 用户拍板），只让主模型告诉用户「这条回复没审到」，
 // 不复查不重写；失败的叫醒文本带报错原文。
 // 输出形态（4.29.0 用户拍板）：审查模型直接写审查意见文本，没问题时只写一行 PASS。
+//
+// 【冷审：第二层】4.35.0 起（用户 2026-11-30 拍板 Q1-b）。第一遍审查看得到回复和回复引的出处，只抓得到
+// 「说法与出处对不上」；「查的范围不够」它会跟着锚定。所以第一遍另挑出四类说错代价大的结论（删除或覆盖、
+// 全称或否定、定性、上线），连同一个不带答案的盲问写成「冷审：」行。本脚本再拿盲问并行调 agy 若干次，每次一个
+// 角度（COLD_ANGLES），每次都是新会话、看不到回复与原证据，答完一起交主模型比对。
+// 用户同日要求：并行多调几次 agy，不在一次 agy 对话里开子代理（用户说 gemini 对子代理按倍率计 token），
+// 提示词里也写了「不派子代理」。DEVKIT_FACT_AUDIT_COLD=off 单独关掉这一层。
+// 【去重】同一会话里，同一处证据（事实错误的「文件:行号」）或同一句结论（冷审、漏答）只叫醒一次，
+// 记在系统临时目录 devkit-fact-audit-seen/<session_id>.json。11-28～11-30 的 12 次叫醒里有 3 次是重复提醒。
 
 'use strict'
 
@@ -45,8 +54,23 @@ const FACT_MODEL = 'gemini-4-neon'
 const FACT_EFFORT = 'medium' // 用户 2026-11-26 指定
 const SYS_FACT = '你是 Claude Code 会话的后台事实审查员。可以读任意本机文件、搜索文件名与内容、跑命令查状态，用来把最后一条助手回复与本机文件、命令结果、会话记录对照；审查只看不改，不修改任何文件。'
 
+// 冷审的角度：每个角度一次独立的 agy 调用，并行跑。
+const COLD_ANGLES = [
+  { name: '穷举', text: '把问题涉及的位置找全再作答：全部调用方、全部配置来源、全部分支与环境。先列出你搜了哪些地方、用的什么搜索词，答案只按找到的全集给。' },
+  { name: '反例', text: '先假设最容易想到的那个答案是错的，专门去找能推翻它的证据：例外分支、另一处定义、被覆盖的配置、注释掉或已删除的代码、别的仓库里的同名实现。找不到反例再作答。' },
+  { name: '边界', text: '沿调用链追到跨模块、跨服务、跨环境的边界为止：谁调用它、数据最终落在哪、运行时实际生效的是哪个文件或哪个版本（构建产物、部署配置、插件缓存）。按最终生效的那一层作答。' },
+]
+const MAX_COLD_CLAIMS = 2
+const COLD_TIMEOUT_MS = 240000 // 冷审各路并行，总时长 = 最慢的一路；hooks.json timeout 600 = 第一遍 300 + 冷审 240 + 余量
+const TOTAL_BUDGET_MS = 580000
+
 function factAuditEnabled(env) {
   const flag = String(env.DEVKIT_FACT_AUDIT || '').toLowerCase()
+  return !(flag === 'off' || flag === '0' || flag === 'false')
+}
+
+function coldEnabled(env) {
+  const flag = String(env.DEVKIT_FACT_AUDIT_COLD || '').toLowerCase()
   return !(flag === 'off' || flag === '0' || flag === 'false')
 }
 
@@ -75,19 +99,79 @@ function factArgs(input, cwd, timeout) {
 }
 
 // 审查意见文本 → 判定：
-// - 有以「事实错误：」「漏答：」开头的行 → 不满足，整段文本当审查意见叫醒主模型；
+// - 有以「事实错误：」「漏答：」「冷审：」开头的行 → 不满足，逐条拆进 items（不以这三个词开头的行接到上一条后面）；
 // - 否则有一行恰为 PASS → 满足；
 // - 两样都没有（空文本、只有一句开场白之类）→ null，按失败处理（kind=empty-text）。
 //   4.32.0 起不再把「非空但无 PASS」当审查意见：agy 动作被拒时会只回一句开场白就结束（2026-11-26 实测，plan 模式下）。
+const ITEM_RE = /^(事实错误|漏答|冷审)[:：]/
+const PASS_RE = /^\**PASS\**[。.]?$/i
 function parseFactText(text) {
   if (typeof text !== 'string' || !text.trim()) return null
   const t = text.trim()
-  const lines = t.split('\n').map((l) => l.trim().replace(/^[-*]\s*/, ''))
-  if (lines.some((l) => /^(事实错误|漏答)[:：]/.test(l))) return { ok: false, reason: t }
-  if (lines.some((l) => /^\**PASS\**[。.]?$/i.test(l))) return { ok: true, reason: '' }
+  const lines = t.split('\n').map((l) => l.trim().replace(/^[-*]\s*/, '')).filter(Boolean)
+  const items = []
+  for (const l of lines) {
+    const mm = l.match(ITEM_RE)
+    if (mm) items.push({ kind: mm[1], text: l })
+    else if (items.length && !PASS_RE.test(l)) items[items.length - 1].text += '\n' + l
+  }
+  if (items.length) return { ok: false, reason: items.map((i) => i.text).join('\n'), items }
+  if (lines.some((l) => PASS_RE.test(l))) return { ok: true, reason: '' }
   return null
 }
 function factVerdict(j) { return j && j.status === 'SUCCESS' ? parseFactText(j.response) : null }
+
+// 冷审行拆成结论原句与盲问。盲问缺失时返回 null（这条冷审没法跑，丢弃）。
+function parseCold(text) {
+  const q = text.match(/盲问[:：]\s*([\s\S]+)$/)
+  if (!q || !q[1].trim()) return null
+  const c = text.match(/断定「([\s\S]*?)」/)
+  return { claim: c ? c[1] : text.replace(ITEM_RE, '').split(/盲问[:：]/)[0].trim(), question: q[1].trim(), text }
+}
+
+// 去重键：事实错误按证据位置（「但 <路径:行号>」），取不到位置的与漏答、冷审按第一个「」里的原句。
+function itemKey(it) {
+  if (it.kind === '事实错误') {
+    const m = it.text.match(/但\s*(\/[^\s，,。「]+?:\d+(?:[-–~～,，、]\d+)*)/)
+    if (m) return `事实错误|${m[1]}`
+  }
+  const q = it.text.match(/「([^」]{1,300})」/)
+  return `${it.kind}|${q ? q[1] : it.text.slice(0, 160)}`
+}
+
+function seenFile(sessionId) {
+  const id = String(sessionId || '').replace(/[^A-Za-z0-9_-]/g, '')
+  if (!id) return null
+  return path.join(process.env.DEVKIT_FACT_AUDIT_SEEN_DIR || path.join(os.tmpdir(), 'devkit-fact-audit-seen'), `${id}.json`)
+}
+// 去掉本会话已叫醒过的条目，并把新条目记下。会话 id 拿不到时不去重。
+function dedupeItems(items, sessionId) {
+  const f = seenFile(sessionId)
+  if (!f) return items
+  let seen = []
+  try { seen = JSON.parse(fs.readFileSync(f, 'utf8')) } catch { /* 首次 */ }
+  if (!Array.isArray(seen)) seen = []
+  const set = new Set(seen)
+  const fresh = items.filter((it) => !set.has(itemKey(it)))
+  if (fresh.length) {
+    try {
+      fs.mkdirSync(path.dirname(f), { recursive: true })
+      fs.writeFileSync(f, JSON.stringify([...seen, ...fresh.map(itemKey)].slice(-200)))
+    } catch { /* 写不了只是不去重 */ }
+  }
+  return fresh
+}
+
+function coldInput(question, angle, cwd, template) {
+  return template.split('$CWD').join(cwd || '（未知）').split('$QUESTION').join(question)
+    .split('$ANGLE_NAME').join(angle.name).split('$ANGLE_TEXT').join(angle.text)
+}
+// 冷审作答：status 为 SUCCESS 且含「答：」行才算答了，否则 null（按失败记）。
+function coldVerdict(j) {
+  if (!j || j.status !== 'SUCCESS' || typeof j.response !== 'string') return null
+  const r = j.response.trim()
+  return /^答[:：]/m.test(r) ? { ok: true, reason: r } : null
+}
 
 function factEnv(parentEnv) {
   return { ...parentEnv, DEVKIT_STOP_AUDIT_CHILD: '1' }
@@ -105,7 +189,25 @@ function tag() { return `🔍【异步审查 · ${FACT_MODEL}（agy）】` }
 // 叫醒主模型的消息：点明审的是哪条回复（审查耗时长，叫醒时主模型可能已经往下做了），要求先核实再改。
 function wakeText(reason, last) {
   return `后台事实审查（${FACT_MODEL}，可读本机文件）审的是你开头为「${m.cut(last, 40)}」的那条回复，发现：\n${reason.trim()}\n` +
-    '先用工具逐条核实。确有错：在回复开头写更正块（原说、实为、错因）后改正；核实后原文无误：用一两句说明依据，不必重写整条回复。'
+    '先用工具逐条核实。确有错：在回复开头写更正块（原说、实为、错因）后改正；核实后原文无误：用一两句说明依据，不必重写整条回复。' +
+    '你在后续回复里已经更正过的，只回一句「已在 X 处更正」。'
+}
+
+// 冷审结果：每条结论附各角度的独立作答。比对交给主模型，它手上有原证据。
+// answers: [{ angle, text|null, fail|null }]
+function coldText(colds, last) {
+  const blocks = colds.map((c, i) => {
+    const ans = c.answers.map((a) => a.text
+      ? `【${a.angle}角度】\n${a.text.trim()}`
+      : `【${a.angle}角度】没答出来：${m.cut(a.fail || '未知原因', 160)}`).join('\n\n')
+    return `冷审 ${i + 1}：你断定「${c.claim}」。\n盲问：${c.question}\n\n${ans}`
+  }).join('\n\n---\n\n')
+  return `后台冷审（${FACT_MODEL}，${COLD_ANGLES.length} 个角度各开一个新会话，看不到你的回复和证据，只拿盲问从头作答）审的是你开头为「${m.cut(last, 40)}」的那条回复里说错代价大的结论：\n\n${blocks}\n\n` +
+    '逐条拿各角度的答案与依据去比你的原结论：\n' +
+    '- 某个角度找到了与原结论矛盾的依据：先用工具打开那几处原文核实；确实推翻，在回复开头写更正块（原说、实为、错因）后改正；核实后是它看错了，用一句话说明依据。\n' +
+    '- 各角度答案与原结论一致：只回一句「冷审 N 条，几个角度结论一致」，不重写原回复。\n' +
+    '- 角度里列出的「没查到」范围恰好能改变你的结论：把原结论改成条件式，写明还差哪一处没核。\n' +
+    '- 有角度没答出来：在回复末尾说明哪条结论少了哪个角度。'
 }
 
 // 超时叫醒的消息：只为让用户知道这条没审到。主模型不复查、不重写，附一句提示。
@@ -162,13 +264,57 @@ async function main() {
     verdict: factVerdict, onFail: (kind, p) => { failure = { kind, p } },
   })
   const ms = Date.now() - t0
-  const wake = !!(v && v.ok === false && typeof v.reason === 'string' && v.reason.trim())
   // 判超时的口径同 judgeAsync：子进程被 SIGTERM 后的退出码不定，只能按耗时判
   const timedOut = !v && (failure ? failure.kind === 'timeout' : ms >= timeout - 200)
   const failed = !v && !timedOut && !!failure
-  m.logFailure('run', {}, ms, { stage: 'fact', blocked: wake, timed_out: timedOut, failed })
+
+  let items = v && v.ok === false && Array.isArray(v.items) ? v.items : []
+  if (!coldEnabled(process.env)) items = items.filter((it) => it.kind !== '冷审')
+  const total = items.length
+  items = dedupeItems(items, hookInput.session_id)
+  const issues = items.filter((it) => it.kind !== '冷审')
+  let colds = items.filter((it) => it.kind === '冷审').map((it) => parseCold(it.text)).filter(Boolean).slice(0, MAX_COLD_CLAIMS)
+
+  // 冷审：每条结论 × 每个角度各一次 agy 调用，全部并行
+  let coldFailed = 0
+  // 模板读不到时只丢冷审、记日志，第一遍的事实错误照常叫醒（读文件抛错会被顶层兜底吞成 exit 0，连第一遍一起丢；2026-11-30 冷审实测三个角度都指出了这一点）
+  let coldTemplate = null
+  if (colds.length) {
+    try { coldTemplate = fs.readFileSync(path.join(__dirname, 'stop-fact-audit-cold-prompt.txt'), 'utf8').trimEnd() } catch (e) {
+      m.logFailure('cold-template', {}, Date.now() - t0, { stage: 'fact', error: String(e && e.message) })
+      coldFailed = colds.length * COLD_ANGLES.length
+      colds = []
+    }
+  }
+  if (colds.length) {
+    const ct = Math.max(1000, Math.min(COLD_TIMEOUT_MS, factTimeout(process.env), TOTAL_BUDGET_MS - (Date.now() - t0)))
+    await Promise.all(colds.map(async (c) => {
+      c.answers = await Promise.all(COLD_ANGLES.map(async (angle) => {
+        const ci = coldInput(c.question, angle, hookInput.cwd, coldTemplate)
+        let cf = null
+        const cv = await m.judgeAsync(agy, ci, {
+          name: 'agy', timeout: ct, audit: 'cold', args: factArgs(ci, hookInput.cwd, ct), env: factEnv(process.env),
+          verdict: coldVerdict, onFail: (kind, p) => { cf = { kind, p } },
+        })
+        if (!cv) coldFailed++
+        return { angle: angle.name, text: cv ? cv.reason : null, fail: cv ? null : (cf ? failDetail(cf.kind, cf.p) : 'timeout') }
+      }))
+    }))
+  }
+
+  const wake = issues.length > 0 || colds.length > 0
+  m.logFailure('run', {}, Date.now() - t0, {
+    stage: 'fact', blocked: wake, timed_out: timedOut, failed,
+    issues: issues.length, deduped: total - items.length, cold_claims: colds.length, cold_failed: coldFailed,
+  })
   const last = hookInput.last_assistant_message
-  if (wake) { fs.writeSync(2, tag() + wakeText(v.reason, last)); return 2 }
+  if (wake) {
+    const parts = []
+    if (issues.length) parts.push(wakeText(issues.map((it) => it.text).join('\n'), last))
+    if (colds.length) parts.push(coldText(colds, last))
+    fs.writeSync(2, tag() + parts.join('\n\n======\n\n'))
+    return 2
+  }
   if (timedOut) { fs.writeSync(2, tag() + timeoutText(Math.round(timeout / 1000), last)); return 2 }
   if (failed) { fs.writeSync(2, tag() + failText(failDetail(failure.kind, failure.p), last)); return 2 }
   return 0
@@ -178,4 +324,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code), () => process.exit(0))
 }
 
-module.exports = { parseFactText, factVerdict, FACT_EFFORT, FACT_MODEL, factArgs, factEnv, buildFactInput, wakeText, timeoutText, failText, failDetail, tag, factAuditEnabled, factTimeout, resolveAgy, FACT_TIMEOUT_MS }
+module.exports = { parseCold, itemKey, dedupeItems, coldInput, coldVerdict, coldText, coldEnabled, COLD_ANGLES, parseFactText, factVerdict, FACT_EFFORT, FACT_MODEL, factArgs, factEnv, buildFactInput, wakeText, timeoutText, failText, failDetail, tag, factAuditEnabled, factTimeout, resolveAgy, FACT_TIMEOUT_MS }

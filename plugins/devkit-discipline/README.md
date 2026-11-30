@@ -568,6 +568,24 @@
 
 **未做**：本轮没有跑 A/B 评测。风险在于 3.34.0 评测里「跨服务调用说明」12/12 的遵循度来自 3.10 正文直接在场，改成「先调 skill」后多了一跳，模型可能跳过调用直接写字。若实测出现漏画，先加强 3.10 的指路措辞，再考虑把 mermaid 图种映射内联回来。
 
+### 4.35.0 后台事实审查加第二层冷审，重复叫醒去重，收进用户中途补发的话
+
+**起因**（2026-11-30）：统计 11-28～11-30 三天的后台事实审查日志，38 次运行 0 次失败，26 次 PASS，12 次叫醒主模型。12 次里 8 次是真错并被改正，3 次是重复提醒（同一处错连着叫醒几轮），1 次被驳回：审查员没看到用户中途补发的「从tc库导出」，把按用户要求做的事判成了违背要求。另外，第一遍审查只核「回复说的」与「它引的出处」是否矛盾，查的范围不够（只读了一层、只搜了一处）这类错核不出来——审查员会跟着锚定在同一个范围里。用户拍板 b：两层审查；并要求冷审用**并行多次调 agy**，不在一个 agy 对话里开子代理（用户关心的是子代理的 token 计费倍率）。
+
+**改了什么**：
+
+- `hooks/stop-fact-audit-prompt.txt`：第一遍审查从两类变三类，新增「要冷审的结论」——删除或覆盖、全称或否定、定性、上线四类被当成定论交付的结论，最多挑 2 条，改写成不带答案的盲问。已标推断、待核实、条件式的不报；本轮调过 ultraverify 的不报；已作为事实错误报过的不重复报。结尾写明「自己查，不派子代理」。
+- `hooks/stop-fact-audit-cold-prompt.txt`（新）：冷审提示词。只给盲问、项目目录与角度，不给被审回复与第一遍的意见；输出「答：/依据：/没查到：」三段。
+- `hooks/stop-fact-audit.js`：第一遍报出冷审条目时，每条按穷举、反例、边界三个角度**各起一个 agy 进程**并行作答（每条 3 次调用，最多 2 条），参数与第一遍相同。单路超时 240 秒，且整体不超过 580 秒。结果连同盲问一起叫醒主模型，由主模型对照自己的结论：有矛盾就核实后写更正块，一致就只回一行。某个角度没答出来会写明。`DEVKIT_FACT_AUDIT_COLD=off` 关掉冷审，只留第一遍。
+- 去重：叫醒过的条目按会话记在 `$TMPDIR/devkit-fact-audit-seen/<session_id>.json`（事实错误按证据位置 `path:行号`，其余按第一处「…」引文），同一会话再报同一条不再叫醒。拿不到 session_id 时不去重。叫醒文案加一句：已经自行更正过的只回「已在 X 处更正」。
+- `hooks/stop-audit.js` 的 `buildContextLines`（同步审查与事实审查共用）：干活途中补发的用户消息（transcript 里 `attachment.type=queued_command`、origin 为 human）记成 `[user 中途补充]`，不参与预算裁剪。提示词写明它也是用户的话。
+- `hooks.json`：事实审查的 timeout 从 330 改为 600（第一遍 300 秒 + 冷审 240 秒，留余量）。
+- run 日志行新增 `issues`、`deduped`、`cold_claims`、`cold_failed`；冷审每路成功记 `kind=ok`、`audit=cold`。
+
+**实测**（2026-11-30，真调 agy）：构造回复「parseFactText 只在 stop-fact-audit.js 内部用…导出可以删」，第一遍 33 秒报出事实错误（测试文件第 600 行在用），按规则不再报冷审。构造回复「stop-fact-audit-cold-prompt.txt 只被 stop-fact-audit.js 读取…改名只需改这一处」，第一遍 79 秒挑出冷审，三个角度并行 109～162 秒答完，整条 241 秒叫醒；三个角度都独立查到 README 两处引用，并都指出模板读不到时抛错会被顶层兜底吞成 exit 0、连第一遍的事实错误一起丢——已修：模板读不到只丢冷审、记 `kind=cold-template`，第一遍照常叫醒（拿删掉模板的副本实测通过）。最近 5 个 agy 会话库的 `steps.has_subtrajectory` 合计为 0，没有开子代理。
+
+**回归**：`test/stop-audit-verify.js` 新增 19 条（223 → 242），全过：冷审 1+3 次调用、冷审输入不含被审回复、三个角度各不同、某角度失败仍叫醒、`DEVKIT_FACT_AUDIT_COLD=off`、冷审行缺盲问时丢弃、按会话去重、无 session_id 不去重、`parseFactText` / `parseCold` / `itemKey` / `coldVerdict` 单测、中途补充进摘录且不被预算挤掉。
+
 ### 4.34.0 后台事实审查给 agy 全权限（等同别名 gy）
 
 - **为什么**：4.32.0 用 `--mode plan` 跑 agy。plan 模式下读 `--add-dir` 之外的文件（插件缓存、临时目录、`~/.claude`）会被自动拒绝，headless 没法弹框，agy 只回空串。2026-11-26 4.32.0 上线后 6 次审查里 5 次因此按「审查输出为空」失败；带全权限重跑同一条用例，读到了 cwd 之外的日志并给出了判定。
@@ -1831,8 +1849,9 @@ plugins/devkit-discipline/
 │   ├── stop-audit-stuck-prompt.txt     #   4.19.0：卡点那路（3.14 卡点没挂）；DEVKIT_WIKI_AUDIT=off 时不跑
 │   ├── stop-audit-gloss-prompt.txt     #   4.19.0：释义那路（3.14 释义自写）；DEVKIT_WIKI_AUDIT=off 时不跑
 │   ├── stop-fact-audit.js              #   4.20.0：后台事实审查（asyncRewake）；4.32.0 起调本机 agy（gemini-4-neon）；4.34.0 起全权限（等同 gy），找得到 agy 才跑；
-│   │                                   #   核事实与漏答，发现问题退出码 2 叫醒主模型；超时、报错也叫醒
+│   │                                   #   核事实与漏答，4.35.0 起对高风险结论按三个角度并行冷审；发现问题退出码 2 叫醒主模型；超时、报错也叫醒
 │   ├── stop-fact-audit-prompt.txt      #   4.20.0：后台事实审查提示词
+│   ├── stop-fact-audit-cold-prompt.txt #   4.35.0：冷审提示词（只给盲问与角度，每角度一次独立 agy 调用）
 │   ├── term-links.js                   #   4.19.0：链接核对，不经模型——挂过链接的词处处挂、括注原文逐字
 │   ├── wiki-check.js                   #   4.17.0：词条核对，stop-audit 调用、不经模型——本轮写的 claude-wiki
 │   │                                   #   词条逐行查自写句子、摘录与出处文件逐字比对
@@ -1869,7 +1888,7 @@ plugins/devkit-discipline/
 │   │                                   #   （3.26.0 起 cd 用例在 devkit-cd-blocker 插件，这里只留一条
 │   │                                   #   反向断言：裸 cd 必须已经不被 bash-guard 拦）
 │   ├── compact-agent-status-verify.js  # compact-agent-status 回归 26 条
-│   └── stop-audit-verify.js            # stop-audit 与 stop-fact-audit 回归 211 条（判定模型用桩，只测脚本分支、摘录、四路合并、词条核对、后台事实审查）
+│   └── stop-audit-verify.js            # stop-audit 与 stop-fact-audit 回归 242 条（判定模型用桩，只测脚本分支、摘录、四路合并、词条核对、后台事实审查）
 └── README.md
 ```
 

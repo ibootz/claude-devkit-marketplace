@@ -188,8 +188,16 @@ function buildContextLines(raw) {
   const start = starts[starts.length - 1]
   const prompt = userPromptText(rows[start])
   const events = []
+  const pinned = new Set() // 用户中途补发的话不进预算裁剪：漏看它会把按用户要求做的事判成违背要求（2026-11-30 实例）
   for (const row of rows.slice(start + 1)) {
     if (row.isSidechain) continue
+    // 用户在助手干活途中补发的消息：transcript 里是 type=attachment、attachment.type=queued_command
+    const at = row.type === 'attachment' && row.attachment
+    if (at && at.type === 'queued_command' && typeof at.prompt === 'string' && (!at.origin || at.origin.kind === 'human')) {
+      pinned.add(events.length)
+      events.push(`[user 中途补充]: ${cut(at.prompt, PROMPT_CUT)}`)
+      continue
+    }
     const c = row.message && row.message.content
     if (!Array.isArray(c)) continue
     for (const b of c) {
@@ -201,8 +209,11 @@ function buildContextLines(raw) {
   const head = `[user]: ${cut(prompt, PROMPT_CUT)}`
   let budget = CONTEXT_BUDGET - head.length
   const kept = []
+  for (const i of pinned) budget -= events[i].length + 1
+  let full = false
   for (let i = events.length - 1; i >= 0; i--) {
-    if (budget - events[i].length - 1 < 0) break
+    if (pinned.has(i)) { kept.unshift(events[i]); continue }
+    if (full || budget - events[i].length - 1 < 0) { full = true; continue }
     budget -= events[i].length + 1
     kept.unshift(events[i])
   }
