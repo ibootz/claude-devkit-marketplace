@@ -388,6 +388,24 @@
         "authentication": "ON_INSTALL"
       },
       "version": "0.3.0"
+    },
+    {
+      "author": {
+        "name": "zhangq"
+      },
+      "category": "Productivity",
+      "description": "旁审：请 codex / agy / omp / claude 等第三方 CLI 只读审议、挑刺、决策或并行分析当前对话",
+      "homepage": "https://github.com/ibootz/claude-devkit-marketplace",
+      "name": "devkit-second-opinion",
+      "source": {
+        "source": "local",
+        "path": "./plugins/devkit-second-opinion"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "version": "0.1.0"
     }
   ]
 }

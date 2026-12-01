@@ -1,0 +1,674 @@
+#!/usr/bin/env python3
+"""旁审：把当前对话交给宿主以外的 CLI 只读作答，结果落盘。
+
+两步用法（路径相对本 skill 目录）：
+    python3 scripts/second_opinion.py prepare --mode <模式>
+        建运行目录、按模式写好待填的输入骨架，打印目录路径。
+    python3 scripts/second_opinion.py run --dir <运行目录> [--cli agy,omp] [--timeout 300]
+        校验输入（隔离模式扫倾向词）、拼提示词、并发调旁审方，每家写 <cli>.md，最后打印汇总。
+
+另有 `check --dir <运行目录>`：只做 run 的校验，不调任何 CLI。
+
+模式（中英文都收）：review/审议、critique/挑刺、decide/决策、parallel/并行分析、free/自由。
+退出码：0 至少一家答出来；1 全部没答出来；2 输入不合格（缺文件、骨架没填、命中倾向词等）。
+平台：macOS、Linux、Windows（Windows 未实测）。
+"""
+
+import argparse
+import concurrent.futures
+import datetime as dt
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEMPLATE_DIR = os.path.join(SKILL_DIR, "templates")
+
+MODES = {
+    "review": "审议",
+    "critique": "挑刺",
+    "decide": "决策",
+    "parallel": "并行分析",
+    "free": "自由指令",
+}
+MODE_ALIASES = {"审议": "review", "挑刺": "critique", "决策": "decide", "并行分析": "parallel",
+                "自由": "free", "自由指令": "free"}
+
+ALL_CLIS = ("codex", "agy", "omp", "claude")
+HOST_PEERS = {"claude": ("codex", "agy", "omp"), "codex": ("agy", "claude", "omp")}
+HOST_DEFAULT = {"claude": "agy", "codex": "claude"}
+
+# D22：中立陈述里出现即打回的倾向词
+LEANING_WORDS = ("我认为", "我建议", "推荐", "倾向", "更好", "显然", "最佳", "首选", "结论是")
+
+PLACEHOLDER = "<!-- 填写"
+DEFAULT_TIMEOUT = 300
+DEFAULT_EFFORT = "high"
+TRANSCRIPT_ROUNDS = 5
+TRANSCRIPT_BUDGET = 40000
+TOOL_LINE_CUT = 200
+MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024
+
+EFFORT_UNSUPPORTED = "--effort is not supported"
+
+HEADER = ("你是旁审方，只读：可以读 {cwd} 下的文件来查证，不得修改任何文件、不得派子代理。"
+          "每条意见必须给依据：path:行号，查不到写「未查证」。")
+
+
+def read_text(path, errors="strict"):
+    with open(path, encoding="utf-8", errors=errors) as f:
+        return f.read()
+
+
+def set_utf8():
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+
+
+def die(msg, code=2):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def norm_mode(m):
+    m = (m or "").strip()
+    m = MODE_ALIASES.get(m, m)
+    if m not in MODES:
+        die(f"未知模式：{m}。可选：review/审议、critique/挑刺、decide/决策、parallel/并行分析、free/自由")
+    return m
+
+
+def isolated(meta):
+    return meta["mode"] in ("decide", "parallel") or (meta["mode"] == "free" and meta.get("blind"))
+
+
+# ---------- 宿主与会话 ----------
+
+def detect_host(env=None):
+    env = os.environ if env is None else env
+    if env.get("CLAUDE_CODE_SESSION_ID") or env.get("CLAUDECODE"):
+        return "claude"
+    if env.get("CODEX_THREAD_ID") or env.get("PLUGIN_ROOT") or any(k.startswith("CODEX_") for k in env):
+        return "codex"
+    return None
+
+
+def session_id(host, env=None):
+    env = os.environ if env is None else env
+    if host == "claude":
+        return env.get("CLAUDE_CODE_SESSION_ID") or ""
+    return env.get("CODEX_THREAD_ID") or ""
+
+
+def find_transcript(host, sid, env=None):
+    env = os.environ if env is None else env
+    if not sid:
+        return None
+    if host == "claude":
+        base = env.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+        hits = glob.glob(os.path.join(base, "projects", "*", f"{sid}.jsonl"))
+    else:
+        base = env.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+        hits = glob.glob(os.path.join(base, "sessions", "**", f"rollout-*-{sid}.jsonl"), recursive=True)
+    if not hits:
+        return None
+    return max(hits, key=os.path.getmtime)
+
+
+# ---------- 对话记录截取（D13） ----------
+
+def read_rows(path):
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        if size > MAX_TRANSCRIPT_BYTES:
+            f.seek(size - MAX_TRANSCRIPT_BYTES)
+            f.readline()  # 丢掉被截断的首行
+        data = f.read().decode("utf-8", "replace")
+    rows = []
+    for ln in data.splitlines():
+        if not ln.strip():
+            continue
+        try:
+            rows.append(json.loads(ln))
+        except ValueError:
+            pass
+    return rows
+
+
+def one_line(s, n=TOOL_LINE_CUT):
+    s = re.sub(r"\s+", " ", str(s)).strip()
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def _claude_user_text(row):
+    if row.get("type") != "user" or row.get("isMeta") or row.get("isSidechain"):
+        return None
+    if row.get("isCompactSummary") or row.get("isVisibleInTranscriptOnly"):
+        return None
+    c = (row.get("message") or {}).get("content")
+    if isinstance(c, str):
+        if c.startswith("<command-") or c.startswith("<local-command"):
+            return None
+        return c
+    if isinstance(c, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+            return None
+        t = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+        return t or None
+    return None
+
+
+def _claude_tool_summary(b):
+    inp = b.get("input") or {}
+    if b.get("name") == "Agent":
+        return f"{inp.get('description', '')} | {inp.get('prompt', '')}"
+    for k in ("command", "file_path", "pattern", "skill", "url", "query"):
+        if inp.get(k):
+            return inp[k]
+    return json.dumps(inp, ensure_ascii=False)
+
+
+def claude_rounds(rows):
+    """按真实用户提问切轮。每轮：{'user': 文本, 'extra': [中途补充], 'tools': [一行摘要], 'reply': 最后一段文字}"""
+    rounds = []
+    cur = None
+    for row in rows:
+        if row.get("isSidechain"):
+            continue
+        u = _claude_user_text(row)
+        if u is not None:
+            cur = {"user": u, "extra": [], "tools": [], "reply": ""}
+            rounds.append(cur)
+            continue
+        if cur is None:
+            continue
+        at = row.get("attachment") if row.get("type") == "attachment" else None
+        if isinstance(at, dict) and at.get("type") == "queued_command" and isinstance(at.get("prompt"), str):
+            origin = at.get("origin") or {}
+            if not origin or origin.get("kind") == "human":
+                cur["extra"].append(at["prompt"])
+            continue
+        if row.get("type") != "assistant":
+            continue
+        c = (row.get("message") or {}).get("content")
+        if isinstance(c, str):
+            if c.strip():
+                cur["reply"] = c
+            continue
+        if not isinstance(c, list):
+            continue
+        for b in c:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use":
+                cur["tools"].append(f"[工具 {b.get('name')}] {one_line(_claude_tool_summary(b))}")
+            elif b.get("type") == "text" and b.get("text", "").strip():
+                cur["reply"] = b["text"]
+    return rounds
+
+
+def _codex_text(content, kinds):
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") in kinds)
+
+
+def codex_rounds(rows):
+    rounds = []
+    cur = None
+    for row in rows:
+        if row.get("type") != "response_item":
+            continue
+        p = row.get("payload") or {}
+        t = p.get("type")
+        if t == "message" and p.get("role") == "user":
+            text = _codex_text(p.get("content"), ("input_text", "text"))
+            # 宿主注入的环境块、技能清单（尖括号标签开头）与 AGENTS.md 指令块不是用户原话
+            head = text.lstrip()
+            if not head or head.startswith("<") or head.startswith("# AGENTS.md instructions"):
+                continue
+            cur = {"user": text, "extra": [], "tools": [], "reply": ""}
+            rounds.append(cur)
+        elif cur is None:
+            continue
+        elif t == "message" and p.get("role") == "assistant":
+            text = _codex_text(p.get("content"), ("output_text", "text"))
+            if text.strip():
+                cur["reply"] = text
+        elif t in ("function_call", "custom_tool_call", "local_shell_call"):
+            arg = p.get("arguments") or p.get("input") or p.get("action") or ""
+            if not isinstance(arg, str):
+                arg = json.dumps(arg, ensure_ascii=False)
+            cur["tools"].append(f"[工具 {p.get('name') or t}] {one_line(arg)}")
+    return rounds
+
+
+def render_round(i, r, tools=True):
+    out = [f"=== 第 {i} 轮 ===", f"[用户]\n{r['user']}"]
+    for e in r["extra"]:
+        out.append(f"[用户中途补充]\n{e}")
+    if tools and r["tools"]:
+        out.append("[助手的工具调用，每次一行摘要]\n" + "\n".join(r["tools"]))
+    elif r["tools"]:
+        out.append(f"[助手的工具调用 {len(r['tools'])} 次，超预算已省略]")
+    out.append(f"[助手回复]\n{r['reply'] or '（本轮还没有文字回复）'}")
+    return "\n".join(out)
+
+
+def build_transcript(rounds, n=TRANSCRIPT_ROUNDS, budget=TRANSCRIPT_BUDGET):
+    picked = rounds[-n:]
+    total = len(rounds)
+    budget -= 80  # 给开头那行轮次说明留位，保证总长不超预算
+    first_no = total - len(picked) + 1
+    texts = [render_round(first_no + k, r) for k, r in enumerate(picked)]
+    # 超预算：先丢最早一轮，只剩最新一轮时先省工具行，再截断
+    while len(texts) > 1 and sum(len(t) + 2 for t in texts) > budget:
+        texts.pop(0)
+        picked.pop(0)
+        first_no += 1
+    if len(texts[0]) > budget:
+        texts[0] = render_round(first_no, picked[0], tools=False)
+    if len(texts[0]) > budget:
+        # 掐头去尾都会丢关键内容（头是用户原话，尾是助手回复），砍中间
+        half = (budget - 30) // 2
+        texts[0] = texts[0][:half] + "\n…（中间超预算截断）…\n" + texts[0][-half:]
+    dropped = total - len(texts)
+    head = f"（共 {total} 轮，以下是最近 {len(texts)} 轮；更早的 {dropped} 轮未给）" if dropped else f"（共 {total} 轮，全部给出）"
+    return head + "\n\n" + "\n\n".join(texts)
+
+
+# ---------- 输入校验 ----------
+
+def required_inputs(meta):
+    m = meta["mode"]
+    if isolated(meta):
+        files = ["statement.md"]
+    elif m == "free":
+        files = ["instruction.md"]
+    else:
+        files = ["focus.md", "conclusion.md"]
+    if not isolated(meta) and meta.get("needs_brief"):
+        files.append("brief.md")
+    return files
+
+
+def scan_leaning(text):
+    hits = []
+    for no, line in enumerate(text.splitlines(), 1):
+        for w in LEANING_WORDS:
+            if w in line:
+                hits.append((no, w, line.strip()))
+    return hits
+
+
+STATEMENT_SECTIONS = ("问题", "约束", "已知事实", "仓库路径")
+
+
+def check_inputs(d, meta):
+    problems = []
+    for name in required_inputs(meta):
+        p = os.path.join(d, name)
+        if not os.path.exists(p):
+            problems.append(f"缺 {name}")
+            continue
+        text = read_text(p)
+        if PLACEHOLDER in text:
+            problems.append(f"{name} 里还有没填的「{PLACEHOLDER} …-->」占位")
+        body = re.sub(r"^#.*$", "", text, flags=re.M).strip()
+        if not body:
+            problems.append(f"{name} 只有标题没有内容")
+    st = os.path.join(d, "statement.md")
+    if isolated(meta) and os.path.exists(st):
+        text = read_text(st)
+        need = STATEMENT_SECTIONS + (("选项",) if meta["mode"] == "decide" else ())
+        for sec in need:
+            if not re.search(rf"^##\s*{sec}\s*$", text, flags=re.M):
+                problems.append(f"statement.md 缺「## {sec}」一栏")
+        for no, w, line in scan_leaning(text):
+            problems.append(f"statement.md:{no} 命中倾向词「{w}」：{line}")
+    return problems
+
+
+# ---------- 提示词 ----------
+
+def read(d, name):
+    p = os.path.join(d, name)
+    return read_text(p).strip() if os.path.exists(p) else ""
+
+
+def read_optional(d, name):
+    """可选输入：骨架没填（还带占位）就当没给。"""
+    text = read(d, name)
+    return "" if PLACEHOLDER in text else text
+
+
+def template(name):
+    return read_text(os.path.join(TEMPLATE_DIR, name)).strip()
+
+
+def build_prompt(d, meta, transcript_text):
+    mode = meta["mode"]
+    parts = [HEADER.format(cwd=meta["cwd"])]
+    if mode == "free":
+        parts.append("## 任务\n" + read(d, "instruction.md"))
+        fmt = read_optional(d, "format.md")
+        parts.append("## 输出格式\n" + (fmt or "按任务要求作答，每条结论给依据。"))
+    else:
+        parts.append(template(f"{mode}.md"))
+    if isolated(meta):
+        parts.append("## 材料：问题陈述\n" + read(d, "statement.md"))
+    else:
+        if transcript_text is not None:
+            parts.append("## 材料一：对话记录（脚本从会话文件截取的原文）\n<transcript>\n" + transcript_text + "\n</transcript>")
+        else:
+            parts.append("## 材料一：对话经过（主模型转述，不是原文）\n" + read(d, "brief.md"))
+        if mode != "free":
+            parts.append("## 材料二：主模型请你看的焦点\n" + read(d, "focus.md"))
+        concl = read_optional(d, "conclusion.md")
+        if concl:
+            parts.append("## 材料三：主模型的结论\n" + concl)
+    return "\n\n".join(parts) + "\n"
+
+
+# ---------- 调用旁审方 ----------
+
+def env_override(cli, key, default=None):
+    return os.environ.get(f"SECOND_OPINION_{cli.upper()}_{key}") or default
+
+
+def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True):
+    """返回 (argv, stdin 文本)。各家只读手段见 README「只读」一节。"""
+    model = env_override(cli, "MODEL")
+    effort = env_override(cli, "EFFORT", DEFAULT_EFFORT)
+    if cli == "codex":
+        argv = [exe, "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
+                "-C", cwd, "-o", out_file, "-c", f'model_reasoning_effort="{effort}"']
+        if model:
+            argv += ["-m", model]
+        return argv + ["-"], prompt
+    if cli == "agy":
+        argv = [exe, "--dangerously-skip-permissions", "--add-dir", cwd,
+                "--output-format", "text", "--print-timeout", f"{timeout}s"]
+        if with_effort:
+            argv += ["--effort", effort]
+        if model:
+            argv += ["--model", model]
+        return argv + [f"--print={prompt}"], None
+    if cli == "claude":
+        argv = [exe, "-p", "--permission-mode", "bypassPermissions", "--tools", "Read,Grep,Glob",
+                "--strict-mcp-config", "--no-session-persistence", "--effort", effort, "--output-format", "text"]
+        if model:
+            argv += ["--model", model]
+        return argv + [prompt], None
+    if cli == "omp":
+        argv = [exe, "-p", "--no-session", "--no-tools", "--tools", "read,grep,glob", "--thinking", effort]
+        if model:
+            argv += ["--model", model]
+        return argv + [prompt], None
+    raise ValueError(cli)
+
+
+def clean_answer(cli, text):
+    text = text or ""
+    if cli == "agy":
+        text = re.sub(r"^(?:\s*Working\.*\s*\n)+", "", text)
+    return text.strip()
+
+
+def tail(s, n=2000):
+    s = (s or "").strip()
+    return s if len(s) <= n else "…" + s[-n:]
+
+
+def call_one(cli, prompt, cwd, timeout, d):
+    started = time.time()
+    res = {"cli": cli, "ok": False, "reason": "", "answer": "", "stderr": "", "exit": None, "seconds": 0.0, "note": ""}
+    exe = shutil.which(cli)
+    if not exe:
+        res["reason"] = f"未安装：PATH 里找不到 {cli}"
+        return res
+    out_file = os.path.join(d, f".{cli}.last.txt")
+    env = dict(os.environ)
+    if cli == "claude":
+        # 嵌套调用时别让子进程以为自己在宿主会话里
+        for k in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"):
+            env.pop(k, None)
+    argv, stdin_text = build_command(cli, exe, prompt, cwd, timeout, out_file)
+    try:
+        p = subprocess.run(argv, input=stdin_text if stdin_text is not None else "", cwd=cwd, env=env,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout + 15)
+    except subprocess.TimeoutExpired as e:
+        res["seconds"] = round(time.time() - started, 1)
+        res["reason"] = f"超时：{timeout} 秒内没有返回"
+        res["stderr"] = tail(e.stderr if isinstance(e.stderr, str) else (e.stderr or b"").decode("utf-8", "replace"))
+        return res
+    except OSError as e:
+        res["reason"] = f"启动失败：{e}"
+        return res
+    if cli == "agy" and p.returncode != 0 and EFFORT_UNSUPPORTED in (p.stderr or ""):
+        # agy 的模型名自带思考等级（如 gemini-4-neon-high），这类模型拒收 --effort：去掉重跑一次
+        res["note"] = "agy 当前模型不收 --effort，已去掉该参数重跑，思考等级按模型自带"
+        argv, stdin_text = build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=False)
+        try:
+            p = subprocess.run(argv, input="", cwd=cwd, env=env, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=timeout + 15)
+        except subprocess.TimeoutExpired as e:
+            res["seconds"] = round(time.time() - started, 1)
+            res["reason"] = f"超时：{timeout} 秒内没有返回"
+            res["stderr"] = tail(e.stderr if isinstance(e.stderr, str) else (e.stderr or b"").decode("utf-8", "replace"))
+            return res
+    res["seconds"] = round(time.time() - started, 1)
+    res["exit"] = p.returncode
+    res["stderr"] = tail(p.stderr)
+    answer = p.stdout
+    if cli == "codex" and os.path.exists(out_file):
+        answer = read_text(out_file, "replace")
+    answer = clean_answer(cli, answer)
+    if p.returncode != 0:
+        res["reason"] = f"报错：退出码 {p.returncode}"
+        res["answer"] = answer
+    elif not answer:
+        res["reason"] = "报错：退出码 0 但输出为空"
+    else:
+        res["ok"] = True
+        res["answer"] = answer
+    return res
+
+
+def git_status(cwd):
+    git = shutil.which("git")
+    if not git:
+        return None
+    try:
+        p = subprocess.run([git, "-C", cwd, "status", "--porcelain"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def write_result(d, meta, r, source):
+    mode_cn = MODES[meta["mode"]]
+    lines = [f"# 旁审结果：{r['cli']}（{mode_cn}）", "",
+             f"- 上下文：{source}",
+             f"- 耗时：{r['seconds']} 秒；退出码：{r['exit']}"]
+    if r.get("note"):
+        lines.append(f"- 说明：{r['note']}")
+    if r["cli"] == "agy":
+        lines.append("- 只读：软只读（agy 以 --dangerously-skip-permissions 运行，只靠提示词约束）")
+    lines.append("")
+    if r["ok"]:
+        lines += ["## 原文", "", r["answer"]]
+    else:
+        lines += [f"没答出来：{r['reason']}", ""]
+        if r["stderr"]:
+            lines += ["## 报错原文（stderr 末尾）", "", "```", r["stderr"], "```"]
+        if r["answer"]:
+            lines += ["", "## stdout 原文", "", "```", tail(r["answer"]), "```"]
+    path = os.path.join(d, f"{r['cli']}.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return path
+
+
+# ---------- 子命令 ----------
+
+def cmd_prepare(a):
+    mode = norm_mode(a.mode)
+    host = a.host or detect_host()
+    if host not in HOST_PEERS:
+        die("判不出宿主：既没有 CLAUDE_CODE_SESSION_ID 也没有 CODEX_* 环境变量。加 --host claude 或 --host codex。")
+    sid = session_id(host)
+    cwd = os.path.abspath(a.cwd or os.getcwd())
+    meta = {"mode": mode, "blind": bool(a.blind), "host": host, "session_id": sid, "cwd": cwd,
+            "created": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
+    if not isolated(meta):
+        tp = find_transcript(host, sid)
+        meta["transcript"] = tp
+        meta["needs_brief"] = tp is None
+    root = a.root or os.path.join(tempfile.gettempdir(), "second-opinion")
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    d = os.path.join(root, sid or "no-session", f"{stamp}-{mode}")
+    os.makedirs(d, exist_ok=True)
+    for name in required_inputs(meta) + (["format.md"] if mode == "free" else []) + \
+            (["conclusion.md"] if mode == "free" and not isolated(meta) else []):
+        src = os.path.join(TEMPLATE_DIR, "inputs", "statement-decide.md" if name == "statement.md" and mode == "decide" else name)
+        dst = os.path.join(d, name)
+        if not os.path.exists(dst):
+            shutil.copyfile(src, dst)
+    with open(os.path.join(d, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+    print(d)
+    todo = required_inputs(meta)
+    print("待填：" + "、".join(os.path.join(d, n) for n in todo))
+    if mode == "free":
+        print("可选：format.md（输出格式）" + ("、conclusion.md（主模型结论）" if not isolated(meta) else "") + "，不用就删掉文件")
+    if meta.get("needs_brief"):
+        print("没找到本会话的对话记录文件，审议类改用主模型转述：brief.md 必填，结果会标「上下文为主模型转述」")
+
+
+def load_meta(d):
+    p = os.path.join(d, "meta.json")
+    if not os.path.exists(p):
+        die(f"{d} 下没有 meta.json，先跑 prepare")
+    return json.loads(read_text(p))
+
+
+def pick_clis(meta, arg):
+    peers = HOST_PEERS[meta["host"]]
+    if arg:
+        clis = [c.strip().lower() for c in arg.split(",") if c.strip()]
+        clis = ["claude" if c in ("cc", "claude-code") else c for c in clis]
+        bad = [c for c in clis if c not in ALL_CLIS]
+        if bad:
+            die(f"不认识的 CLI：{'、'.join(bad)}。可选：{'、'.join(peers)}")
+        own = [c for c in clis if c not in peers]
+        if own:
+            die(f"宿主是 {meta['host']}，不请宿主自己：{'、'.join(own)}。可选：{'、'.join(peers)}")
+        return list(dict.fromkeys(clis))
+    if meta["mode"] == "parallel":
+        return list(peers)
+    return [HOST_DEFAULT[meta["host"]]]
+
+
+def validate(d):
+    meta = load_meta(d)
+    problems = check_inputs(d, meta)
+    if problems:
+        die("输入不合格，改完再跑：\n" + "\n".join(f"- {p}" for p in problems))
+    return meta
+
+
+def cmd_check(a):
+    validate(a.dir)
+    print("输入合格")
+
+
+def cmd_run(a):
+    d = os.path.abspath(a.dir)
+    meta = validate(d)
+    clis = pick_clis(meta, a.cli)
+    timeout = a.timeout or int(os.environ.get("SECOND_OPINION_TIMEOUT") or DEFAULT_TIMEOUT)
+    transcript_text = None
+    if isolated(meta):
+        source = "中立陈述（上下文隔离，没有对话记录）"
+    elif meta.get("transcript") and os.path.exists(meta["transcript"]):
+        rows = read_rows(meta["transcript"])
+        rounds = claude_rounds(rows) if meta["host"] == "claude" else codex_rounds(rows)
+        if rounds:
+            transcript_text = build_transcript(rounds)
+            source = "对话记录原文（脚本截取）"
+        else:
+            source = None
+    else:
+        source = None
+    if not isolated(meta) and transcript_text is None:
+        if not read(d, "brief.md"):
+            die("对话记录读不到，且 brief.md 为空：写好 brief.md（对话经过的详细转述）再跑")
+        source = "上下文为主模型转述"
+    prompt = build_prompt(d, meta, transcript_text)
+    with open(os.path.join(d, "prompt.md"), "w", encoding="utf-8") as f:
+        f.write(prompt)
+    if a.dry_run:
+        print(f"dry-run：提示词已写到 {os.path.join(d, 'prompt.md')}，将请 {'、'.join(clis)}，未调用")
+        return 0
+    before = git_status(meta["cwd"])
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(clis)) as ex:
+        results = list(ex.map(lambda c: call_one(c, prompt, meta["cwd"], timeout, d), clis))
+    after = git_status(meta["cwd"])
+    summary = [f"# 旁审汇总（{MODES[meta['mode']]}）", "", f"- 运行目录：{d}", f"- 上下文：{source}", ""]
+    for r in results:
+        path = write_result(d, meta, r, source)
+        state = "答出来了" if r["ok"] else f"没答出来：{r['reason']}"
+        summary.append(f"- {r['cli']}：{state}（{r['seconds']} 秒）→ {path}")
+    if before is not None and after is not None and before != after:
+        summary += ["", "⚠ 旁审期间工作区 git status 有变化（可能是旁审方写了文件，也可能是别的进程）：",
+                    "```", after.rstrip() or "（变为干净）", "```"]
+    text = "\n".join(summary) + "\n"
+    with open(os.path.join(d, "summary.md"), "w", encoding="utf-8") as f:
+        f.write(text)
+    print(text)
+    if not any(r["ok"] for r in results):
+        print("全部旁审方都没答出来", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv=None):
+    set_utf8()
+    ap = argparse.ArgumentParser(description="旁审：请宿主以外的 CLI 只读作答")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("prepare", help="建运行目录并写好输入骨架")
+    p.add_argument("--mode", required=True)
+    p.add_argument("--blind", action="store_true", help="自由指令改上下文隔离（用户说「独立」「盲审」时）")
+    p.add_argument("--host", choices=("claude", "codex"))
+    p.add_argument("--cwd", help="旁审方可读的仓库目录，默认当前目录")
+    p.add_argument("--root", help="运行目录的上级，默认 <系统临时目录>/second-opinion")
+    p.set_defaults(fn=cmd_prepare)
+    c = sub.add_parser("check", help="只校验输入")
+    c.add_argument("--dir", required=True)
+    c.set_defaults(fn=cmd_check)
+    r = sub.add_parser("run", help="并发调旁审方并落盘")
+    r.add_argument("--dir", required=True)
+    r.add_argument("--cli", help="逗号分隔，如 agy,omp；不给按模式默认")
+    r.add_argument("--timeout", type=int, help=f"单家超时秒数，默认 {DEFAULT_TIMEOUT}")
+    r.add_argument("--dry-run", action="store_true", help="只写 prompt.md，不调用")
+    r.set_defaults(fn=cmd_run)
+    a = ap.parse_args(argv)
+    return a.fn(a) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

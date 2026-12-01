@@ -185,6 +185,13 @@
       "version": "0.3.0"
     },
     {
+      "name": "devkit-second-opinion",
+      "source": "./plugins/devkit-second-opinion",
+      "category": "Development",
+      "description": "旁审：请 codex / agy / omp / claude 等第三方 CLI 只读审议、挑刺、决策或并行分析当前对话",
+      "version": "0.1.0"
+    },
+    {
       "name": "devkit-impeccable",
       "source": {
         "source": "url",
