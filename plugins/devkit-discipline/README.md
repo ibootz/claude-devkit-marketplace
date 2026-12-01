@@ -568,6 +568,26 @@
 
 **未做**：本轮没有跑 A/B 评测。风险在于 3.34.0 评测里「跨服务调用说明」12/12 的遵循度来自 3.10 正文直接在场，改成「先调 skill」后多了一跳，模型可能跳过调用直接写字。若实测出现漏画，先加强 3.10 的指路措辞，再考虑把 mermaid 图种映射内联回来。
 
+### 4.37.0 回合末核对老版本 GitLab 链接里的 `/-/`
+
+**起因**（2026-12-01）：用户点开一份 HTML 简报里的出处链接，打不开。内网 GitLab 是 11.0（`/api/v4/version` 实测），文件链接形态是 `https://<host>/<group>/<repo>/blob/<ref>/<path>#L<n>`；新版 GitLab 在项目路径后插一段 `/-/`，模型默认按新版写。同一文件带 `/-/` 返回 404、去掉返回 200（带 token curl 实测）。同一批设计 md 里累计 500 多条这种链接，没有任何一道检查拦得住：链接审查只管「有没有挂链接」，不管链接本身能不能点开。用户要求在 Stop hook 里检查。
+
+**改了什么**：新增 `hooks/gitlab-dash.js`，不经模型，挂在 `stop-audit.js` 的机械核对一路（与 `term-links.js`、`wiki-check.js` 并列）。`DEVKIT_GITLAB_LEGACY_HOSTS` 列出的主机上，找 `/-/blob|tree|raw|blame|commit|commits|compare|merge_requests|issues|tags|branches/` 形态的链接，扫三处：
+
+- 最后一条回复正文，围栏代码块与行内代码除外（那里通常是在引用错误写法）；
+- 本轮 `Write` / `Edit` / `MultiEdit` 过的文件，按磁盘现状逐行扫，含代码块；
+- 回复里以 `file://` / `vscode://file` 链到的本机文件——经 Bash 脚本生成、拷贝的交付物，transcript 里拿不到路径，但汇报时多半会挂链接。
+
+命中就打回，逐条列出 `文件:行` 与去掉 `/-/` 后的写法（最多 30 条，超出报总数），并要求改脚本模板、grep 同批文档一并改。
+
+**开关**：`DEVKIT_GITLAB_LEGACY_HOSTS` 为空（默认）时整路不跑。主机名写进 settings 的 `env`，逗号或空白分隔，可带 scheme，例 `"DEVKIT_GITLAB_LEGACY_HOSTS": "git.example.com"`。不跟 `CLICKABLE_PATHS`：那个开关管「必须挂链接」，链接点不开在任何宿主里都是错。整体关闭用 `DEVKIT_STOP_AUDIT=off`。
+
+**为什么用环境变量而不自动探测版本**：探测要带 token 调 `/api/v4/version`，回合末每轮多一次网络往返，token 也要进 hook 进程；哪台 GitLab 是老版本是稳定事实，配一次即可。13.x 起新版两种写法都通，不用配。
+
+**没覆盖**：本轮经 Bash 生成、回复里又没链到的文件。
+
+**验证**：`test/stop-audit-verify.js` 新增 8 条用例（273 全过）；把出事链接写进临时文件、回复里链到它、claude 不可用只跑机械路——打回并给出改法；去掉 `/-/` 后放行。
+
 ### 4.36.0 后台事实审查：拆原子陈述、新增「范围不足」、按置信过滤、记录叫醒后的采纳情况
 
 **起因与拍板**（2026-11-30）：用户要求借鉴主流 harness 与插件，找能在 Stop 阶段减少幻觉、以偏概全和不准的做法。调研后给出 A、C、D、E、F、G、H、I、L 九个候选，用户当天拍板：
@@ -1980,6 +2000,7 @@ plugins/devkit-discipline/
 - 调整 agent-browser 启动类与白名单子命令 → 同文件的 `LAUNCH_SUBCOMMANDS` / `ALLOWLIST_SUBCOMMANDS`（两者并成 `ALL_KNOWN_SUBCOMMANDS`）/ `HELP_FLAGS` / `URL_PATTERN` / `ENV_ASSIGN_PATTERN`；四护栏判据在 `AUTH_FLAGS` / `AUTH_ENV_PATTERNS`（①鉴权）、`INSTANCE_LIMIT` / `countActiveInstances()`（②实例上限，测试桩 `WD_AB_INSTANCE_COUNT`）、`hasSafetyBoundary()`（④安全边界）
 - 调整行数阈值 / 源码扩展名 / 排除路径 → 编辑 `hooks/guards/write-guard.js` 里的 `SOURCE_LINE_LIMIT` / `CLAUDE_MD_LINE_LIMIT` / `SOURCE_EXTENSIONS` / `GENERATED_PATH_PATTERN` / `GENERATED_NAME_PATTERN` / `RULES_DIR_PREFIX`（3.6.0 起 CLAUDE.md 的排除判据由旧常量 `EXCLUDED_SEGMENT_PATTERN` 那种"路径任意位置包含"改成了这个"项目内相对路径前缀"，旧常量已不存在）
 - 调整截图路径的提取与条件注入 → 改 `hooks/lib/prompt-images.js` 的 `IMAGE_TAG_PATTERN` / `BARE_IMAGE_PATH_PATTERN`，或 `hooks/working-discipline.js` 的 `buildImageEvidence()`
+- 老版本 GitLab 链接核对 → 主机清单走环境变量 `DEVKIT_GITLAB_LEGACY_HOSTS`；路由白名单、单次最多列出条数在 `hooks/gitlab-dash.js` 的 `ROUTES` / `MAX_ITEMS`
 - 调整派发账本的报数时机 → 编辑 `hooks/dispatch-ledger.js` 里的 `MIN_CALLS` / `NUDGE_AT` / `PROBE_LIMIT` / `MAX_BYTES`
 
 > **判据是硬阻断行为的一部分，AI 不得自行修改。** 按仓库规则 `.claude/rules/project/hook-restraint.md` 第 4 条：发现判据有问题**只报不改**，把可复现的输入与实际输出交给用户拍板。

@@ -36,6 +36,9 @@
 // 3c. 4.19.0 起再加一路不经模型的链接核对（term-links.js）：最后一条回复里挂过本机链接的词，
 //    别处裸写就打回（wiki 式：每次出现都可点）。CLICKABLE_PATHS 关掉时不跑。
 //    4.33.0 起同一处再核相对 href（点不开的链接），这一项不跟 CLICKABLE_PATHS，见 relativeLinkAuditEnabled。
+// 3e. 4.37.0 起再加一路不经模型的老版本 GitLab 链接核对（gitlab-dash.js）：DEVKIT_GITLAB_LEGACY_HOSTS
+//    列出的主机上，回复正文、本轮写过的文件、回复链到的本机文件里带 `/-/` 的网页链接（点开 404）打回。
+//    变量为空时不跑；不跟 CLICKABLE_PATHS。
 // 4. ok=false 时 stdout 输出 {"decision":"block","reason":...}，harness 把 reason 交回主模型、
 //    本轮继续；其余一切情形（判定满足、超时、claude 找不到、输出解析失败）放行。
 //
@@ -58,6 +61,7 @@ const path = require('path')
 const { spawnSync, spawn } = require('child_process')
 const { wikiReason, turnWrites } = require('./wiki-check')
 const { termLinksReason } = require('./term-links')
+const { gitlabDashReason } = require('./gitlab-dash')
 
 const MODEL = 'claude-sonnet-5-5'
 // 4.19.0 用户拍板（2026-11-22「整体调大到90秒」）：单路等待 90 秒。4.20.0 起同步只走订阅、没有回落，
@@ -531,10 +535,17 @@ async function main() {
     }
   } catch { /* 失灵就不核 */ }
 
+  let gitlab = ''
+  try {
+    let written = null
+    try { if (raw && process.env.DEVKIT_GITLAB_LEGACY_HOSTS) written = turnWrites(raw, userPromptText).all } catch { /* 读不出就只核回复与它链到的文件 */ }
+    gitlab = gitlabDashReason(hookInput.last_assistant_message, written, process.env)
+  } catch { /* 失灵就不核 */ }
+
   const claudeBin = resolveClaude()
   const t0 = Date.now()
   const judged = claudeBin ? mergeReasons(await runAudits(claudeBin, hookInput, contextLines, process.env)) : ''
-  const reason = [judged, terms, wiki].filter(Boolean).join('\n\n')
+  const reason = [judged, terms, gitlab, wiki].filter(Boolean).join('\n\n')
   // 整次审查一行（kind=run，stage=sync）：总耗时、是否打回，供 scripts/stop-audit-stats.py 统计
   if (claudeBin) logFailure('run', {}, Date.now() - t0, { stage: 'sync', blocked: !!reason })
   if (!reason) return
