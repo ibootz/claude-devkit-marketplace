@@ -893,6 +893,26 @@ out('SUCCESS', 'PASS\\n')
   check('干净时放行', gitlabDashReason('见 https://git.old.example/g/r/blob/abc/a.md', null, env) === '')
 }
 
+// ---- 4.38.0 补扫本仓里本轮改过的文件（经 Bash 生成、transcript 里没有路径） ----
+{
+  const { spawnSync } = require('child_process')
+  const { turnStartMs, recentRepoFiles } = require(path.join(__dirname, '..', 'hooks', 'gitlab-dash.js'))
+  const repo = path.join(DIR, 'gl-repo')
+  fs.mkdirSync(path.join(repo, 'sub'), { recursive: true })
+  spawnSync('git', ['init', '-q', repo])
+  const old = path.join(repo, 'old.md'), fresh = path.join(repo, 'sub', 'new.html'), ign = path.join(repo, 'ign.html')
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'ign.html\n')
+  for (const x of [old, fresh, ign]) fs.writeFileSync(x, 'x')
+  const since = Date.now() - 1000
+  fs.utimesSync(old, new Date(since - 60000), new Date(since - 60000))
+  const got = recentRepoFiles(path.join(repo, 'sub'), since)
+  check('补扫：只取本轮 mtime 更新、未被忽略的文件，从子目录也能找到仓根', got.has(fresh) && !got.has(old) && !got.has(ign), JSON.stringify([...got]))
+  check('补扫：不是 git 仓返回空', recentRepoFiles(DIR, since).size === 0)
+  const upt = (r) => (r.type === 'user' && typeof r.message?.content === 'string' ? r.message.content : null)
+  const raw = [{ type: 'user', message: { content: 'a' }, timestamp: '2026-12-01T01:00:00Z' }, { type: 'assistant', timestamp: '2026-12-01T01:00:05Z' }, { type: 'user', message: { content: 'b' }, timestamp: '2026-12-01T02:00:00Z' }].map((x) => JSON.stringify(x)).join('\n')
+  check('本轮起点取最后一条用户消息的时刻', turnStartMs(raw, upt) === Date.parse('2026-12-01T02:00:00Z'))
+}
+
 fs.rmSync(DIR, { recursive: true, force: true })
 console.log(`stop-audit: ${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)

@@ -36,7 +36,7 @@
 // 3c. 4.19.0 起再加一路不经模型的链接核对（term-links.js）：最后一条回复里挂过本机链接的词，
 //    别处裸写就打回（wiki 式：每次出现都可点）。CLICKABLE_PATHS 关掉时不跑。
 //    4.33.0 起同一处再核相对 href（点不开的链接），这一项不跟 CLICKABLE_PATHS，见 relativeLinkAuditEnabled。
-// 3e. 4.37.0 起再加一路不经模型的老版本 GitLab 链接核对（gitlab-dash.js）：DEVKIT_GITLAB_LEGACY_HOSTS
+// 3e. 4.37.0 起再加一路（4.38.0 起补扫本仓里本轮改过的文件，兜住经 Bash 生成的交付物）不经模型的老版本 GitLab 链接核对（gitlab-dash.js）：DEVKIT_GITLAB_LEGACY_HOSTS
 //    列出的主机上，回复正文、本轮写过的文件、回复链到的本机文件里带 `/-/` 的网页链接（点开 404）打回。
 //    变量为空时不跑；不跟 CLICKABLE_PATHS。
 // 4. ok=false 时 stdout 输出 {"decision":"block","reason":...}，harness 把 reason 交回主模型、
@@ -61,7 +61,7 @@ const path = require('path')
 const { spawnSync, spawn } = require('child_process')
 const { wikiReason, turnWrites } = require('./wiki-check')
 const { termLinksReason } = require('./term-links')
-const { gitlabDashReason } = require('./gitlab-dash')
+const { gitlabDashReason, turnStartMs, recentRepoFiles } = require('./gitlab-dash')
 
 const MODEL = 'claude-sonnet-5-5'
 // 4.19.0 用户拍板（2026-11-22「整体调大到90秒」）：单路等待 90 秒。4.20.0 起同步只走订阅、没有回落，
@@ -539,6 +539,8 @@ async function main() {
   try {
     let written = null
     try { if (raw && process.env.DEVKIT_GITLAB_LEGACY_HOSTS) written = turnWrites(raw, userPromptText).all } catch { /* 读不出就只核回复与它链到的文件 */ }
+    // 经 Bash 生成的文件 transcript 里没有路径：补本仓里本轮 mtime 更新的文件
+    try { if (raw && process.env.DEVKIT_GITLAB_LEGACY_HOSTS) written = new Set([...(written || []), ...recentRepoFiles(hookInput.cwd, turnStartMs(raw, userPromptText))]) } catch { /* 补扫失灵就不补 */ }
     gitlab = gitlabDashReason(hookInput.last_assistant_message, written, process.env)
   } catch { /* 失灵就不核 */ }
 

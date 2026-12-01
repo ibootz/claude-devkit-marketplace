@@ -13,15 +13,21 @@
 // 命中就打回，列出位置与去掉 `/-/` 后的写法。
 //
 // 【什么时候不跑】DEVKIT_GITLAB_LEGACY_HOSTS 为空（默认）。新版 GitLab（13.x 起两种写法都通）不用配。
-// 本轮经 Bash 生成、回复里又没链到的文件不在扫描范围：transcript 里拿不到它们的路径。
+// 3. 经 Bash 脚本生成或拷贝、回复里又没链到的文件，transcript 里拿不到路径：补扫当前目录所在 git 仓里
+//    本轮（最后一条用户消息之后）修改时间更新的文件（git ls-files 的已跟踪 + 未忽略的新文件；
+//    已提交的也算，按 mtime 判，不看 git status）。仓外的临时目录、子模块内部不在范围。
 
 'use strict'
 
 const fs = require('fs')
+const path = require('path')
+const { spawnSync } = require('child_process')
 
 const ROUTES = 'blob|tree|raw|blame|commit|commits|compare|merge_requests|issues|tags|branches'
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 const MAX_ITEMS = 30 // reason 里最多逐条列出的条数；超出只报总数
+const MAX_LISTED = 50000 // git ls-files 超过这个数就只 stat 前这么多，防大仓拖慢回合末
+const MAX_RECENT = 300 // 本轮改过的文件最多扫这么多
 
 function legacyHosts(env) {
   return String(env.DEVKIT_GITLAB_LEGACY_HOSTS || '')
@@ -85,6 +91,40 @@ function linkedFiles(message) {
   return out
 }
 
+// 最后一条用户消息的时刻（毫秒）；读不出返回 null
+function turnStartMs(raw, userPromptText) {
+  let last = null
+  for (const ln of String(raw || '').split('\n')) {
+    if (!ln.trim()) continue
+    let row
+    try { row = JSON.parse(ln) } catch { continue }
+    if (row.isSidechain || userPromptText(row) == null) continue
+    const t = Date.parse(row.timestamp)
+    if (!Number.isNaN(t)) last = t
+  }
+  return last
+}
+
+// cwd 所在 git 仓里 mtime >= sinceMs 的文件（绝对路径）；不是 git 仓或 git 失败返回空
+function recentRepoFiles(cwd, sinceMs) {
+  const out = new Set()
+  if (!cwd || sinceMs == null) return out
+  const top = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 3000 })
+  if (top.status !== 0) return out
+  const root = top.stdout.trim()
+  const ls = spawnSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z'], { encoding: 'utf8', timeout: 5000, maxBuffer: 64 * 1024 * 1024 })
+  if (ls.status !== 0) return out
+  const names = ls.stdout.split('\0').filter(Boolean).slice(0, MAX_LISTED)
+  for (const n of names) {
+    const abs = path.join(root, n)
+    let st
+    try { st = fs.statSync(abs) } catch { continue }
+    if (st.isFile() && st.mtimeMs >= sinceMs) out.add(abs)
+    if (out.size >= MAX_RECENT) break
+  }
+  return out
+}
+
 function shorten(u, n = 160) {
   return u.length <= n ? u : u.slice(0, n - 1) + '…'
 }
@@ -107,4 +147,4 @@ function gitlabDashReason(message, writtenFiles, env = process.env) {
   return [head, ...list, tail].join('\n')
 }
 
-module.exports = { gitlabDashReason, legacyHosts, linkedFiles, dashLinksInText, dashLinksInFile, fixOf }
+module.exports = { gitlabDashReason, turnStartMs, recentRepoFiles, legacyHosts, linkedFiles, dashLinksInText, dashLinksInFile, fixOf }
