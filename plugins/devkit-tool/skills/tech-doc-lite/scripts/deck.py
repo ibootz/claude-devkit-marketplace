@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["beautifulsoup4>=4.12", "playwright>=1.40.0", "pillow>=10"]
 # ///
-"""tech-doc-lite 汇报稿（单文件 HTML 幻灯片）的起稿与检查。
+"""tech-doc-lite 简报（单文件 HTML 幻灯片）的起稿与检查。
 
 子命令（uv 按上方 PEP 723 声明自动装依赖）：
     uv run deck.py new <deck.html> --title 标题 [--kind decision|sync]
@@ -284,10 +284,10 @@ def cmd_new(a) -> int:
     title = a.title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     cover = (
         '<section class="slide cover">\n'
-        '  <div class="kicker">TODO: 汇报类型 · 日期</div>\n'
+        '  <div class="kicker">TODO: 稿型 · 日期</div>\n'
         f"  <h1>{title}</h1>\n"
         '  <p class="sub">TODO: 一句话结论</p>\n'
-        '  <p class="meta">TODO: 汇报人 · 听众 · 完整版链接</p>\n'
+        '  <p class="meta">TODO: 讲者 · 听众 · 完整版链接</p>\n'
         '  <aside class="notes"><ul><li>TODO: 开场说什么</li></ul></aside>\n'
         "</section>\n"
     )
@@ -330,7 +330,7 @@ def cmd_install(_a) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="tech-doc-lite 汇报稿起稿与检查")
+    ap = argparse.ArgumentParser(description="tech-doc-lite 简报起稿与检查")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new")
     p.add_argument("deck", type=Path)

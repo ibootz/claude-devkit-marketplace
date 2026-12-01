@@ -1,0 +1,29 @@
+/* tech-doc-lite 词条弹窗样式，由 scripts/wiki.py build 注入；配色沿用 deck-template 的蓝 */
+.wk{color:inherit;border-bottom:1.5px dotted #2f6feb;cursor:pointer;text-decoration:none}
+.wk:hover,.wk:focus{background:rgba(47,111,235,.10);outline:none}
+#wiki-pop{position:fixed;inset:0;z-index:9999;background:rgba(20,24,32,.45);display:flex;align-items:center;justify-content:center}
+#wiki-pop[hidden]{display:none}
+#wiki-pop .wbox{background:#fff;color:#1f2328;width:min(980px,94vw);max-height:90vh;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;font-size:15px;line-height:1.7}
+#wiki-pop .wbar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #e5e7eb;font-size:13px;color:#57606a}
+#wiki-pop .wbar button{border:1px solid #d0d7de;background:#f6f8fa;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:13px}
+#wiki-pop .wbar button[disabled]{opacity:.4;cursor:default}
+#wpath{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#wbody{overflow:auto;padding:14px 22px 22px}
+#wbody h3{margin:4px 0 6px;font-size:22px}
+#wbody .wsum{color:#57606a;margin:0 0 12px}
+#wbody blockquote.wq{margin:10px 0;padding:8px 14px;border-left:4px solid #2f6feb;background:#f6f8fa;border-radius:0 6px 6px 0}
+#wbody blockquote.wq p{margin:0}
+#wbody table.wq{border-collapse:collapse;width:100%;font-size:13.5px}
+#wbody table.wq td{border:1px solid #d8dee4;padding:4px 6px;vertical-align:top;background:#fff}
+#wbody cite{display:block;margin-top:4px;font-style:normal;font-size:12px;color:#57606a}
+#wbody cite a{color:#2f6feb}
+#wbody figure.wf{margin:10px 0 14px;text-align:center}
+#wbody figure.wf img{max-width:100%;height:auto;border:1px solid #eaeef2;border-radius:8px;cursor:zoom-in}
+#wbody figure.wf.big img{max-width:none;cursor:zoom-out}
+#wbody figure.wf figcaption{font-size:12px;color:#57606a;margin-bottom:4px}
+#wbody .wrel{margin-top:14px;padding-top:10px;border-top:1px dashed #d0d7de;font-size:14px}
+#wbody .wnone{color:#9a6700}
+#wbody code{background:#eff1f3;padding:0 4px;border-radius:4px;font-size:90%}
+#wbody .wtag{display:inline-block;font-size:11px;padding:0 6px;margin-right:6px;border-radius:4px;background:#fff8c5;color:#7d4e00;border:1px solid #eac54f;vertical-align:1px}
+#wbody .wtag.ok{background:#dafbe1;color:#116329;border-color:#4ac26b}
+@media print{#wiki-pop{display:none!important}.wk{border:0}}

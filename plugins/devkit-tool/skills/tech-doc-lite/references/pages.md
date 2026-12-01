@@ -33,7 +33,7 @@ SKILL.md 第三步写页时读。每页从下面挑一个页型照抄改字；�
   <div class="kicker">决策汇报 · 2026-03-02</div>
   <h1>订单库迁到分布式库<br>建议分两期做</h1>
   <p class="sub">一期只迁写入压力最大的两张表，6 周上线；需要您确认人力与停机窗口。</p>
-  <p class="meta">汇报人：XX　｜　听众：技术负责人<br>完整版：<a href="https://example.com/full-doc">迁移方案全文</a></p>
+  <p class="meta">讲者：XX　｜　听众：技术负责人<br>完整版：<a href="https://example.com/full-doc">迁移方案全文</a></p>
 </section>
 ```
 
