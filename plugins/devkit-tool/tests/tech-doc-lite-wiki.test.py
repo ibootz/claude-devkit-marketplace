@@ -89,6 +89,10 @@ try:
 except wiki.Fail as e:
     check("pages 词面不在该页正文要报不合格", "没有词面" in str(e), True)
 
+zero = dict(DATA, pages={"1": {"双写方案": "dw"}})  # 只出现在 h1 里
+_, st = wiki.build(DECK, zero)
+check("pages 词面一处都没挂上时提醒", any("一处都没挂上" in w for w in st["warns"]), True)
+
 print("取原文")
 check("引用式与行内 markdown 链接只留文字",
       wiki.strip_md_links("见 [设计 4.2][d-4.2] 与 [附录](https://example.com/a)。"), "见 设计 4.2 与 附录。")

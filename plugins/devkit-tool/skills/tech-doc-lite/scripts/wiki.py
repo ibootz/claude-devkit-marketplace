@@ -198,9 +198,10 @@ def wk(i: str, t: str) -> str:
     return f'<span class="wk" data-k="{i}" data-auto tabindex="0">{t}</span>'
 
 
-def wrap_page(sec: str, terms: dict[str, str]) -> str:
+def wrap_page(sec: str, terms: dict[str, str]) -> tuple[str, set[str]]:
+    """返回挂好链接的页面与这一页实际挂上的词面。"""
     if not terms:
-        return sec
+        return sec, set()
     keys = sorted(terms, key=len, reverse=True)  # 长词面优先
     pat = re.compile("|".join(re.escape(html.escape(k, quote=False)) for k in keys))
     unesc = {html.escape(k, quote=False): k for k in keys}
@@ -244,7 +245,7 @@ def wrap_page(sec: str, terms: dict[str, str]) -> str:
             seen.add(k)
             return wk(terms[k], mo.group(0))
         out.append(pat.sub(rep, p))
-    return "".join(out)
+    return "".join(out), seen
 
 
 def page_text(sec: str) -> str:
@@ -292,16 +293,25 @@ def embedded(s: str) -> dict | None:
     return json.loads(m.group(1).replace("<\\/", "</")) if m else None
 
 
-def old_fig_srcs(s: str) -> dict[str, str]:
-    """PACK 之后图已是 data URI、源文件可能已删：重建时沿用。"""
+def old_fig_tags(s: str) -> dict[str, str]:
+    """上次注入的整个 <img> 标签：PACK 之后它带着内嵌数据与源稿名（data-diagram 等）。"""
     m = re.search(r'<div\b[^>]*id="wiki-figs".*?</div>', s, re.S)
     out = {}
     for tag in re.findall(r"<img\b[^>]*>", m.group(0) if m else ""):
         k = re.search(r'data-fig="([^"]+)"', tag)
-        v = re.search(r'src="([^"]+)"', tag)
-        if k and v:
-            out[k.group(1)] = v.group(1)
+        if k:
+            out[k.group(1)] = tag
     return out
+
+
+def fig_tag(k: str, v: dict, old: dict[str, str]) -> str:
+    """源文件在就用源文件（改过的图才生效），不在才沿用上次打包进来的那张。"""
+    if Path(v["src"]).is_file():
+        return (f'<img data-fig="{html.escape(k)}" src="{html.escape(v["src"])}" '
+                f'alt="{html.escape(v.get("caption", k))}">')
+    if k in old:
+        return old[k]
+    raise Fail(f"图 {k} 的源文件 {v['src']} 不存在，简报里也没有上次打包的这张图")
 
 
 def validate(data: dict, by: dict, pages: list[str]) -> tuple[list[str], list[str]]:
@@ -336,7 +346,7 @@ def validate(data: dict, by: dict, pages: list[str]) -> tuple[list[str], list[st
 
 
 def build(s: str, data: dict) -> tuple[str, dict]:
-    figsrc = old_fig_srcs(s)
+    oldfigs = old_fig_tags(s)
     s = strip_injected(s)
     by: dict = {}
     for it in data.get("entries", []):
@@ -352,16 +362,20 @@ def build(s: str, data: dict) -> tuple[str, dict]:
     new_pages = []
     for i, sec in enumerate(pages, 1):
         t = dict(base)
-        for k, v in data.get("pages", {}).get(str(i), {}).items():
+        pm = data.get("pages", {}).get(str(i), {})
+        for k, v in pm.items():
             if v is None:
                 t.pop(k, None)
             else:
                 t[k] = v
-        new_pages.append(wrap_page(sec, t))
+        page, hit = wrap_page(sec, t)
+        new_pages.append(page)
+        for k, v in pm.items():
+            if v is not None and k not in hit:
+                warns.append(f"pages 第 {i} 页「{k}」一处都没挂上：词面跨了标签、只在 h1 或超链接里，"
+                             "或被更长的词面先匹配走了")
     region = "".join(new_pages)
-    figs = "".join(
-        f'<img data-fig="{html.escape(k)}" src="{html.escape(figsrc.get(k) or v["src"])}" alt="{html.escape(v.get("caption", k))}">'
-        for k, v in data.get("figs", {}).items())
+    figs = "".join(fig_tag(k, v, oldfigs) for k, v in data.get("figs", {}).items())
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     store = (
         BODY_BEGIN

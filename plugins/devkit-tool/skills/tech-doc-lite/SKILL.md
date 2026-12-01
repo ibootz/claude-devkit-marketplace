@@ -118,7 +118,7 @@ DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots"
 
 主会话打包检查完用 `open`（Windows 用 `start`）打开文件给用户看；子代理不打开，交给主会话。
 
-**完成判据**：`DECK check` 退出码 0；提醒都已改掉或写了保留理由；看过 `sheet.png` 和一页结论页的截图；正文与 `.src` 里的外链各抽两三条 `curl` 过，返回 200。
+**完成判据**：`DECK check` 退出码 0；提醒都已改掉或写了保留理由；看过 `sheet.png` 和一页结论页的截图；有外链时抽两三条 `curl -s -o /dev/null -w '%{http_code}'` 过，返回 200，要登录才能访问、手上又没有凭据的，交付回复里写明「未核对」。
 
 **词条弹窗**：读者对这一领域零背景，或用户要名词能点开看原文、仿 wiki、加解释弹窗时，本步通过后读 [`references/wiki.md`](references/wiki.md) 照做：写词条、两轮审核子代理、挂进简报、浏览器里点一遍。加了词条的简报，此后每次改完按 `WIKI build` → `PACK pack` → `DECK check` 的顺序重跑。
 
@@ -135,7 +135,7 @@ DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots"
 
 ## 修改已有简报
 
-- 改文字、加页、删页：直接编辑 `#stage` 里的 `<section>`，再跑第四步两条命令。跑过 `PACK pack` 的文件已被重新排版（缩进去掉、`<br>` 变 `<br/>`），先 `Read` 当前文本再定位，不按起稿时的写法去匹配。
+- 改文字、加页、删页：直接编辑 `#stage` 里的 `<section>`，再跑第四步两条命令；加了词条的先跑 `WIKI build`，加删页后按 `references/wiki.md` 第 7 步改 `pages` 的页号。跑过 `PACK pack` 的文件已被重新排版（缩进去掉、`<br>` 变 `<br/>`），先 `Read` 当前文本再定位，不按起稿时的写法去匹配。
 - 改图：按 tech-doc 的 `references/html.md` 第六节，把 `PACK extract` 的目标目录换成 `$TMPDIR/tech-doc-lite/<名>/figures`，取回源稿、改、重新渲染、换 `src`、再跑第四步。
 
 ## 参考文件
