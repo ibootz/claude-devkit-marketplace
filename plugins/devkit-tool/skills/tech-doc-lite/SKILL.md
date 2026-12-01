@@ -1,6 +1,6 @@
 ---
 name: tech-doc-lite
-description: "简报：把方案、调研结论或长文档压成由整体进入详细的单文件 HTML 幻灯片，一页一个结论，翻到第二页就知道结论和要拍板什么；带讲稿备注、逐页字数预算、溢出检查与截图，可加 wiki 式词条弹窗，让零背景读者点开名词看原文。完整文档走 tech-doc。"
+description: "简报：把方案、调研结论或长文档压成由整体进入详细的单文件 HTML 幻灯片，一页一个结论，翻到第二页就知道结论和要拍板什么；带讲稿备注、逐页字数预算、溢出检查与截图，名词挂 wiki 式词条弹窗、点开看原文。完整文档走 tech-doc。"
 when_to_use: "触发词：简报 / 简版 / 精简版 / 汇报版 / 给领导汇报 / 要领导拍板 / 一页看懂 / 做成 PPT / 文档太长看不到重点 / 组内同步讲稿 / 名词加弹窗解释、点开看原文。"
 ---
 
@@ -19,7 +19,7 @@ when_to_use: "触发词：简报 / 简版 / 精简版 / 汇报版 / 给领导汇
 
 - `DECK` = `uv run '<本 skill 目录>/scripts/deck.py'`：`new` 起稿、`check` 检查与截图。首次使用先跑 `DECK install-browser`。
 - `PACK` = `uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py'`：同插件 tech-doc 的打包脚本，把图片转成内嵌数据。这个路径不存在时告诉用户「devkit-tool 插件不完整」，停下。
-- `WIKI` = `python3 '<本 skill 目录>/scripts/wiki.py'`：词条弹窗，只在加词条时用，见第四步末。
+- `WIKI` = `python3 '<本 skill 目录>/scripts/wiki.py'`：词条弹窗，每份简报都挂，见第五步。
 
 **落点**：交付物 `<落点>/<名>.html`，`<名>` 以 `-简报` 结尾（如 `订单库迁移-简报`），落点默认当前目录；压缩本地文档时放在原文旁边，`<名>` 取原文名加 `-简报`；用户指定优先。
 图与截图放 `$TMPDIR/tech-doc-lite/<名>/` 下的 `figures/`、`shots/`（未设 `$TMPDIR` 用 `/tmp`，Windows 用 `%TEMP%`）。
@@ -99,11 +99,11 @@ DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 
 ## 第四步：打包、检查、看截图
 
-每次改完都按顺序重跑这两条：
+每次改完都按顺序重跑这两条。第五步挂词条之前带 `--pre-wiki`（没词条不判不合格）；挂过之后去掉：
 
 ```bash
 PACK pack '<落点>/<名>.html'
-DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots"
+DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots" --pre-wiki
 ```
 
 `PACK` 把 `<img src="绝对路径">` 转成内嵌数据（退出码与警告的处理见 tech-doc 的 `references/html.md` 第五节）。`DECK check` 先按上面的预算做静态检查，再用 Chromium 逐页测内容是否被裁掉、是否压到页脚、图是否缩得太小，并逐页截图。
@@ -118,15 +118,21 @@ DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots"
 
 主会话打包检查完用 `open`（Windows 用 `start`）打开文件给用户看；子代理不打开，交给主会话。
 
-**完成判据**：`DECK check` 退出码 0；提醒都已改掉或写了保留理由；看过 `sheet.png` 和一页结论页的截图；有外链时抽两三条 `curl -s -o /dev/null -w '%{http_code}'` 过，返回 200，要登录才能访问、手上又没有凭据的，交付回复里写明「未核对」。
+**完成判据**：`DECK check --pre-wiki` 退出码 0；提醒都已改掉或写了保留理由；看过 `sheet.png` 和一页结论页的截图；有外链时抽两三条 `curl -s -o /dev/null -w '%{http_code}'` 过，返回 200，要登录才能访问、手上又没有凭据的，交付回复里写明「未核对」。
 
-**词条弹窗**：读者对这一领域零背景，或用户要名词能点开看原文、仿 wiki、加解释弹窗时，本步通过后读 [`references/wiki.md`](references/wiki.md) 照做：写词条、两轮审核子代理、挂进简报、浏览器里点一遍。加了词条的简报，此后每次改完按 `WIKI build` → `PACK pack` → `DECK check` 的顺序重跑。
+## 第五步：挂词条
 
-## 第五步：交付
+每份简报都挂，不分读者是零背景的外人还是熟悉项目的同事：熟悉的人一样会卡在缩写、代号和带口径的数字上，而简报压掉了推导，词条是把原文兜回来的唯一通道。
+
+读 [`references/wiki.md`](references/wiki.md) 照做：写词条、两轮审核子代理、`WIKI build` 挂进简报、浏览器里点一遍。此后每次改完按 `WIKI build` → `PACK pack` → `DECK check` 的顺序重跑，不再带 `--pre-wiki`。
+
+**完成判据**：`DECK check`（不带 `--pre-wiki`）退出码 0，全稿没有一处词条时它判不合格；逐页「没有可点的词条」提醒已补挂或写了理由；做过 `references/wiki.md` 第 7 步的浏览器点击。
+
+## 第六步：交付
 
 回复里写：
 
-- 文件的可点击链接，一句话结论，页数（正文几页、附页几页）；加了词条的，写词条数与可点处数。
+- 文件的可点击链接，一句话结论，页数（正文几页、附页几页），词条数与可点处数。
 - 怎么用：双击打开；← → 翻页，N 显示讲稿备注，S 切换成上下滚动阅读，F 全屏；打印或另存 PDF 时一页一张。
 - 压缩已有文档时，附一张对照表：原文各节 → 简报第几页 / 附页 / 没放（理由），让用户核对有没有漏掉要紧的内容。
 - 没改掉的提醒及理由。
@@ -135,13 +141,13 @@ DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots"
 
 ## 修改已有简报
 
-- 改文字、加页、删页：直接编辑 `#stage` 里的 `<section>`，再跑第四步两条命令；加了词条的先跑 `WIKI build`，加删页后按 `references/wiki.md` 第 7 步改 `pages` 的页号。跑过 `PACK pack` 的文件已被重新排版（缩进去掉、`<br>` 变 `<br/>`），先 `Read` 当前文本再定位，不按起稿时的写法去匹配。
-- 改图：按 tech-doc 的 `references/html.md` 第六节，把 `PACK extract` 的目标目录换成 `$TMPDIR/tech-doc-lite/<名>/figures`，取回源稿、改、重新渲染、换 `src`、再跑第四步。
+- 改文字、加页、删页：直接编辑 `#stage` 里的 `<section>`，按 `WIKI build` → `PACK pack` → `DECK check` 重跑（不带 `--pre-wiki`）；旧简报还没有词条的，先按第五步补挂；加删页后按 `references/wiki.md` 第 7 步改 `pages` 的页号。跑过 `PACK pack` 的文件已被重新排版（缩进去掉、`<br>` 变 `<br/>`），先 `Read` 当前文本再定位，不按起稿时的写法去匹配。
+- 改图：按 tech-doc 的 `references/html.md` 第六节，把 `PACK extract` 的目标目录换成 `$TMPDIR/tech-doc-lite/<名>/figures`，取回源稿、改、重新渲染、换 `src`，再按 `WIKI build` → `PACK pack` → `DECK check` 重跑。
 
 ## 参考文件
 
 - [`references/pages.md`](references/pages.md)：每页骨架、各页型的 HTML 片段、小件用法、幻灯片出图要求。第三步写页时读。
-- [`references/wiki.md`](references/wiki.md)：词条弹窗的挂链接规则、步骤、审核子代理任务书模板。要加词条时读。
+- [`references/wiki.md`](references/wiki.md)：词条弹窗的挂链接规则、步骤、审核子代理任务书模板。第五步读。
 - [`scripts/deck.py`](scripts/deck.py)：起稿与检查脚本，预算常量在文件开头。
 - [`scripts/wiki.py`](scripts/wiki.py)：词条取原文、构建、导出审阅材料；`wiki.json` 结构在文件头。弹窗样式与脚本在 `assets/wiki.css`、`assets/wiki.js`，由它注入，不手动改。
 - [`assets/deck-template.html`](assets/deck-template.html)：页面模板，含样式与翻页脚本，由 `DECK new` 复制，不手动改。

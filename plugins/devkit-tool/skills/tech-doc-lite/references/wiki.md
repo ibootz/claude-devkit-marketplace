@@ -5,7 +5,8 @@
 
 **达标标准**（使用者原话定的）：从没接触过这一领域的人进来也能看懂。
 - 正文里每个名词都交给审核子代理判定要不要挂，不由作者凭感觉挑；
-- 所有重点标记的字样都能点开看解释。
+- 所有重点标记的字样都能点开看解释；
+- 每份简报都挂，读者熟悉项目也一样（使用者 2026-12-01 定）。全稿没有词条时 `DECK check` 判不合格。
 
 `WIKI` = `python3 '<本 skill 目录>/scripts/wiki.py'`（只用标准库；Windows 换成 `python` 或 `py -3`）。子命令与 `wiki.json` 结构见脚本文件头。
 工作文件放 `$TMPDIR/tech-doc-lite/<名>/`：`wiki.json`、`review/`、`figures/`。`build` 会把 `wiki.json` 整份嵌进简报，交付后删掉工作目录也能改：`WIKI extract` 取回。
@@ -22,7 +23,7 @@
 
 ### 1. 简报先过第四步
 
-`DECK check` 退出码 0、截图看过。词条是在定稿的正文上挂的，正文大改后要重跑第 4～6 步。
+`DECK check --pre-wiki` 退出码 0、截图看过。词条是在定稿的正文上挂的，正文大改后要重跑第 4～6 步。
 
 ### 2. 写词条
 
@@ -82,7 +83,7 @@ WIKI review '<落点>/<名>.html' --out "$TMPDIR/tech-doc-lite/<名>/review"
 
 ### 7. 打包、检查、浏览器里点一遍
 
-每次改完按这个顺序跑：`WIKI build` → `PACK pack` → `DECK check`。
+每次改完按这个顺序跑：`WIKI build` → `PACK pack` → `DECK check`（不带 `--pre-wiki`）。
 - `wiki.json` 改过就带 `--wiki <wiki.json>`；不带时读简报里上次嵌入的那份，刚改的不生效。工作目录已删时先 `WIKI extract '<简报>' wiki.json` 取回再改。
 - 只改了正文、没改词条，可以不带 `--wiki`。
 - `build` 可以在 `PACK` 之后反复重跑：它先剥掉上次注入的内容和自动加的链接再重挂。图的源文件还在就用源文件（改过的图才生效），删了就沿用上次打包进来的那张。

@@ -7,10 +7,13 @@
 子命令（uv 按上方 PEP 723 声明自动装依赖）：
     uv run deck.py new <deck.html> --title 标题 [--kind decision|sync]
         按 assets/deck-template.html 起稿，只带一页封面；其余页按 references/pages.md 写进 #stage。
-    uv run deck.py check <deck.html> [--shots 目录] [--no-browser]
+    uv run deck.py check <deck.html> [--shots 目录] [--no-browser] [--pre-wiki]
         静态检查每页的字数与组件预算（规则与 SKILL.md「每页预算」一致），再用 Chromium 打开：
         逐页测内容是否被裁掉、是否压到页脚、图是否缩得太小，确认翻页模式能起来；
         给了 --shots 时逐页截图 p01.png… 并拼一张总览 sheet.png。
+        词条：每份简报都要挂（不分读者熟不熟），全稿一处可点的词条都没有判不合格；
+        有词条时，正文页里一处都没挂的逐页提醒。--pre-wiki 只用于起稿第四步、还没跑过 WIKI build
+        的那几轮，此时没词条不判不合格。
     uv run deck.py install-browser
         首次使用前装 Chromium（playwright 的浏览器缓存与 devkit-svg-diagram 的 to_png.py 共用）。
 
@@ -203,6 +206,28 @@ MEASURE_JS = r"""
 """
 
 
+WIKI_MD = SKILL_DIR / "references" / "wiki.md"
+
+
+def check_wiki(slides: list[Tag], rep: Report, pre_wiki: bool) -> int:
+    """数 wiki.py build 挂上的词条链接（带 data-auto 的 span），返回全稿可点处数。
+
+    提示文案写全路径与下一步命令：上下文被压缩后，这条输出就是唯一还在的提醒。
+    """
+    per = [(i, slide_kind(sl), len(sl.select("[data-auto]"))) for i, sl in enumerate(slides, 1)]
+    total = sum(n for _, _, n in per)
+    if total == 0:
+        if not pre_wiki:
+            rep.fail(None, f"没挂词条，全稿没有一处可点的名词。每份简报都要挂，不分读者熟不熟："
+                           f"读 {WIKI_MD} 照做，WIKI build 之后按 PACK pack → DECK check 重跑")
+        return 0
+    for i, k, n in per:
+        if k == "main" and n == 0:
+            rep.warn(i, "这页正文没有一处可点的词条：按 references/wiki.md 第 5 步「逐页名词审计」补挂；"
+                        "确实没有要解释的词，在交付回复里写理由")
+    return total
+
+
 def check_browser(path: Path, slides: list[Tag], rep: Report, shots: Path | None) -> None:
     try:
         from playwright.sync_api import sync_playwright
@@ -295,7 +320,7 @@ def cmd_new(a) -> int:
     t = t.replace("{{TITLE}}", title).replace("{{KIND}}", a.kind).replace("{{SLIDES}}", cover)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(t, encoding="utf-8")
-    print(f"已起稿 {out.resolve()}（{a.kind}）：在封面后面接着写各页")
+    print(f"已起稿 {out.resolve()}（{a.kind}）：在封面后面接着写各页；交付前要挂词条，见 {WIKI_MD}")
     return 0
 
 
@@ -308,6 +333,7 @@ def cmd_check(a) -> int:
     soup = BeautifulSoup(raw, "html.parser")
     rep = Report()
     slides, kind = check_static(soup, raw, rep)
+    links = check_wiki(slides, rep, a.pre_wiki) if slides else 0
     if slides and not a.no_browser:
         check_browser(path, slides, rep, a.shots)
     for m in rep.fails:
@@ -316,7 +342,9 @@ def cmd_check(a) -> int:
         print(f"提醒：{m}", file=sys.stderr)
     kinds = [slide_kind(s) for s in slides]
     summary = (f"{path.name}：{kind}，共 {len(slides)} 页（正文 {kinds.count('main')}、附页 {kinds.count('appendix')}）；"
-               f"不合格 {len(rep.fails)} 条，提醒 {len(rep.warns)} 条")
+               f"词条可点 {links} 处；不合格 {len(rep.fails)} 条，提醒 {len(rep.warns)} 条")
+    if a.pre_wiki and not links:
+        summary += "；--pre-wiki：还没挂词条，交付前必须挂，去掉 --pre-wiki 重跑才算通过"
     if a.no_browser:
         summary += "；没开浏览器，溢出与截图未检查"
     elif a.shots:
@@ -340,6 +368,8 @@ def main() -> int:
     p.add_argument("deck", type=Path)
     p.add_argument("--shots", type=Path)
     p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--pre-wiki", action="store_true",
+                   help="起稿第四步、还没跑过 WIKI build 时用：没词条不判不合格")
     sub.add_parser("install-browser")
     a = ap.parse_args()
     return {"new": cmd_new, "check": cmd_check, "install-browser": cmd_install}[a.cmd](a)
