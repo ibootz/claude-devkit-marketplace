@@ -26,12 +26,14 @@ Status: 已实现 0.1.0（2026-12-01），Codex 宿主侧待实测
 | D16 | 旁审原文存系统临时目录，按会话与时间分子目录；不写进用户仓库 | 第 3 轮 Q4 |
 | D17 | 某家未装 / 超时 / 报错：该家写「没答出来：原因」附报错原文，其余照常交付；全部失败才整体报错；不自动补位；单家默认超时 300 秒 | 第 3 轮 Q5 |
 | D18 | 自由指令默认给足上下文（同审议）；用户说「独立」「盲审」时改隔离 | 第 3 轮 Q6 |
-| D19 | 模型沿用各家 CLI 自己的配置；思考等级默认 high（用户原话「思考登记默认开到high，各家应该都支持这个等级」）；两项都可按家用环境变量覆盖 | 第 3 轮 Q7（用户改写） |
+| D19 | （已被 D25 覆盖）模型沿用各家 CLI 自己的配置；思考等级默认 high（用户原话「思考登记默认开到high，各家应该都支持这个等级」）；两项都可按家用环境变量覆盖 | 第 3 轮 Q7（用户改写） |
 | D20 | Codex 宿主下能否后台运行并叫醒主模型，实现时实测；不行再回来问是否改前台等待 | 第 3 轮 Q8 |
 | D21 | 四模式固定逐条输出格式（审议 [同意/有保留/反对]、挑刺 [严重/一般/轻微]、决策 选择/置信度/理由/改选条件、并行分析 结论/依据/不确定处），每条带依据 path:行号 或「未查证」；自由指令沿用审议输入 | 第 4 轮 Q1 |
 | D22 | 中立陈述倾向词表去掉「应该」（覆盖 D11 的举例） | 第 4 轮 Q2 |
 | D23 | 主模型表态：每家一张表（# / 意见摘要 / 表态 采纳·部分采纳·不采纳 / 理由），表头附原文链接；没答出来的单列；采纳致结论改变时写更正块；决策模式加一行各家选择与主模型推荐对照 | 第 4 轮 Q3 |
 | D24 | 各家默认不弹权限（用户原话「各家默认开启 bypass permission，避免出现权限问题」），但能硬只读的保持硬只读：claude `--permission-mode bypassPermissions` + 读工具白名单；omp 读工具白名单；codex 保留 `-s read-only`（exec 本就不弹审批）；agy `--dangerously-skip-permissions`，只靠提示词约束（软只读，skill 里写明） | 第 4 轮 Q4（用户新增） |
+| D25 | 默认模型与思考等级（**覆盖 D19**）：codex `gpt-6.2-astra` + `max`；agy `gemini-4-neon-xhigh`，不传 `--effort`；omp 沿用自己的配置（本机 `kimi-k3.1-pro`）+ `--thinking max`；claude 模型沿用配置 + `--effort max`。仍可按家用环境变量覆盖。用户原话「默认都选择旗舰模型 比如 gpt-6.2-astra agy 调用 neon 思考等级默认 最高级」 | 2026-12-02 Q1-a |
+| D26 | Claude Code 宿主下每家派一个子代理（`Explore` + `sonnet`，名字 `sonnet-second-opinion-<cli>`）前台跑单家 `run`，子代理只回退出码与 `<cli>.md` 路径，主模型亲自读原文；覆盖 D6 在 Claude Code 下的「一个后台 Bash」写法。用户原话「希望使用subagent的明确方式呈现 而不是通过异步执行的方式」 | 2026-12-02 Q2-b |
 
 ### 各模式给旁审方的上下文（D10）
 
@@ -84,3 +86,10 @@ Status: 已实现 0.1.0（2026-12-01），Codex 宿主侧待实测
   - agy 的 `--effort` 去掉重跑已走通，但重跑撞 `RESOURCE_EXHAUSTED (code 429): Individual quota reached`（配额 2 小时后重置），agy 读仓库与长提示词 argv 仍未实测。
   - 旁审在后台跑时主模型自己改文件也会触发 git status 警告，README 已写明。
   - 自测（omp 挑刺 build_transcript，165.7 秒）两条：总长没算轮次说明行 → 已采纳，预留 80 字符并加断言；单轮超预算砍中间是 D13 未规定的降级 → 部分采纳，保留砍中间并在原文处标「中间超预算截断」，算作 D13 的补充。
+- 2026-12-02 模型与呈现方式（D25、D26）实测：
+  - codex `-m gpt-6.2-astra -c model_reasoning_effort="max"` 能答（3 秒）；`codex debug models` 里该模型描述为「Our most capable model for complex coding and professional work.」，等级 low…max 与 ultra，ultra 为「Maximum reasoning with automatic task delegation」，不用。
+  - agy `--model gemini-4-neon-xhigh` 能答（8 秒）；再加 `--effort max` 报 `conflicts with --effort=max`。
+  - omp：`newapi/gpt-6.2-astra` 报 `Model not found`；`newapi/gpt-6-astra` 中转报 `503 No available channel for model gpt-6-astra`，故沿用 omp 自己的配置。
+  - claude `-p --effort max` 能答（15 秒）。
+  - 并发子代理各跑一次 `run --cli X`：`prompt.md` 原子替换；只请一家时不写 `summary.md`，git status 警告改写进 `<cli>.md`。
+  - 端到端实测（并行分析，三个 Explore + sonnet 子代理各跑一家）：codex 34.7 秒、agy 38.0 秒、omp 27.0 秒，均退出码 0 且结论一致；未写 summary.md，git status 无变化。每个子代理实耗约 5 万 token（主要是子代理自身的系统提示与工具定义，只调用 1 次 Bash）。

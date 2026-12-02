@@ -49,13 +49,17 @@ LEANING_WORDS = ("我认为", "我建议", "推荐", "倾向", "更好", "显然
 
 PLACEHOLDER = "<!-- 填写"
 DEFAULT_TIMEOUT = 300
-DEFAULT_EFFORT = "high"
+DEFAULT_EFFORT = "max"
+# 各家默认模型（spec D25）：codex 用旗舰 gpt-6.2-astra；agy 用 neon 最高档，等级写在模型名里。
+# 不在表里的（omp、claude）沿用各家 CLI 自己的配置。
+DEFAULT_MODEL = {"codex": "gpt-6.2-astra", "agy": "gemini-4-neon-xhigh"}
 TRANSCRIPT_ROUNDS = 5
 TRANSCRIPT_BUDGET = 40000
 TOOL_LINE_CUT = 200
 MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024
 
-EFFORT_UNSUPPORTED = "--effort is not supported"
+# agy 模型名自带等级时拒收 --effort 的两种报错原文
+EFFORT_REJECTED = ("--effort is not supported", "conflicts with --effort")
 
 HEADER = ("你是旁审方，只读：可以读 {cwd} 下的文件来查证，不得修改任何文件、不得派子代理。"
           "每条意见必须给依据：path:行号，查不到写「未查证」。")
@@ -389,7 +393,7 @@ def env_override(cli, key, default=None):
 
 def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True):
     """返回 (argv, stdin 文本)。各家只读手段见 README「只读」一节。"""
-    model = env_override(cli, "MODEL")
+    model = env_override(cli, "MODEL", DEFAULT_MODEL.get(cli))
     effort = env_override(cli, "EFFORT", DEFAULT_EFFORT)
     if cli == "codex":
         argv = [exe, "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
@@ -400,7 +404,8 @@ def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True):
     if cli == "agy":
         argv = [exe, "--dangerously-skip-permissions", "--add-dir", cwd,
                 "--output-format", "text", "--print-timeout", f"{timeout}s"]
-        if with_effort:
+        # 默认模型名已带等级，只有用户显式设了 SECOND_OPINION_AGY_EFFORT 才传 --effort
+        if with_effort and env_override(cli, "EFFORT"):
             argv += ["--effort", effort]
         if model:
             argv += ["--model", model]
@@ -457,8 +462,8 @@ def call_one(cli, prompt, cwd, timeout, d):
     except OSError as e:
         res["reason"] = f"启动失败：{e}"
         return res
-    if cli == "agy" and p.returncode != 0 and EFFORT_UNSUPPORTED in (p.stderr or ""):
-        # agy 的模型名自带思考等级（如 gemini-4-neon-high），这类模型拒收 --effort：去掉重跑一次
+    if cli == "agy" and p.returncode != 0 and any(m in (p.stderr or "") for m in EFFORT_REJECTED):
+        # agy 的模型名自带思考等级（如 gemini-4-neon-xhigh），这类模型拒收 --effort：去掉重跑一次
         res["note"] = "agy 当前模型不收 --effort，已去掉该参数重跑，思考等级按模型自带"
         argv, stdin_text = build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=False)
         try:
@@ -499,7 +504,7 @@ def git_status(cwd):
     return p.stdout if p.returncode == 0 else None
 
 
-def write_result(d, meta, r, source):
+def write_result(d, meta, r, source, git_warning=None):
     mode_cn = MODES[meta["mode"]]
     lines = [f"# 旁审结果：{r['cli']}（{mode_cn}）", "",
              f"- 上下文：{source}",
@@ -508,6 +513,8 @@ def write_result(d, meta, r, source):
         lines.append(f"- 说明：{r['note']}")
     if r["cli"] == "agy":
         lines.append("- 只读：软只读（agy 以 --dangerously-skip-permissions 运行，只靠提示词约束）")
+    if git_warning:
+        lines += [""] + git_warning
     lines.append("")
     if r["ok"]:
         lines += ["## 原文", "", r["answer"]]
@@ -619,8 +626,11 @@ def cmd_run(a):
             die("对话记录读不到，且 brief.md 为空：写好 brief.md（对话经过的详细转述）再跑")
         source = "上下文为主模型转述"
     prompt = build_prompt(d, meta, transcript_text)
-    with open(os.path.join(d, "prompt.md"), "w", encoding="utf-8") as f:
+    # 每家一个子代理各跑一次 run 时会并发写同一份 prompt.md，先写临时文件再原子替换
+    tmp = os.path.join(d, f".prompt.{os.getpid()}.md")
+    with open(tmp, "w", encoding="utf-8") as f:
         f.write(prompt)
+    os.replace(tmp, os.path.join(d, "prompt.md"))
     if a.dry_run:
         print(f"dry-run：提示词已写到 {os.path.join(d, 'prompt.md')}，将请 {'、'.join(clis)}，未调用")
         return 0
@@ -628,17 +638,22 @@ def cmd_run(a):
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(clis)) as ex:
         results = list(ex.map(lambda c: call_one(c, prompt, meta["cwd"], timeout, d), clis))
     after = git_status(meta["cwd"])
+    git_warning = None
+    if before is not None and after is not None and before != after:
+        git_warning = ["⚠ 旁审期间工作区 git status 有变化（可能是旁审方写了文件，也可能是别的进程）：",
+                       "```", after.rstrip() or "（变为干净）", "```"]
     summary = [f"# 旁审汇总（{MODES[meta['mode']]}）", "", f"- 运行目录：{d}", f"- 上下文：{source}", ""]
     for r in results:
-        path = write_result(d, meta, r, source)
+        path = write_result(d, meta, r, source, git_warning)
         state = "答出来了" if r["ok"] else f"没答出来：{r['reason']}"
         summary.append(f"- {r['cli']}：{state}（{r['seconds']} 秒）→ {path}")
-    if before is not None and after is not None and before != after:
-        summary += ["", "⚠ 旁审期间工作区 git status 有变化（可能是旁审方写了文件，也可能是别的进程）：",
-                    "```", after.rstrip() or "（变为干净）", "```"]
+    if git_warning:
+        summary += [""] + git_warning
     text = "\n".join(summary) + "\n"
-    with open(os.path.join(d, "summary.md"), "w", encoding="utf-8") as f:
-        f.write(text)
+    # 只请一家时（每家一个子代理各跑一次）不写 summary.md，免得几个进程互相覆盖；警告已写进 <cli>.md
+    if len(results) > 1:
+        with open(os.path.join(d, "summary.md"), "w", encoding="utf-8") as f:
+            f.write(text)
     print(text)
     if not any(r["ok"] for r in results):
         print("全部旁审方都没答出来", file=sys.stderr)

@@ -154,6 +154,43 @@ class PickClisTest(unittest.TestCase):
             self.pick("claude", "review", "claude")
 
 
+class BuildCommandTest(unittest.TestCase):
+    def setUp(self):
+        self.saved = {k: v for k, v in os.environ.items() if k.startswith("SECOND_OPINION_")}
+        for k in self.saved:
+            del os.environ[k]
+
+    def tearDown(self):
+        for k in [k for k in os.environ if k.startswith("SECOND_OPINION_")]:
+            del os.environ[k]
+        os.environ.update(self.saved)
+
+    def argv(self, cli):
+        return so.build_command(cli, cli, "p", "/r", 300, "/o")[0]
+
+    def test_defaults_flagship_and_max(self):
+        codex = self.argv("codex")
+        self.assertIn('model_reasoning_effort="max"', codex)
+        self.assertEqual("gpt-6.2-astra", codex[codex.index("-m") + 1])
+        agy = self.argv("agy")
+        self.assertEqual("gemini-4-neon-xhigh", agy[agy.index("--model") + 1])
+        self.assertNotIn("--effort", agy)  # 模型名已带等级，传了会报冲突
+        omp = self.argv("omp")
+        self.assertEqual("max", omp[omp.index("--thinking") + 1])
+        self.assertNotIn("--model", omp)  # 沿用 omp 自己的配置
+        claude = self.argv("claude")
+        self.assertEqual("max", claude[claude.index("--effort") + 1])
+        self.assertNotIn("--model", claude)
+
+    def test_env_overrides(self):
+        os.environ["SECOND_OPINION_CODEX_MODEL"] = "gpt-6.2-sol"
+        os.environ["SECOND_OPINION_AGY_EFFORT"] = "high"
+        codex = self.argv("codex")
+        self.assertEqual("gpt-6.2-sol", codex[codex.index("-m") + 1])
+        agy = self.argv("agy")
+        self.assertEqual("high", agy[agy.index("--effort") + 1])
+
+
 class DetectHostTest(unittest.TestCase):
     def test_detect(self):
         self.assertEqual("claude", so.detect_host({"CLAUDE_CODE_SESSION_ID": "x"}))
@@ -199,9 +236,12 @@ class RunEndToEndTest(unittest.TestCase):
             os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
         self.old_path = os.environ.get("PATH", "")
         os.environ["PATH"] = self.bin + os.pathsep + self.old_path
+        # 显式设了 agy 的等级才会传 --effort，借此走一遍「拒收后去掉重跑」
+        os.environ["SECOND_OPINION_AGY_EFFORT"] = "high"
 
     def tearDown(self):
         os.environ["PATH"] = self.old_path
+        os.environ.pop("SECOND_OPINION_AGY_EFFORT", None)
         shutil.rmtree(self.tmp)
 
     def prepare(self, mode):
@@ -230,6 +270,19 @@ class RunEndToEndTest(unittest.TestCase):
         self.assertIn("选择：A", codex)
         self.assertNotIn("noise", codex)
         self.assertIn("omp：没答出来", out.getvalue())
+        self.assertTrue(os.path.exists(os.path.join(d, "summary.md")))
+
+    def test_single_cli_run_skips_summary(self):
+        # 每家一个子代理各跑一次 run 时，不写共享的 summary.md，免得互相覆盖
+        d = self.prepare("parallel")
+        with open(os.path.join(d, "statement.md"), "w", encoding="utf-8") as f:
+            f.write("## 问题\nq\n## 约束\nc\n## 已知事实\n- f\n## 仓库路径\n- .\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = so.main(["run", "--dir", d, "--cli", "codex", "--timeout", "30"])
+        self.assertEqual(0, code)
+        self.assertIn("选择：A", so.read_text(os.path.join(d, "codex.md")))
+        self.assertFalse(os.path.exists(os.path.join(d, "summary.md")))
+        self.assertTrue(os.path.exists(os.path.join(d, "prompt.md")))
 
     def test_leaning_word_blocks_run(self):
         d = self.prepare("decide")

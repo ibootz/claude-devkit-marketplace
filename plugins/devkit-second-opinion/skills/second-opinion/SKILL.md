@@ -1,6 +1,6 @@
 ---
 name: second-opinion
-description: 旁审：把当前对话或一个问题交给宿主以外的 CLI（Claude Code 下 codex / agy / omp，Codex 下 agy / claude / omp）只读作答，按审议、挑刺、决策、并行分析或自由指令出意见；后台并发、原文落盘，回来逐条表态。
+description: 旁审：把当前对话或一个问题交给宿主以外的 CLI（Claude Code 下 codex / agy / omp，Codex 下 agy / claude / omp）只读作答，按审议、挑刺、决策、并行分析或自由指令出意见；各家并发、原文落盘，回来逐条表态。
 when_to_use: 用户说「让 codex / agy / omp 看看」「找别的模型审一下」「挑挑刺」「帮着拍板」「几家并行分析」「旁审」「second opinion」时用。同模型子代理独立复核走 ultraverify。
 ---
 
@@ -47,20 +47,36 @@ python3 scripts/second_opinion.py prepare --mode <模式> [--blind]
 
 **完成判据**：`python3 scripts/second_opinion.py check --dir <运行目录>` 输出「输入合格」。
 
-## 第 4 步：后台运行
+## 第 4 步：运行
+
+退出码：0 至少一家答出来；1 全部没答出来；2 输入不合格（按报错改了重跑）。某家没答出来不自动换别家补位。各家默认用旗舰模型、最高思考档，见 README「环境变量」。
+
+**Claude Code：每家一个子代理。** 用户要在界面上逐家看到进度，所以旁审方名单里每一家派一个 Agent，全部放在同一条消息里并发。每个 Agent 的参数：
+
+- `name`：`sonnet-second-opinion-<cli>`（模型名打头，面板上看得出档位）；`description`：`旁审 <cli>`
+- `subagent_type`：`Explore`（只读，能跑 Bash，改不了文件）；`model`：`sonnet`（它只跑一条命令，不需要强模型）
+- `prompt`（把尖括号换成实际值，脚本写绝对路径）：
+
+  ```text
+  用 Bash 前台运行下面这条命令，timeout 设 600000，不要加 run_in_background：
+  python3 <本 skill 目录>/scripts/second_opinion.py run --dir <运行目录> --cli <cli>
+  跑完只回两行：退出码；<运行目录>/<cli>.md 的绝对路径。
+  结果文件不读、不总结、不改写，也不做其它事。
+  ```
+
+子代理只当搬运工：旁审原文由第 5 步亲自读 `<cli>.md`，不采信子代理的转述。派完告诉用户「已请 X、Y 旁审，回来后逐条表态」，手上有不依赖旁审结论的活就接着做。全部子代理回执到齐再进第 5 步；某个子代理失败或回报退出码 1，照样去读它的 `<cli>.md`，文件不存在就记「没答出来：子代理未跑完」。
+
+**Codex：前台一次跑完。** 命令超时设到 400 秒以上（单家默认 300 秒），后台叫醒在 Codex 下未实测：
 
 ```bash
 python3 scripts/second_opinion.py run --dir <运行目录> [--cli agy,omp]
 ```
 
-- **Claude Code**：用 Bash 工具带 `run_in_background: true` 运行，跑完会自动叫醒本会话。等待期间不轮询输出文件；告诉用户「已请 X 旁审，回来后逐条表态」，手上有不依赖旁审结论的活就接着做。
-- **Codex**：前台运行，命令超时设到 400 秒以上（单家默认 300 秒）。后台叫醒在 Codex 下未实测。
-
-退出码：0 至少一家答出来；1 全部没答出来；2 输入不合格（按报错改了重跑）。某家没答出来不自动换别家补位。
+**完成判据**：名单上每一家都有 `<cli>.md`，或已记下它没答出来的原因。
 
 ## 第 5 步：读原文，逐条表态
 
-逐个 Read 运行目录里的 `<cli>.md`（`summary.md` 有汇总）。每家一张表，旁审方的每条意见占一行，一条都不能略过：
+逐个 Read 运行目录里的 `<cli>.md`（一次请多家时另有 `summary.md` 汇总）。每家一张表，旁审方的每条意见占一行，一条都不能略过：
 
 ```markdown
 **旁审结果：agy（挑刺）** · 原文：[agy.md](file://<运行目录>/agy.md#1)
@@ -73,4 +89,4 @@ python3 scripts/second_opinion.py run --dir <运行目录> [--cli agy,omp]
 - 没答出来的旁审方单列一行：「**codex** 没答出来：<原因>」，原因照抄文件里的原文。
 - 采纳某条导致主模型前面的结论变了，回复开头先写更正块：原来说 X，现在改为 Y，因为哪条旁审意见。
 - 决策模式在表后加一行对照：各家选了什么、置信度多少、主模型推荐什么。
-- `summary.md` 里有「旁审期间工作区 git status 有变化」时，原样告诉用户并列出变化的文件。agy 是软只读（只靠提示词约束），最可能是它写的。
+- `<cli>.md` 里有「旁审期间工作区 git status 有变化」时，原样告诉用户并列出变化的文件。agy 是软只读（只靠提示词约束），最可能是它写的。
