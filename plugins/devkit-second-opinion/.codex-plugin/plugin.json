@@ -1,6 +1,6 @@
 {
   "name": "devkit-second-opinion",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "旁审：请宿主以外的 CLI（codex / agy / omp / claude）只读审议、挑刺、决策或并行分析当前对话，后台并发、原文落盘、逐条表态，见 README",
   "author": {
     "name": "zhangq"

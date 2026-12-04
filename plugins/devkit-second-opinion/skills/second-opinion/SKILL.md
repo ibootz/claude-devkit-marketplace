@@ -20,7 +20,7 @@ when_to_use: 用户说「让 codex / agy / omp 看看」「找别的模型审一
 | 几家各自分析、并行分析 | `parallel`（并行分析） | 只给中立陈述 |
 | 其它具体要求 | `free`（自由指令） | 同审议；用户说「独立」「盲审」时加 `--blind`，改成只给中立陈述 |
 
-旁审方只请宿主以外的：Claude Code 下可选 `codex` `agy` `omp`，Codex 下可选 `agy` `claude` `omp`（用户说「cc」指 `claude`）。用户点了名就按点名，可以多家；没点名时并行分析请全部三家，其它模式只请一家（Claude Code 下 `agy`，Codex 下 `claude`）。用户点了宿主自己，告诉他换一家。
+旁审方只请宿主以外的：Claude Code 下可选 `codex` `agy` `omp`，Codex 下可选 `agy` `claude` `omp`（用户说「cc」指 `claude`）。用户点了名就只请点名的那几家，点一家就只请一家；没点名时任何模式都请宿主以外的全部三家。用户点了宿主自己，告诉他换一家。
 
 **完成判据**：模式、是否 `--blind`、旁审方名单都定了。
 

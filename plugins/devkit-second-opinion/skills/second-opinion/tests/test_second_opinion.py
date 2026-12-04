@@ -141,10 +141,14 @@ class PickClisTest(unittest.TestCase):
         return so.pick_clis({"host": host, "mode": mode}, arg)
 
     def test_defaults(self):
-        self.assertEqual(["agy"], self.pick("claude", "review"))
-        self.assertEqual(["claude"], self.pick("codex", "decide"))
+        self.assertEqual(["codex", "agy", "omp"], self.pick("claude", "review"))
+        self.assertEqual(["codex", "agy", "omp"], self.pick("claude", "free"))
+        self.assertEqual(["agy", "claude", "omp"], self.pick("codex", "decide"))
         self.assertEqual(["codex", "agy", "omp"], self.pick("claude", "parallel"))
         self.assertEqual(["agy", "claude", "omp"], self.pick("codex", "parallel"))
+
+    def test_named_single(self):
+        self.assertEqual(["codex"], self.pick("claude", "parallel", "codex"))
 
     def test_cc_alias_and_dedupe(self):
         self.assertEqual(["claude", "omp"], self.pick("codex", "review", "cc,omp,claude"))

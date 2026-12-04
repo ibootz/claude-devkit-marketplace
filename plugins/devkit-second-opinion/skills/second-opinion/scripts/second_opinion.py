@@ -42,7 +42,6 @@ MODE_ALIASES = {"审议": "review", "挑刺": "critique", "决策": "decide", "�
 
 ALL_CLIS = ("codex", "agy", "omp", "claude")
 HOST_PEERS = {"claude": ("codex", "agy", "omp"), "codex": ("agy", "claude", "omp")}
-HOST_DEFAULT = {"claude": "agy", "codex": "claude"}
 
 # D22：中立陈述里出现即打回的倾向词
 LEANING_WORDS = ("我认为", "我建议", "推荐", "倾向", "更好", "显然", "最佳", "首选", "结论是")
@@ -585,9 +584,8 @@ def pick_clis(meta, arg):
         if own:
             die(f"宿主是 {meta['host']}，不请宿主自己：{'、'.join(own)}。可选：{'、'.join(peers)}")
         return list(dict.fromkeys(clis))
-    if meta["mode"] == "parallel":
-        return list(peers)
-    return [HOST_DEFAULT[meta["host"]]]
+    # 没点名时任何模式都请宿主以外的全部三家（spec D27，覆盖 D14/D15）
+    return list(peers)
 
 
 def validate(d):
