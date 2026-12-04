@@ -40,6 +40,10 @@
 // 3e. 4.37.0 起再加一路（4.38.0 起补扫本仓里本轮改过的文件，兜住经 Bash 生成的交付物）不经模型的老版本 GitLab 链接核对（gitlab-dash.js）：DEVKIT_GITLAB_LEGACY_HOSTS
 //    列出的主机上，回复正文、本轮写过的文件、回复链到的本机文件里带 `/-/` 的网页链接（点开 404）打回。
 //    变量为空时不跑；不跟 CLICKABLE_PATHS。
+// 3f. 4.40.0 起模型判定再加一路审 3.7「裸值带含义」：stop-audit-bare-prompt.txt 审回复、本轮写出的
+//    文档、本轮发出的消息里的裸值（裸 id、裸枚举值、裸代号、裸 commit hash、只给百分比的比率、相对时间等）。
+//    文档正文与消息命令原文由 bare-values.js 取出，只填进这一路提示词的 $TURN_OUTPUTS，其余四路共用的
+//    判定输入形态不变。DEVKIT_BARE_VALUE_AUDIT=off 关这一路。
 // 4. ok=false 时 stdout 输出 {"decision":"block","reason":...}，harness 把 reason 交回主模型、
 //    本轮继续；其余一切情形（判定满足、超时、claude 找不到、输出解析失败）放行。
 //
@@ -63,6 +67,7 @@ const { spawnSync, spawn } = require('child_process')
 const { wikiReason, turnWrites } = require('./wiki-check')
 const { termLinksReason } = require('./term-links')
 const { gitlabDashReason, turnStartMs, recentRepoFiles } = require('./gitlab-dash')
+const { turnOutputs, turnOutputsText } = require('./bare-values')
 
 const MODEL = 'claude-sonnet-5-5'
 // 4.19.0 用户拍板（2026-11-22「整体调大到90秒」）：单路等待 90 秒。4.20.0 起同步只走订阅、没有回落，
@@ -229,7 +234,9 @@ function buildContextLines(raw) {
   return [`[…前 ${prev.length} 轮问答，只供理解上下文，不在审查范围…]`, ...prev.flat(), '[…以下是本轮…]', ...cur]
 }
 
-function buildJudgeInput(hookInput, contextLines, promptTemplate) {
+// extra：提示词里其余占位符的填充（4.40.0 裸值那路的 $TURN_OUTPUTS）。全部占位符一次替换，
+// 填进来的文档正文里若有字面量 $ARGUMENTS，不会被二次替换成 hook JSON。
+function buildJudgeInput(hookInput, contextLines, promptTemplate, extra = {}) {
   const args = {
     session_id: hookInput.session_id,
     transcript_path: hookInput.transcript_path,
@@ -239,7 +246,8 @@ function buildJudgeInput(hookInput, contextLines, promptTemplate) {
     stop_hook_active: !!hookInput.stop_hook_active,
     last_assistant_message: hookInput.last_assistant_message,
   }
-  const cond = promptTemplate.split('$ARGUMENTS').join(JSON.stringify(args))
+  const fills = { ARGUMENTS: JSON.stringify(args), ...extra }
+  const cond = promptTemplate.replace(/\$([A-Z_]+)/g, (m, k) => (Object.prototype.hasOwnProperty.call(fills, k) ? fills[k] : m))
   const pre = contextLines.length ? contextLines.join('\n') : '[user]: （本轮用户提问未能读取）'
   return `<transcript>\n${pre}\n\n[assistant]: ${hookInput.last_assistant_message}\n</transcript>\n\n${ASK}\n\nCondition: ${cond}`
 }
@@ -267,6 +275,12 @@ function wikiAuditEnabled(env) {
   return !(flag === 'off' || flag === '0' || flag === 'false')
 }
 
+// 裸值审查（4.40.0）单独一个开关：它是新加的语义判定，误拦多了想关时不牵连其余几路。
+function bareValueAuditEnabled(env) {
+  const flag = String(env.DEVKIT_BARE_VALUE_AUDIT || '').toLowerCase()
+  return !(flag === 'off' || flag === '0' || flag === 'false')
+}
+
 function loadAudits(env) {
   const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8').trimEnd()
   const audits = [{ kind: 'source', template: read('stop-audit-prompt.txt') }]
@@ -275,12 +289,13 @@ function loadAudits(env) {
     audits.push({ kind: 'stuck', template: read('stop-audit-stuck-prompt.txt') })
     audits.push({ kind: 'gloss', template: read('stop-audit-gloss-prompt.txt') })
   }
+  if (bareValueAuditEnabled(env)) audits.push({ kind: 'bare', template: read('stop-audit-bare-prompt.txt') })
   return audits
 }
 
 // 多路打回合成一条：出处那路在前。各路 reason 原样拼接，中间空一行。
 function mergeReasons(verdicts) {
-  const order = { source: 0, link: 1, stuck: 2, gloss: 3 }
+  const order = { source: 0, link: 1, stuck: 2, gloss: 3, bare: 4 }
   return verdicts
     .filter((v) => v && v.verdict && v.verdict.ok === false && v.verdict.reason)
     .sort((a, b) => order[a.kind] - order[b.kind])
@@ -424,7 +439,12 @@ function parseVerdictText(text) {
   const k = t.lastIndexOf('}')
   if (i < 0 || k <= i) return null
   let v
-  try { v = JSON.parse(t.slice(i, k + 1)) } catch { return null }
+  try { v = JSON.parse(t.slice(i, k + 1)) } catch {
+    // 4.40.0：模型先吐一段 JSON、写一句「更正」再吐一段时（裸值那路实测 2026-12-04），以最后一段为准
+    const last = t.lastIndexOf('{"ok"')
+    if (last <= i) return null
+    try { v = JSON.parse(t.slice(last, k + 1)) } catch { return null }
+  }
   if (!v || typeof v.ok !== 'boolean') return null
   return { ok: v.ok, reason: typeof v.reason === 'string' ? v.reason : '' }
 }
@@ -503,9 +523,11 @@ function judgeAsync(claudeBin, input, route = { settings: null, timeout: CHILD_T
 }
 
 // 并行跑全部判定，返回 [{ kind, verdict }]。评测脚本也走这里。4.20.0 起恒走订阅。
-async function runAudits(claudeBin, hookInput, contextLines, env) {
+// extras.turnOutputs：裸值那一路提示词里 $TURN_OUTPUTS 的填充文本（本轮写出的文档与发出的消息）。
+async function runAudits(claudeBin, hookInput, contextLines, env, extras = {}) {
   const audits = loadAudits(env)
-  const verdicts = await Promise.all(audits.map((a) => judgeAsync(claudeBin, buildJudgeInput(hookInput, contextLines, a.template), { settings: null, timeout: CHILD_TIMEOUT_MS, audit: a.kind }).catch(() => null)))
+  const extra = (a) => (a.kind === 'bare' ? { TURN_OUTPUTS: extras.turnOutputs || turnOutputsText(null) } : {})
+  const verdicts = await Promise.all(audits.map((a) => judgeAsync(claudeBin, buildJudgeInput(hookInput, contextLines, a.template, extra(a)), { settings: null, timeout: CHILD_TIMEOUT_MS, audit: a.kind }).catch(() => null)))
   return audits.map((a, i) => ({ kind: a.kind, verdict: verdicts[i] }))
 }
 
@@ -545,9 +567,12 @@ async function main() {
     gitlab = gitlabDashReason(hookInput.last_assistant_message, written, process.env)
   } catch { /* 失灵就不核 */ }
 
+  let outputs = ''
+  try { if (raw && bareValueAuditEnabled(process.env)) outputs = turnOutputsText(turnOutputs(raw, userPromptText)) } catch { /* 取不到就按没有文档与消息审 */ }
+
   const claudeBin = resolveClaude()
   const t0 = Date.now()
-  const judged = claudeBin ? mergeReasons(await runAudits(claudeBin, hookInput, contextLines, process.env)) : ''
+  const judged = claudeBin ? mergeReasons(await runAudits(claudeBin, hookInput, contextLines, process.env, { turnOutputs: outputs })) : ''
   const reason = [judged, terms, gitlab, wiki].filter(Boolean).join('\n\n')
   // 整次审查一行（kind=run，stage=sync）：总耗时、是否打回，供 scripts/stop-audit-stats.py 统计
   if (claudeBin) logFailure('run', {}, Date.now() - t0, { stage: 'sync', blocked: !!reason })
@@ -560,4 +585,4 @@ if (require.main === module) {
   main().catch(() => { /* fail-open */ }).finally(() => process.exit(0))
 }
 
-module.exports = { relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }
+module.exports = { bareValueAuditEnabled, relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }

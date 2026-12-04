@@ -38,7 +38,7 @@ const STUB = path.join(DIR, 'stub-claude')
 fs.writeFileSync(STUB, `#!/usr/bin/env node
 const fs = require('fs')
 const inp = fs.readFileSync(0, 'utf8')
-const kind = inp.includes('回合末后台事实审查') ? 'fact' : inp.includes('回合末链接审查') ? 'link' : inp.includes('回合末卡点审查') ? 'stuck' : inp.includes('回合末释义审查') ? 'gloss' : 'source'
+const kind = inp.includes('回合末后台事实审查') ? 'fact' : inp.includes('回合末裸值审查') ? 'bare' : inp.includes('回合末链接审查') ? 'link' : inp.includes('回合末卡点审查') ? 'stuck' : inp.includes('回合末释义审查') ? 'gloss' : 'source'
 const argv = process.argv.slice(2)
 const third = argv.includes('--settings')
 if (process.env.STUB_ROUTE_LOG) fs.appendFileSync(process.env.STUB_ROUTE_LOG, kind + ':' + (third ? 'third:' + argv[argv.indexOf('--model') + 1] : 'sub:' + argv[argv.indexOf('--model') + 1]) + ':' + (process.env.ANTHROPIC_BASE_URL || '-') + '\\n')
@@ -50,7 +50,7 @@ if (m === 'exit1') process.exit(1)
 if (m === 'apierr') { process.stdout.write(JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 503 No available channel for model gemini-4-neon under group default (distributor)' })); process.exit(1) }
 if (m === 'sleep') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000)
 if (m === 'garbage') { process.stdout.write('not json'); process.exit(0) }
-const R = { fact: '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」', source: '回合末出处审查：\\n- 测试', link: '回合末链接审查：\\n- 链接', stuck: '回合末卡点审查：\\n- 卡点', gloss: '回合末释义审查：\\n- 释义' }
+const R = { fact: '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」', source: '回合末出处审查：\\n- 测试', link: '回合末链接审查：\\n- 链接', stuck: '回合末卡点审查：\\n- 卡点', gloss: '回合末释义审查：\\n- 释义', bare: '回合末裸值审查：\\n- 裸值' }
 const so = m === 'block' ? { ok: false, reason: R[kind] } : { ok: true, reason: '' }
 if (process.env.STUB_TAIL_LOG) fs.appendFileSync(process.env.STUB_TAIL_LOG, (inp.includes('只输出一行 JSON') ? 'tail' : 'notail') + ':' + (argv.includes('--json-schema') ? 'schema' : 'text') + '\\n')
 if (m === 'badtext') { process.stdout.write(JSON.stringify({ result: '我认为满足条件。' })); process.exit(0) }
@@ -227,22 +227,26 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
 {
   const { loadAudits, mergeReasons } = require(HOOK)
   const on = loadAudits({})
-  check('默认跑四路：source、link、stuck、gloss', on.map((a) => a.kind).join(',') === 'source,link,stuck,gloss')
+  check('默认跑五路：source、link、stuck、gloss、bare', on.map((a) => a.kind).join(',') === 'source,link,stuck,gloss,bare')
+  check('裸值那路只审裸值、带 $ARGUMENTS 与 $TURN_OUTPUTS', on[4].template.includes('回合末裸值审查') && on[4].template.includes('$ARGUMENTS') && on[4].template.includes('$TURN_OUTPUTS') && !on[4].template.includes('卡点没挂：'))
+  for (const v of ['off', 'OFF', '0', 'false']) {
+    check(`DEVKIT_BARE_VALUE_AUDIT=${v} → 去掉裸值那路`, loadAudits({ DEVKIT_BARE_VALUE_AUDIT: v }).map((a) => a.kind).join(',') === 'source,link,stuck,gloss')
+  }
   check('卡点那路只审卡点、带 $ARGUMENTS', on[2].template.includes('回合末卡点审查') && on[2].template.includes('$ARGUMENTS') && !on[2].template.includes('释义自写：「'))
   check('释义那路只审释义、带 $ARGUMENTS', on[3].template.includes('回合末释义审查') && on[3].template.includes('$ARGUMENTS') && !on[3].template.includes('卡点没挂：'))
-  check('四路提示词都要求全部列出、不再有条数上限', on.every((a) => a.template.includes('只跑一次') && a.template.includes('不设上限') && !a.template.includes('最多')))
+  check('五路提示词都要求全部列出、不再有条数上限', on.every((a) => a.template.includes('只跑一次') && a.template.includes('不设上限') && !a.template.includes('最多')))
   for (const v of ['off', '0', 'false']) {
-    check(`DEVKIT_WIKI_AUDIT=${v} → 去掉卡点、释义两路`, loadAudits({ DEVKIT_WIKI_AUDIT: v }).map((a) => a.kind).join(',') === 'source,link')
+    check(`DEVKIT_WIKI_AUDIT=${v} → 去掉卡点、释义两路`, loadAudits({ DEVKIT_WIKI_AUDIT: v }).map((a) => a.kind).join(',') === 'source,link,bare')
   }
   check('出处那路提示词不含链接类', !on[0].template.includes('编号没给链接') && on[0].template.includes('二、能查没查'))
   check('链接那路提示词只审链接、带 $ARGUMENTS', on[1].template.includes('回合末链接审查') && on[1].template.includes('$ARGUMENTS') && !on[1].template.includes('能查没查'))
   for (const v of ['off', 'OFF', '0', 'false']) {
     const off = loadAudits({ CLICKABLE_PATHS: v })
-    check(`CLICKABLE_PATHS=${v} → 去掉链接那路`, off.map((a) => a.kind).join(',') === 'source,stuck,gloss')
+    check(`CLICKABLE_PATHS=${v} → 去掉链接那路`, off.map((a) => a.kind).join(',') === 'source,stuck,gloss,bare')
   }
-  check('CLICKABLE_PATHS=on → 四路', loadAudits({ CLICKABLE_PATHS: 'on' }).length === 4)
+  check('CLICKABLE_PATHS=on → 五路', loadAudits({ CLICKABLE_PATHS: 'on' }).length === 5)
   const K = (kind, r) => ({ kind, verdict: { ok: false, reason: r } })
-  check('合并：四路都打回 → 按出处、链接、卡点、释义排', mergeReasons([K('gloss', 'D'), K('stuck', 'C'), K('link', 'B'), K('source', 'A')]) === 'A\n\nB\n\nC\n\nD')
+  check('合并：五路都打回 → 按出处、链接、卡点、释义、裸值排', mergeReasons([K('bare', 'E'), K('gloss', 'D'), K('stuck', 'C'), K('link', 'B'), K('source', 'A')]) === 'A\n\nB\n\nC\n\nD\n\nE')
   const S = { kind: 'source', verdict: { ok: false, reason: 'A' } }
   const L = { kind: 'link', verdict: { ok: false, reason: 'B' } }
   check('合并：两路都打回 → 出处在前、空一行', mergeReasons([L, S]) === 'A\n\nB')
@@ -265,13 +269,16 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
   const log = path.join(DIR, 'kinds-default')
   run(base, { STUB_MODE: 'pass', STUB_LOG: log, CLICKABLE_PATHS: '' })
   const kinds = fs.readFileSync(log, 'utf8').trim().split('\n').sort().join(',')
-  check('端到端：默认四路各调一次', kinds === 'gloss,link,source,stuck', kinds)
+  check('端到端：默认五路各调一次', kinds === 'bare,gloss,link,source,stuck', kinds)
   const log2 = path.join(DIR, 'kinds-off')
   run(base, { STUB_MODE: 'pass', STUB_LOG: log2, CLICKABLE_PATHS: 'off' })
-  check('端到端：CLICKABLE_PATHS=off 不调链接那路', fs.readFileSync(log2, 'utf8').trim().split('\n').sort().join(',') === 'gloss,source,stuck')
+  check('端到端：CLICKABLE_PATHS=off 不调链接那路', fs.readFileSync(log2, 'utf8').trim().split('\n').sort().join(',') === 'bare,gloss,source,stuck')
   const log3 = path.join(DIR, 'kinds-wiki-off')
   run(base, { STUB_MODE: 'pass', STUB_LOG: log3, DEVKIT_WIKI_AUDIT: 'off' })
-  check('端到端：DEVKIT_WIKI_AUDIT=off 只调出处、链接两路', fs.readFileSync(log3, 'utf8').trim().split('\n').sort().join(',') === 'link,source')
+  check('端到端：DEVKIT_WIKI_AUDIT=off 只调出处、链接、裸值三路', fs.readFileSync(log3, 'utf8').trim().split('\n').sort().join(',') === 'bare,link,source')
+  const log4 = path.join(DIR, 'kinds-bare-off')
+  run(base, { STUB_MODE: 'pass', STUB_LOG: log4, DEVKIT_BARE_VALUE_AUDIT: 'off' })
+  check('端到端：DEVKIT_BARE_VALUE_AUDIT=off 不调裸值那路', fs.readFileSync(log4, 'utf8').trim().split('\n').sort().join(',') === 'gloss,link,source,stuck')
 }
 {
   const r = run(base, { STUB_MODE: 'block', STUB_LINK: 'block', STUB_STUCK: 'block', STUB_GLOSS: 'block' })
@@ -490,11 +497,11 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
   const lg = path.join(DIR, 'route-sync.log')
   const r = run(base, { STUB_MODE: 'block', STUB_ROUTE_LOG: rl, DEVKIT_STOP_AUDIT_SETTINGS: sf, DEVKIT_STOP_AUDIT_LOG: lg })
   const rows = fs.readFileSync(rl, 'utf8').trim().split('\n')
-  check('端到端：设了 DEVKIT_STOP_AUDIT_SETTINGS，同步四路仍只走订阅各一次', rows.length === 4 && rows.every((x) => x.includes(':sub:claude-sonnet-5-5')), rows.join(' | '))
+  check('端到端：设了 DEVKIT_STOP_AUDIT_SETTINGS，同步五路仍只走订阅各一次', rows.length === 5 && rows.every((x) => x.includes(':sub:claude-sonnet-5-5')), rows.join(' | '))
   check('端到端：同步路的打回照常生效', r.stdout.includes('回合末出处审查'), r.stdout)
   const lgRows = fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
   const oks = lgRows.filter((o) => o.kind === 'ok')
-  check('成功判定记日志、route=subscription、四路各一行', oks.length === 4 && oks.every((o) => o.route === 'subscription') && oks.map((o) => o.audit).sort().join(',') === 'gloss,link,source,stuck', JSON.stringify(oks))
+  check('成功判定记日志、route=subscription、五路各一行', oks.length === 5 && oks.every((o) => o.route === 'subscription') && oks.map((o) => o.audit).sort().join(',') === 'bare,gloss,link,source,stuck', JSON.stringify(oks))
   const runRow = lgRows.filter((o) => o.kind === 'run')
   check('整次审查记一行 kind=run、stage=sync、blocked=true', runRow.length === 1 && runRow[0].stage === 'sync' && runRow[0].blocked === true && typeof runRow[0].ms === 'number', JSON.stringify(runRow))
 }
@@ -739,10 +746,12 @@ out('PASS\\n')
   check('解析：被截断的 JSON → null', parseVerdictText('{"ok": false, "reason": "回合末') === null)
   check('解析：只有后半段（gemini 式截断）→ null', parseVerdictText('改完把整条回复完整重写一遍"}') === null)
   check('解析：非字符串 → null', parseVerdictText(undefined) === null)
+  const two = '{"ok": false, "reason": "回合末裸值审查：\\n- 无命中"}\n\nWait — correcting:\n\n{"ok": true, "reason": ""}'
+  check('解析：先后两段 JSON（模型自我更正）→ 取最后一段', JSON.stringify(parseVerdictText(two)) === '{"ok":true,"reason":""}', JSON.stringify(parseVerdictText(two)))
   const tl = path.join(DIR, 'tail-sub')
   const r = run(base, { STUB_MODE: 'block', STUB_TAIL_LOG: tl })
   const tails = fs.readFileSync(tl, 'utf8').trim().split('\n')
-  check('端到端：订阅路输入末尾带「只输出一行 JSON」、不带 schema', tails.length === 4 && tails.every((x) => x === 'tail:text'), tails.join(' | '))
+  check('端到端：订阅路输入末尾带「只输出一行 JSON」、不带 schema', tails.length === 5 && tails.every((x) => x === 'tail:text'), tails.join(' | '))
   check('端到端：订阅路文本判定的打回照常生效', r.stdout.includes('回合末出处审查'), r.stdout)
   const lg = path.join(DIR, 'badtext.log')
   const r2 = run(base, { STUB_MODE: 'badtext', DEVKIT_STOP_AUDIT_LOG: lg })
@@ -758,7 +767,7 @@ out('PASS\\n')
   run(base, { STUB_MODE: 'pass', DEVKIT_STOP_AUDIT_LOG: logFile })
   const all = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []
   const rows = all.filter((r) => r.kind !== 'ok' && r.kind !== 'run')
-  check('日志：成功判定记 kind=ok（4.19.0 起，用来算失败率）', all.filter((r) => r.kind === 'ok').length === 10, JSON.stringify(all.map((r) => r.kind)))
+  check('日志：成功判定记 kind=ok（4.19.0 起，用来算失败率）', all.filter((r) => r.kind === 'ok').length === 13, JSON.stringify(all.map((r) => r.kind)))
   check('失败日志：退出码非 0 与输出不是 JSON 各记一行', rows.length === 2 && rows[0].kind === 'exit-nonzero' && rows[0].status === 1 && rows[1].kind === 'bad-json', JSON.stringify(rows))
   check('失败日志：带耗时与截断后的 stdout', typeof rows[1]?.ms === 'number' && rows[1].stdout === 'not json', JSON.stringify(rows[1]))
   check('失败日志：带 route 与 audit', rows.every((r) => r.route === 'subscription' && r.audit === 'source'), JSON.stringify(rows))
@@ -891,6 +900,55 @@ out('PASS\\n')
   const upt = (r) => (r.type === 'user' && typeof r.message?.content === 'string' ? r.message.content : null)
   const raw = [{ type: 'user', message: { content: 'a' }, timestamp: '2026-12-01T01:00:00Z' }, { type: 'assistant', timestamp: '2026-12-01T01:00:05Z' }, { type: 'user', message: { content: 'b' }, timestamp: '2026-12-01T02:00:00Z' }].map((x) => JSON.stringify(x)).join('\n')
   check('本轮起点取最后一条用户消息的时刻', turnStartMs(raw, upt) === Date.parse('2026-12-01T02:00:00Z'))
+}
+
+// ---- 4.40.0 裸值审查：本轮写出的文档与发出的消息填进 $TURN_OUTPUTS ----
+{
+  const { turnOutputs, turnOutputsText, isSendCommand } = require(path.join(__dirname, '..', 'hooks', 'bare-values.js'))
+  const { userPromptText } = require(HOOK)
+  const doc = path.join(DIR, 'bare-doc.md'), code = path.join(DIR, 'bare.js'), oldDoc = path.join(DIR, 'bare-old.md')
+  fs.writeFileSync(doc, '机构 org_9f3a 的导出失败')
+  fs.writeFileSync(code, 'const orgId = 1')
+  fs.writeFileSync(oldDoc, '上一轮的文档')
+  const raw = jsonl([
+    user('上一轮'), toolUse('Write', { file_path: oldDoc, content: '' }),
+    user('本轮'),
+    toolUse('Write', { file_path: doc, content: '' }), toolUse('Edit', { file_path: doc, old_string: 'a', new_string: 'b' }),
+    toolUse('Write', { file_path: code, content: '' }),
+    toolUse('Bash', { command: "dws chat message send --group g1 --text '昨天 org_9f3a 失败'" }),
+    toolUse('Bash', { command: 'ls /tmp' }),
+  ])
+  const out = turnOutputs(raw, userPromptText)
+  check('裸值输入：只取本轮写过的文档类文件、去重；Write 过的读磁盘全文', out.docs.length === 1 && out.docs[0].file === doc && out.docs[0].part === '全文' && out.docs[0].text.includes('org_9f3a'), JSON.stringify(out.docs))
+  const longDoc = path.join(DIR, 'bare-long.md')
+  fs.writeFileSync(longDoc, '旧段落 org_old\n'.repeat(500) + '本轮新写 org_new')
+  const ed = turnOutputs(jsonl([user('本轮'), toolUse('Edit', { file_path: longDoc, old_string: 'x', new_string: '本轮新写 org_new' }), toolUse('MultiEdit', { file_path: longDoc, edits: [{ old_string: 'y', new_string: '第二处 org_new2' }] })]), userPromptText)
+  check('裸值输入：只 Edit 过的长文档只取本轮写入的片段，不读全文', ed.docs.length === 1 && ed.docs[0].part === '本轮改动片段' && ed.docs[0].text.includes('org_new') && ed.docs[0].text.includes('org_new2') && !ed.docs[0].text.includes('org_old'), JSON.stringify(ed.docs))
+  const sends = ["dws chat message send --conversation-id c --text 'x'", 'dws chat +send-to-group --group g --text x', "dws mail message send --to a --subject s", 'dws chat +dm --name 张三 --text x', 'cd /tmp && dws chat message reply --id 1 --text x', 'dws ding +send-personal --user u --text x']
+  const reads = ['dws chat message list --conversation-id c', 'dws chat +chat-messages --group g', 'dws mail +search-mail --q x', "dws chat message search --keyword 'please send'", "dws chat message send --dry-run --text x", "echo 'dws chat message send'", 'dws mail message --help']
+  check('裸值输入：dws 发送类子命令都认', sends.every(isSendCommand), sends.filter((c) => !isSendCommand(c)).join(' | '))
+  check('裸值输入：dws 读命令、--dry-run、引号里的字样不认', reads.every((c) => !isSendCommand(c)), reads.filter(isSendCommand).join(' | '))
+  check('裸值输入：取 dws 发消息命令，不取普通 Bash', out.messages.length === 1 && out.messages[0].includes('dws chat message send'), JSON.stringify(out.messages))
+  check('裸值输入：两类都没有时给固定一句', turnOutputsText(turnOutputs(jsonl([user('本轮')]), userPromptText)) === '（本轮没有写文档，也没有发消息）')
+  const big = path.join(DIR, 'bare-big.md')
+  fs.writeFileSync(big, 'x'.repeat(5000))
+  const t = turnOutputsText(turnOutputs(jsonl([user('本轮'), toolUse('Write', { file_path: big, content: '' })]), userPromptText))
+  check('裸值输入：单个文档截到 3000 字并标注', t.includes('[…后面 2000 字已截断…]') && t.length < 3200, String(t.length))
+
+  const tp = path.join(DIR, 'transcript-bare.jsonl')
+  fs.writeFileSync(tp, raw)
+  const al = path.join(DIR, 'bare-argv.log')
+  run({ ...base, transcript_path: tp }, { STUB_MODE: 'pass', STUB_ARGV_LOG: al })
+  const rows = fs.readFileSync(al, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  const bare = rows.find((x) => x.kind === 'bare')
+  const others = rows.filter((x) => x.kind !== 'bare')
+  check('端到端：裸值那路的判定输入带本轮文档正文与消息命令', bare && bare.input.includes('[本轮写出的文档 ' + doc + '（全文）]') && bare.input.includes('dws chat message send') && !bare.input.includes('$TURN_OUTPUTS'), bare && bare.input.slice(0, 300))
+  check('端到端：其余四路的判定输入不带文档正文', others.length === 4 && others.every((x) => !x.input.includes('[本轮写出的文档')))
+  const { buildJudgeInput: bji } = require(HOOK)
+  const filled = bji({ ...base, last_assistant_message: '回复里写了 $TURN_OUTPUTS' }, [], 'A=$ARGUMENTS B=$TURN_OUTPUTS C=$CWD', { TURN_OUTPUTS: '文档里写了 $ARGUMENTS' })
+  check('占位符一次替换：文档正文里的 $ARGUMENTS、回复里的 $TURN_OUTPUTS 不被二次替换，未知占位符原样', filled.includes('B=文档里写了 $ARGUMENTS C=$CWD') && filled.includes('回复里写了 $TURN_OUTPUTS'), filled.slice(-300))
+  const r = run({ ...base, transcript_path: tp }, { STUB_MODE: 'pass', STUB_BARE: 'block' })
+  check('端到端：只有裸值打回 → reason 只含裸值那路', r.stdout.includes('回合末裸值审查') && !r.stdout.includes('回合末出处审查'), r.stdout)
 }
 
 fs.rmSync(DIR, { recursive: true, force: true })
