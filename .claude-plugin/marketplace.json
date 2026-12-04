@@ -63,7 +63,7 @@
       "source": "./plugins/devkit-discipline",
       "category": "Productivity",
       "description": "AI 工作纪律 - 语义规则分三层注入 + 3 道硬拦 1 道事后提醒 + 回合末出处审查，附中文消歧 skill",
-      "version": "4.38.0"
+      "version": "4.39.0"
     },
     {
       "name": "devkit-agent-browser",
@@ -182,7 +182,7 @@
       "source": "./plugins/devkit-ultraverify",
       "category": "Development",
       "description": "结论交付前的证伪内环：盲问派独立证伪者、比对判红，提示写 ultraverify 即开",
-      "version": "0.3.0"
+      "version": "0.4.0"
     },
     {
       "name": "devkit-second-opinion",

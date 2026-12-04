@@ -499,104 +499,131 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
   check('整次审查记一行 kind=run、stage=sync、blocked=true', runRow.length === 1 && runRow[0].stage === 'sync' && runRow[0].blocked === true && typeof runRow[0].ms === 'number', JSON.stringify(runRow))
 }
 
-// ---- 后台事实审查 stop-fact-audit.js（asyncRewake；4.32.0 起调 agy）----
+// ---- 后台事实审查 stop-fact-audit.js（asyncRewake；4.39.0 起走订阅 claude -p）----
 {
   const FACT = path.join(__dirname, '..', 'hooks', 'stop-fact-audit.js')
-  // agy 桩：提示词取自 --print=<全文>；STUB_AGY 选输出形态；每次调用在 STUB_LOG 追加一行
-  const AGY = path.join(DIR, 'stub-agy')
-  fs.writeFileSync(AGY, `#!/usr/bin/env node
+  // claude 桩（只供事实审查用）：提示词从 stdin 读；STUB_FA 选输出形态；每次调用在 STUB_LOG 追加一行
+  const FC = path.join(DIR, 'stub-claude-fact')
+  fs.writeFileSync(FC, `#!/usr/bin/env node
 const fs = require('fs')
 const argv = process.argv.slice(2)
-const pr = (argv.find((a) => a.startsWith('--print=')) || '').slice(8)
+const inp = fs.readFileSync(0, 'utf8')
 if (process.env.STUB_LOG) fs.appendFileSync(process.env.STUB_LOG, 'fact\\n')
-if (process.env.STUB_ARGV_LOG) fs.appendFileSync(process.env.STUB_ARGV_LOG, JSON.stringify({ argv, child: process.env.DEVKIT_STOP_AUDIT_CHILD, input: pr }) + '\\n')
-const m = process.env.STUB_AGY || 'pass'
-const out = (status, response, extra = {}) => process.stdout.write(JSON.stringify({ conversation_id: 'c1', status, response, ...extra }))
-if (m === 'exit1') { process.stderr.write('error: invalid model selection (--model "x"): model x is not recognized\\nAvailable models:\\n  Gemini 4 Neon (High)\\n'); process.exit(1) }
+if (process.env.STUB_ARGV_LOG) fs.appendFileSync(process.env.STUB_ARGV_LOG, JSON.stringify({ argv, child: process.env.DEVKIT_STOP_AUDIT_CHILD, apiTimeout: process.env.API_TIMEOUT_MS, effortEnv: process.env.CLAUDE_CODE_EFFORT_LEVEL, watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG || null, maxRetries: process.env.CLAUDE_CODE_MAX_RETRIES || null, base: process.env.ANTHROPIC_BASE_URL || null, input: inp }) + '\\n')
+const m = process.env.STUB_FA || 'pass'
+const out = (result, extra = {}) => process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, ...extra }))
+if (m === 'badmodel') { process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: "There's an issue with the selected model (x). It may not exist or you may not have access to it.", terminal_reason: 'api_error' })); process.stderr.write('[claude-code:unrecognized_model] {"model":"x"}\\n'); process.exit(1) }
+if (m === 'maxturns') { process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, errors: ['Reached maximum number of turns (30)'] })); process.exit(1) }
+if (m === 'exit1') { process.stderr.write('a\\nboom\\n'); process.exit(1) }
 if (m === 'sleep') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000)
 if (m === 'garbage') { process.stdout.write('not json'); process.exit(0) }
-if (m === 'staterr') { out('ERROR', '', { error: 'quota exhausted' }); process.exit(0) }
-if (m === 'empty') { out('SUCCESS', ''); process.exit(0) }
-if (m === 'preamble') { out('SUCCESS', 'I will check the file first.', { denied_actions: [{ action: 'command' }] }); process.exit(0) }
-if (m === 'block') { out('SUCCESS', '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」'); process.exit(0) }
-if (pr.startsWith('你是独立审查者')) {
-  if (m === 'cold-fail' && pr.includes('你的角度：边界')) { out('ERROR', '', { error: 'boom' }); process.exit(0) }
-  const ang = (pr.match(/你的角度：(\\S+)/) || [])[1]
-  out('SUCCESS', '答：' + ang + ' 角度的答案\\n依据：\\n- /tmp/b.js:9「use X」\\n没查到：无'); process.exit(0)
-}
-if (m === 'cold2') { out('SUCCESS', '冷审：回复断定「A 可以删」（删除或覆盖），依据只覆盖了 a.js。角度：穷举、反例、边界。盲问：/proj/demo 里谁读 A？\\n冷审：回复断定「B 已上线」（上线），依据只看了分支。角度：边界、反例。盲问：/proj/demo 的发布产物里 B 是哪个版本？'); process.exit(0) }
-if (m === 'cold' || m === 'cold-fail') { out('SUCCESS', '冷审：回复断定「X 只有 a.js 一处在用」（全称或否定），回复里的依据只覆盖了 a.js。角度：穷举、边界。盲问：/proj/demo 里哪些文件用到 X？\\n事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」'); process.exit(0) }
-if (m === 'conf') { out('SUCCESS', '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」（置信 95）\\n漏答：用户问「Y 呢」，回复没有回应。（置信 50）\\n范围不足：回复断定「X 只有 a.js 一处在用」，但本轮只查了 Grep X /proj/demo/a.js，其余目录没查。（置信 85）\\n冷审：回复断定「X 只有 a.js 一处在用」（全称或否定），依据只覆盖了 a.js。盲问：/proj/demo 里哪些文件用到 X？'); process.exit(0) }
-if (m === 'lowonly') { out('SUCCESS', '事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」（置信 40）'); process.exit(0) }
-if (m === 'cold-noq') { out('SUCCESS', '冷审：回复断定「X 只有 a.js 一处在用」（全称或否定）'); process.exit(0) }
-out('SUCCESS', 'PASS\\n')
+if (m === 'empty') { out(''); process.exit(0) }
+if (m === 'preamble') { out('I will check the file first.'); process.exit(0) }
+if (m === 'block') { out('事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」'); process.exit(0) }
+if (m === 'conf') { out('事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」（置信 95）\\n漏答：用户问「Y 呢」，回复没有回应。（置信 50）\\n范围不足：回复断定「X 只有 a.js 一处在用」，但本轮只查了 Grep X /proj/demo/a.js，其余目录没查。（置信 85）'); process.exit(0) }
+if (m === 'lowonly') { out('事实错误：回复说「X 不存在」，但 /tmp/a.js:3 写的是「function X」（置信 40）'); process.exit(0) }
+out('PASS\\n')
 `)
-  fs.chmodSync(AGY, 0o755)
+  fs.chmodSync(FC, 0o755)
   const runFact = (input, env = {}) => {
     const log = path.join(DIR, `flog-${pass + fail}`)
     const r = spawnSync('node', [FACT], {
       input: typeof input === 'string' ? input : JSON.stringify(input),
       encoding: 'utf8',
-      env: { ...process.env, DEVKIT_STOP_AUDIT: '', DEVKIT_STOP_AUDIT_CHILD: '', DEVKIT_FACT_AUDIT: '', DEVKIT_FACT_AUDIT_COLD: '', DEVKIT_FACT_AUDIT_SEEN_DIR: path.join(DIR, `seen-${pass + fail}`), DEVKIT_FACT_AUDIT_AGY: AGY, DEVKIT_STOP_AUDIT_LOG: path.join(DIR, 'fact-default.log'), STUB_LOG: log, ...env },
+      env: { ...process.env, DEVKIT_STOP_AUDIT: '', DEVKIT_STOP_AUDIT_CHILD: '', DEVKIT_FACT_AUDIT: '', DEVKIT_FACT_AUDIT_MODEL: '', DEVKIT_FACT_AUDIT_EFFORT: '', DEVKIT_FACT_AUDIT_MIN_CHARS: '0', DEVKIT_FACT_AUDIT_SEEN_DIR: path.join(DIR, `seen-${pass + fail}`), DEVKIT_STOP_AUDIT_CLAUDE: FC, DEVKIT_STOP_AUDIT_LOG: path.join(DIR, 'fact-default.log'), STUB_LOG: log, ...env },
     })
     return { status: r.status, stdout: r.stdout, stderr: r.stderr, called: fs.existsSync(log) }
   }
   const fb = { ...base, cwd: '/proj/demo', last_assistant_message: '结论：X 不存在，见 a.js。' }
-  const TAG = '🔍【异步审查 · gemini-4-neon（agy）】'
+  const TAG = '🔍【异步审查 · claude-sonnet-5-5】'
 
   const al = path.join(DIR, 'fact-argv')
   const lg = path.join(DIR, 'fact-pass.log')
-  const r1 = runFact(fb, { STUB_AGY: 'pass', STUB_ARGV_LOG: al, DEVKIT_STOP_AUDIT_LOG: lg })
+  const r1 = runFact(fb, { STUB_FA: 'pass', STUB_ARGV_LOG: al, DEVKIT_STOP_AUDIT_LOG: lg, CLAUDE_CODE_RETRY_WATCHDOG: '1' })
   check('事实审查：判满足 → 退出码 0、不写 stderr', r1.status === 0 && r1.stderr === '' && r1.called, `${r1.status} ${r1.stderr}`)
   const calls = fs.readFileSync(al, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
   const a = calls[0].argv
   const after = (f) => a[a.indexOf(f) + 1]
-  check('事实审查：只调一次 agy', calls.length === 1, String(calls.length))
-  check('事实审查：模型 gemini-4-neon、effort medium、json 输出', after('--model') === 'gemini-4-neon' && after('--effort') === 'medium' && after('--output-format') === 'json', JSON.stringify(a))
-  check('事实审查：全权限（等同 gy 别名）——带 --dangerously-skip-permissions、不带 --mode', a[0] === '--dangerously-skip-permissions' && !a.includes('--mode'), JSON.stringify(a))
-  check('事实审查：--print-timeout 按超时秒数、--add-dir 加会话 cwd', after('--print-timeout') === '300s' && after('--add-dir') === '/proj/demo', JSON.stringify(a))
-  check('事实审查：提示词挂在最后一个参数 --print= 上', a[a.length - 1].startsWith('--print=') && !a.includes('-p'), JSON.stringify(a.slice(-1)).slice(0, 80))
-  check('事实审查：子进程带防递归标记', calls[0].child === '1', JSON.stringify(calls[0].child))
-  check('事实审查：输入里 $CWD 已替换、带被审回复、带审查员身份', calls[0].input.includes('项目目录：/proj/demo') && !calls[0].input.includes('$CWD') && calls[0].input.includes('[assistant]: 结论：X 不存在') && calls[0].input.startsWith('你是 Claude Code 会话的后台事实审查员'), calls[0].input.slice(0, 300))
-  check('事实审查：输入不带同步路的「只输出一行 JSON」', !calls[0].input.includes('只输出一行 JSON'))
+  check('事实审查：只调一次 claude', calls.length === 1, String(calls.length))
+  check('事实审查：claude -p、默认 claude-sonnet-5-5、effort medium、json 输出、不落会话', a[0] === '-p' && after('--model') === 'claude-sonnet-5-5' && after('--effort') === 'medium' && after('--output-format') === 'json' && a.includes('--no-session-persistence'), JSON.stringify(a))
+  check('事实审查：只放行 Read、Grep、Glob，Bash 与写工具、Agent 禁用', after('--allowedTools') === 'Read,Grep,Glob' && ['Bash', 'Write', 'Edit', 'Agent', 'WebFetch'].every((t) => after('--disallowedTools').split(',').includes(t)), JSON.stringify(a))
+  check('事实审查：--add-dir 加会话 cwd、--max-turns 30、只读项目设置、不挂 MCP', after('--add-dir') === '/proj/demo' && after('--max-turns') === '30' && after('--setting-sources') === 'project' && a.includes('--strict-mcp-config'), JSON.stringify(a))
+  check('事实审查：审查员身份走 --system-prompt，不拼进输入', after('--system-prompt').startsWith('你是 Claude Code 会话的后台事实审查员') && !calls[0].input.includes('你是 Claude Code 会话的后台事实审查员'), JSON.stringify(after('--system-prompt')))
+  check('事实审查：子进程带防递归标记、effort 环境同参数、API 超时 150 秒', calls[0].child === '1' && calls[0].effortEnv === 'medium' && calls[0].apiTimeout === '150000', JSON.stringify(calls[0]))
+  check('事实审查：剥掉 CLAUDE_CODE_RETRY_WATCHDOG、重试上限 2', calls[0].watchdog === null && calls[0].maxRetries === '2', JSON.stringify(calls[0]))
+  check('事实审查：输入里 $CWD 已替换、带被审回复', calls[0].input.includes('项目目录：/proj/demo') && !calls[0].input.includes('$CWD') && calls[0].input.includes('[assistant]: 结论：X 不存在'), calls[0].input.slice(0, 300))
+  check('事实审查：输入不带同步路的「只输出一行 JSON」，也不再要求冷审', !calls[0].input.includes('只输出一行 JSON') && !calls[0].input.includes('冷审'))
   const rows = fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-  check('事实审查：成功记 kind=ok、audit=fact、route=agy', rows.some((o) => o.kind === 'ok' && o.audit === 'fact' && o.route === 'agy'), JSON.stringify(rows))
-  check('事实审查：记 kind=run、stage=fact、blocked=false', rows.some((o) => o.kind === 'run' && o.stage === 'fact' && o.blocked === false), JSON.stringify(rows))
+  check('事实审查：成功记 kind=ok、audit=fact、route=claude', rows.some((o) => o.kind === 'ok' && o.audit === 'fact' && o.route === 'claude'), JSON.stringify(rows))
+  check('事实审查：记 kind=run、stage=fact、blocked=false、带 model', rows.some((o) => o.kind === 'run' && o.stage === 'fact' && o.blocked === false && o.model === 'claude-sonnet-5-5'), JSON.stringify(rows))
+  {
+    const al2 = path.join(DIR, 'fact-argv-env')
+    runFact(fb, { STUB_FA: 'pass', STUB_ARGV_LOG: al2, DEVKIT_FACT_AUDIT_MODEL: 'claude-opus-5-5', DEVKIT_FACT_AUDIT_EFFORT: 'HIGH' })
+    const c = JSON.parse(fs.readFileSync(al2, 'utf8').trim().split('\n')[0])
+    const af = (f) => c.argv[c.argv.indexOf(f) + 1]
+    check('事实审查：DEVKIT_FACT_AUDIT_MODEL / _EFFORT 改模型与思考等级', af('--model') === 'claude-opus-5-5' && af('--effort') === 'high' && c.effortEnv === 'high', JSON.stringify(c.argv))
+    const fa = require(FACT)
+    check('factModel / factEffort：非法值回默认', fa.factModel({ DEVKIT_FACT_AUDIT_MODEL: 'a b' }) === 'claude-sonnet-5-5' && fa.factModel({ DEVKIT_FACT_AUDIT_MODEL: 'claude-opus-5-5[1m]' }) === 'claude-opus-5-5[1m]' && fa.factEffort({ DEVKIT_FACT_AUDIT_EFFORT: 'ultra' }) === 'medium')
+    check('tag：带当前模型名；TAG_PREFIX 认得出 4.38.0 之前的 agy 标识', fa.tag({ DEVKIT_FACT_AUDIT_MODEL: 'claude-opus-5-5' }) === '🔍【异步审查 · claude-opus-5-5】' && '🔍【异步审查 · gemini-4-neon（agy）】'.startsWith(fa.TAG_PREFIX))
+  }
+  {
+    const al3 = path.join(DIR, 'fact-argv-third')
+    runFact(fb, { STUB_FA: 'pass', STUB_ARGV_LOG: al3, ANTHROPIC_BASE_URL: 'https://api.deepseek.com/anthropic' })
+    const c = JSON.parse(fs.readFileSync(al3, 'utf8').trim().split('\n')[0])
+    check('事实审查：主会话走第三方端点时剥掉端点（只走订阅）', c.base === null, JSON.stringify(c.base))
+  }
 
   const lg2 = path.join(DIR, 'fact-block.log')
-  const r2 = runFact(fb, { STUB_AGY: 'block', DEVKIT_STOP_AUDIT_LOG: lg2 })
+  const r2 = runFact(fb, { STUB_FA: 'block', DEVKIT_STOP_AUDIT_LOG: lg2 })
   check('事实审查：判不满足 → 退出码 2（叫醒主模型）', r2.status === 2, `${r2.status} ${r2.stderr}`)
   check('事实审查：stderr 带判定理由与被审回复开头', r2.stderr.includes('/tmp/a.js:3') && r2.stderr.includes('「结论：X 不存在'), r2.stderr)
   check('事实审查：stderr 要求先核实再改', r2.stderr.includes('先用工具逐条核实'), r2.stderr)
-  check('事实审查：叫醒文本以 gemini-4-neon（agy）标识开头', r2.stderr.startsWith(TAG + '后台事实审查'), r2.stderr.slice(0, 60))
+  check('事实审查：叫醒文本以模型标识开头', r2.stderr.startsWith(TAG + '后台事实审查'), r2.stderr.slice(0, 60))
   check('事实审查：stdout 为空（不走 decision=block）', r2.stdout === '', r2.stdout)
   check('事实审查：叫醒时 run 行 blocked=true', fs.readFileSync(lg2, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).some((o) => o.kind === 'run' && o.stage === 'fact' && o.blocked === true))
 
   for (const [name, input, env] of [
-    ['DEVKIT_FACT_AUDIT=off', fb, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT: 'off' }],
-    ['DEVKIT_STOP_AUDIT=off', fb, { STUB_AGY: 'block', DEVKIT_STOP_AUDIT: 'off' }],
-    ['判定子进程里', fb, { STUB_AGY: 'block', DEVKIT_STOP_AUDIT_CHILD: '1' }],
-    ['stop_hook_active=true（叫醒那一轮）', { ...fb, stop_hook_active: true }, { STUB_AGY: 'block' }],
-    ['没有 last_assistant_message', { ...fb, last_assistant_message: '' }, { STUB_AGY: 'block' }],
-    ['agy 路径不存在', fb, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_AGY: path.join(DIR, 'nope') }],
+    ['DEVKIT_FACT_AUDIT=off', fb, { STUB_FA: 'block', DEVKIT_FACT_AUDIT: 'off' }],
+    ['DEVKIT_STOP_AUDIT=off', fb, { STUB_FA: 'block', DEVKIT_STOP_AUDIT: 'off' }],
+    ['判定子进程里', fb, { STUB_FA: 'block', DEVKIT_STOP_AUDIT_CHILD: '1' }],
+    ['stop_hook_active=true（叫醒那一轮）', { ...fb, stop_hook_active: true }, { STUB_FA: 'block' }],
+    ['没有 last_assistant_message', { ...fb, last_assistant_message: '' }, { STUB_FA: 'block' }],
+    ['claude 路径不存在', fb, { STUB_FA: 'block', DEVKIT_STOP_AUDIT_CLAUDE: path.join(DIR, 'nope') }],
   ]) {
     const r = runFact(input, env)
     check(`事实审查：${name} → 不调模型、退出码 0`, r.status === 0 && !r.called && r.stderr === '', `${r.status} ${r.called} ${r.stderr}`)
   }
   {
-    const r = runFact('oops', { STUB_AGY: 'block' })
+    const r = runFact('oops', { STUB_FA: 'block' })
     check('事实审查 没跑判定：stdin 不是 JSON → 退出码 0、不叫醒', r.status === 0 && r.stderr === '', `${r.status} ${r.stderr}`)
   }
+
+  // ---- 4.39.0 机械闸 ----
+  {
+    const glg = path.join(DIR, 'gate.log')
+    const long = '这一段是解释性的文字，并未引用任何具体位置。'.repeat(12)
+    const r = runFact(fb, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_MIN_CHARS: '', DEVKIT_STOP_AUDIT_LOG: glg })
+    const r2 = runFact({ ...fb, last_assistant_message: long }, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_MIN_CHARS: '', DEVKIT_STOP_AUDIT_LOG: glg })
+    const r3 = runFact({ ...fb, last_assistant_message: long + '见 `a.js`' }, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_MIN_CHARS: '' })
+    const sk = fs.readFileSync(glg, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.kind === 'skip')
+    check('机械闸：默认 200 字以下不审、不调模型、记 skip=short', r.status === 0 && !r.called && sk.some((o) => o.reason === 'short' && o.stage === 'fact'), `${r.status} ${r.called} ${JSON.stringify(sk)}`)
+    check('机械闸：够长但没有反引号、路径、数字、状态词 → 不审，记 skip=no-anchor', r2.status === 0 && !r2.called && sk.some((o) => o.reason === 'no-anchor'), `${r2.status} ${r2.called}`)
+    check('机械闸：够长且有锚点 → 照审', r3.status === 2 && r3.called, `${r3.status} ${r3.called}`)
+    const fa = require(FACT)
+    check('skipReason：MIN_CHARS=0 时只看锚点；数字、路径、状态词都算锚点', fa.skipReason('a', { DEVKIT_FACT_AUDIT_MIN_CHARS: '0' }) === 'no-anchor' && fa.skipReason('共 3 处', { DEVKIT_FACT_AUDIT_MIN_CHARS: '0' }) === null && fa.skipReason('见 /a/b', { DEVKIT_FACT_AUDIT_MIN_CHARS: '0' }) === null && fa.skipReason('已推送', { DEVKIT_FACT_AUDIT_MIN_CHARS: '0' }) === null && fa.minChars({ DEVKIT_FACT_AUDIT_MIN_CHARS: '-1' }) === 200)
+  }
+
   const lg3 = path.join(DIR, 'fact-fail.log')
   for (const [name, env, want] of [
-    ['agy 退出码非 0：取 error: 开头那行，不取模型清单末行', { STUB_AGY: 'exit1' }, 'error: invalid model selection'],
-    ['输出不是 JSON', { STUB_AGY: 'garbage' }, 'bad-json'],
-    ['status 不是 SUCCESS：带 status 与 error', { STUB_AGY: 'staterr' }, 'status=ERROR：quota exhausted'],
-    ['审查意见为空', { STUB_AGY: 'empty' }, '审查输出为空'],
-    ['只有开场白、既无 PASS 也无问题行', { STUB_AGY: 'preamble' }, '既没有 PASS 也没有问题行：I will check'],
+    ['模型名错：带 is_error 的 result 原文', { STUB_FA: 'badmodel' }, "success：There's an issue with the selected model"],
+    ['到 --max-turns 上限：带 subtype 与 errors', { STUB_FA: 'maxturns' }, 'error_max_turns：Reached maximum number of turns (30)'],
+    ['退出码非 0、stdout 空：取 stderr 最后一行', { STUB_FA: 'exit1' }, 'boom'],
+    ['输出不是 JSON', { STUB_FA: 'garbage' }, 'bad-json'],
+    ['审查意见为空', { STUB_FA: 'empty' }, '审查输出为空'],
+    ['只有开场白、既无 PASS 也无问题行', { STUB_FA: 'preamble' }, '既没有 PASS 也没有问题行：I will check'],
   ]) {
     const r = runFact(fb, { ...env, DEVKIT_STOP_AUDIT_LOG: lg3 })
-    check(`事实审查 失败也叫醒：${name}`, r.status === 2 && r.stderr.startsWith(TAG) && r.stderr.includes('时失败') && r.stderr.includes('不复查、不重写') && r.stderr.includes('照常做完') && !r.stderr.includes('结束本轮') && r.stderr.includes(want) && !r.stderr.includes('Gemini 4 Neon (High)'), `${r.status} ${r.stderr}`)
+    check(`事实审查 失败也叫醒：${name}`, r.status === 2 && r.stderr.startsWith(TAG) && r.stderr.includes('时失败') && r.stderr.includes('不复查、不重写') && r.stderr.includes('照常做完') && !r.stderr.includes('结束本轮') && r.stderr.includes(want), `${r.status} ${r.stderr}`)
   }
   {
     const fa = require(FACT)
@@ -604,13 +631,13 @@ out('SUCCESS', 'PASS\\n')
     check('parseFactText：问题行 → 不满足、理由为整段文本（同时有 PASS 也算不满足）', fa.parseFactText('事实错误：回复说「a」，但 /x:1 写的是「b」').ok === false && fa.parseFactText('- 漏答：用户问「q」，回复没有回应。\nPASS').ok === false)
     check('parseFactText：非空但既无 PASS 也无问题行 → null（按失败处理）', fa.parseFactText('回复第 3 段的数字对不上') === null)
     check('parseFactText：空文本 → null', fa.parseFactText('') === null && fa.parseFactText('  ') === null && fa.parseFactText(undefined) === null)
-    check('factVerdict：status 不是 SUCCESS → null', fa.factVerdict({ status: 'ERROR', response: 'PASS' }) === null && fa.factVerdict({ status: 'SUCCESS', response: 'PASS' }).ok === true)
-    check('failDetail：无 JSON、无 error: 行时取 stderr 最后一行', fa.failDetail('exit-nonzero', { stdout: '', stderr: 'a\nboom\n' }) === 'boom')
+    check('parseFactText：不再认冷审行', fa.parseFactText('冷审：回复断定「A」。盲问：A 在哪？') === null)
+    check('factVerdict：is_error 为真 → null', fa.factVerdict({ is_error: true, result: 'PASS' }) === null && fa.factVerdict({ is_error: false, result: 'PASS' }).ok === true)
     check('failDetail：什么都没有时退回失败类别', fa.failDetail('bad-json', { stdout: 'x', stderr: '' }) === 'bad-json')
-    check('resolveAgy：DEVKIT_FACT_AUDIT_AGY 不可执行时返回 null', fa.resolveAgy({ DEVKIT_FACT_AUDIT_AGY: path.join(DIR, 'nope') }) === null && fa.resolveAgy({ DEVKIT_FACT_AUDIT_AGY: AGY }) === AGY)
+    check('failDetail：stderr 里 [claude-code:…] 那行优先', fa.failDetail('exit-nonzero', { stdout: '', stderr: '[claude-code:unrecognized_model] {"model":"x"}\nlast' }).startsWith('[claude-code:unrecognized_model]'))
   }
   const lg4 = path.join(DIR, 'fact-timeout.log')
-  const r4 = runFact(fb, { STUB_AGY: 'sleep', DEVKIT_FACT_AUDIT_TIMEOUT_MS: '1000', DEVKIT_STOP_AUDIT_LOG: lg4 })
+  const r4 = runFact(fb, { STUB_FA: 'sleep', DEVKIT_FACT_AUDIT_TIMEOUT_MS: '1000', DEVKIT_STOP_AUDIT_LOG: lg4 })
   check('事实审查：超时 → 退出码 2（也叫醒）', r4.status === 2, `${r4.status} ${r4.stderr}`)
   check('事实审查：超时叫醒同样以标识开头', r4.stderr.startsWith(TAG), r4.stderr.slice(0, 60))
   check('事实审查：超时叫醒文案点明没审到、带被审回复开头、不要求复查', r4.stderr.includes('超时') && r4.stderr.includes('没有经过事实审查') && r4.stderr.includes('「结论：X 不存在') && r4.stderr.includes('不复查、不重写') && r4.stderr.includes('照常做完') && !r4.stderr.includes('结束本轮') && !r4.stderr.includes('先用工具逐条核实'), r4.stderr)
@@ -621,111 +648,58 @@ out('SUCCESS', 'PASS\\n')
     check('事实审查：超时覆盖只接受小于默认值的正整数', fa.factTimeout({}) === fa.FACT_TIMEOUT_MS && fa.factTimeout({ DEVKIT_FACT_AUDIT_TIMEOUT_MS: 'x' }) === fa.FACT_TIMEOUT_MS && fa.factTimeout({ DEVKIT_FACT_AUDIT_TIMEOUT_MS: '999999' }) === fa.FACT_TIMEOUT_MS && fa.factTimeout({ DEVKIT_FACT_AUDIT_TIMEOUT_MS: '1000' }) === 1000)
   }
   const fr = fs.readFileSync(lg3, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-  check('事实审查：非超时失败的 run 行 timed_out=false、failed=true、共 5 行', fr.filter((o) => o.kind === 'run').every((o) => o.timed_out === false && o.failed === true) && fr.filter((o) => o.kind === 'run').length === 5, JSON.stringify(fr.filter((o) => o.kind === 'run')))
-  check('事实审查：失败记日志、audit=fact、route=agy', fr.some((o) => o.kind === 'exit-nonzero' && o.audit === 'fact' && o.route === 'agy') && fr.some((o) => o.kind === 'bad-json' && o.audit === 'fact'), JSON.stringify(fr.map((o) => o.kind + '/' + o.audit)))
+  check('事实审查：非超时失败的 run 行 timed_out=false、failed=true、共 6 行', fr.filter((o) => o.kind === 'run').every((o) => o.timed_out === false && o.failed === true) && fr.filter((o) => o.kind === 'run').length === 6, JSON.stringify(fr.filter((o) => o.kind === 'run')))
+  check('事实审查：失败记日志、audit=fact、route=claude', fr.some((o) => o.kind === 'exit-nonzero' && o.audit === 'fact' && o.route === 'claude') && fr.some((o) => o.kind === 'bad-json' && o.audit === 'fact'), JSON.stringify(fr.map((o) => o.kind + '/' + o.audit)))
 
-  // ---- 4.35.0 冷审与去重 ----
-  {
-    const cal = path.join(DIR, 'cold-argv')
-    const clg = path.join(DIR, 'cold.log')
-    const r = runFact(fb, { STUB_AGY: 'cold', STUB_ARGV_LOG: cal, DEVKIT_STOP_AUDIT_LOG: clg })
-    const cc = fs.readFileSync(cal, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-    const coldCalls = cc.filter((c) => c.input.startsWith('你是独立审查者'))
-    check('冷审：只跑第一遍挑的角度（第一遍 1 次 + 穷举、边界 2 次）', cc.length === 3 && coldCalls.length === 2, String(cc.length))
-    check('冷审：冷审输入只带盲问、不带被审回复与第一遍的结论原句', coldCalls.every((c) => c.input.includes('/proj/demo 里哪些文件用到 X？') && !c.input.includes('结论：X 不存在') && !c.input.includes('只有 a.js 一处在用') && !c.input.includes('$QUESTION') && !c.input.includes('$ANGLE')), coldCalls[0] && coldCalls[0].input.slice(0, 400))
-    check('冷审：跑的正是挑的两个角度，没跑反例', ['穷举', '边界'].every((n) => coldCalls.some((c) => c.input.includes('你的角度：' + n))) && !coldCalls.some((c) => c.input.includes('你的角度：反例')))
-    check('冷审：每路 agy 参数同第一遍（neon、全权限、json）', coldCalls.every((c) => c.argv.includes('gemini-4-neon') && c.argv[0] === '--dangerously-skip-permissions'))
-    check('冷审：叫醒 → 退出码 2，同时带事实错误与冷审结果', r.status === 2 && r.stderr.includes('/tmp/a.js:3') && r.stderr.includes('后台冷审') && r.stderr.includes('你断定「X 只有 a.js 一处在用」') && r.stderr.includes('【穷举角度】') && r.stderr.includes('边界 角度的答案'), r.stderr)
-    const rr = fs.readFileSync(clg, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-    check('冷审：run 行记 cold_claims=1、cold_failed=0、issues=1', rr.some((o) => o.kind === 'run' && o.stage === 'fact' && o.cold_claims === 1 && o.cold_failed === 0 && o.issues === 1), JSON.stringify(rr.filter((o) => o.kind === 'run')))
-    check('冷审：run 行记 cold_calls=2', rr.some((o) => o.kind === 'run' && o.cold_calls === 2), JSON.stringify(rr.filter((o) => o.kind === 'run')))
-    check('冷审：每路成功记 kind=ok、audit=cold', rr.filter((o) => o.kind === 'ok' && o.audit === 'cold').length === 2, JSON.stringify(rr.map((o) => o.kind + '/' + o.audit)))
-  }
-  {
-    const r = runFact(fb, { STUB_AGY: 'cold-fail' })
-    check('冷审：一个角度失败 → 仍叫醒，写明该角度没答出来', r.status === 2 && r.stderr.includes('【边界角度】没答出来') && r.stderr.includes('【穷举角度】'), r.stderr)
-  }
-  {
-    const cal = path.join(DIR, 'cold2-argv')
-    const r = runFact(fb, { STUB_AGY: 'cold2', STUB_ARGV_LOG: cal })
-    const cs = fs.readFileSync(cal, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.input.startsWith('你是独立审查者'))
-    const ang = cs.map((c) => (c.input.includes('谁读 A') ? 'A' : 'B') + (c.input.match(/你的角度：(\S+)/) || [])[1]).sort()
-    check('冷审：两条结论合计最多 3 次调用——每条先一个角度，余量给第一条的第二个角度', cs.length === 3 && JSON.stringify(ang) === JSON.stringify(['A穷举', 'A反例', 'B边界'].sort()), JSON.stringify(ang))
-  }
-  {
-    const fa = require(FACT)
-    const c = fa.parseCold('冷审：回复断定「Z」（定性），依据只覆盖了 x。盲问：Z 的根因在哪？')
-    check('parseCold：没写角度 → 默认只跑反例一个', c && JSON.stringify(c.angles) === '["反例"]' && c.question === 'Z 的根因在哪？', JSON.stringify(c))
-    const c2 = fa.parseCold('冷审：回复断定「Z」。盲问：Z 在哪？角度：边界、穷举')
-    check('parseCold：角度写在盲问后面也认，且不混进盲问', c2 && JSON.stringify(c2.angles) === '["边界","穷举"]' && c2.question === 'Z 在哪？', JSON.stringify(c2))
-    check('planColdCalls：合计上限 3', fa.MAX_COLD_CALLS === 3 && fa.planColdCalls([{ angles: ['穷举', '反例'] }, { angles: ['边界', '反例'] }]).reduce((n, x) => n + x.plan.length, 0) === 3)
-  }
-  {
-    const cal = path.join(DIR, 'cold-off-argv')
-    const r = runFact(fb, { STUB_AGY: 'cold', STUB_ARGV_LOG: cal, DEVKIT_FACT_AUDIT_COLD: 'off' })
-    const n = fs.readFileSync(cal, 'utf8').trim().split('\n').length
-    check('冷审：DEVKIT_FACT_AUDIT_COLD=off → 只调第一遍、只叫醒事实错误', n === 1 && r.status === 2 && !r.stderr.includes('后台冷审') && r.stderr.includes('/tmp/a.js:3'), `${n} ${r.stderr}`)
-  }
-  {
-    const cal = path.join(DIR, 'cold-noq-argv')
-    const r = runFact(fb, { STUB_AGY: 'cold-noq', STUB_ARGV_LOG: cal })
-    const n = fs.readFileSync(cal, 'utf8').trim().split('\n').length
-    check('冷审：冷审行没有盲问 → 丢弃，不调冷审、不叫醒', n === 1 && r.status === 0 && r.stderr === '', `${n} ${r.status} ${r.stderr}`)
-  }
+  // ---- 去重 ----
   {
     const seen = path.join(DIR, 'seen-shared')
-    const r1 = runFact({ ...fb, session_id: 'dedupe-session' }, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
-    const r2 = runFact({ ...fb, session_id: 'dedupe-session' }, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
-    const r3 = runFact({ ...fb, session_id: 'other-session' }, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
-    const r4 = runFact(fb, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
-    const r5 = runFact(fb, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
+    const r1 = runFact({ ...fb, session_id: 'dedupe-session' }, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
+    const r2 = runFact({ ...fb, session_id: 'dedupe-session' }, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
+    const r3 = runFact({ ...fb, session_id: 'other-session' }, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
+    const r4 = runFact(fb, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
+    const r5 = runFact(fb, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen })
     check('去重：同一会话同一处证据第二次不叫醒；别的会话照常叫醒', r1.status === 2 && r2.status === 0 && r2.stderr === '' && r3.status === 2, `${r1.status} ${r2.status} ${r3.status}`)
     check('去重：拿不到 session_id 时不去重（照常叫醒）', r4.status === 2 && r5.status === 2, `${r4.status} ${r5.status}`)
   }
   {
     const fa = require(FACT)
-    const v = fa.parseFactText('- 冷审：回复断定「A 全删了」（删除或覆盖），回复里的依据只覆盖了 x。盲问：哪些地方还引用 A？\n事实错误：回复说「1」，但 /p/q.js:3-5 写的是「2」\n接续行')
-    check('parseFactText：冷审与事实错误拆成两条，接续行并入上一条', v.ok === false && v.items.length === 2 && v.items[0].kind === '冷审' && v.items[1].text.endsWith('接续行'), JSON.stringify(v))
-    const c = fa.parseCold(v.items[0].text)
-    check('parseCold：取出结论原句与盲问', c && c.claim === 'A 全删了' && c.question === '哪些地方还引用 A？', JSON.stringify(c))
+    const v = fa.parseFactText('- 范围不足：回复断定「A 全删了」，但本轮只查了 x。\n事实错误：回复说「1」，但 /p/q.js:3-5 写的是「2」\n接续行')
+    check('parseFactText：范围不足与事实错误拆成两条，接续行并入上一条', v.ok === false && v.items.length === 2 && v.items[0].kind === '范围不足' && v.items[1].text.endsWith('接续行'), JSON.stringify(v))
     check('itemKey：事实错误按证据位置，不同措辞同一位置同键', fa.itemKey({ kind: '事实错误', text: '事实错误：回复说「甲」，但 /p/q.js:3-5 写的是「2」' }) === fa.itemKey({ kind: '事实错误', text: '事实错误：回复说「乙」，但 /p/q.js:3-5 写的是「3」' }))
-    check('coldVerdict：没有「答：」行 → null', fa.coldVerdict({ status: 'SUCCESS', response: '我先看看' }) === null && fa.coldVerdict({ status: 'SUCCESS', response: '答：是\n依据：无' }).ok === true)
   }
 
   // ---- 4.36.0 范围不足、置信过滤、采纳统计 ----
   {
-    const cal = path.join(DIR, 'conf-argv')
     const lg = path.join(DIR, 'conf.log')
-    const r = runFact(fb, { STUB_AGY: 'conf', STUB_ARGV_LOG: cal, DEVKIT_STOP_AUDIT_LOG: lg })
-    const n = fs.readFileSync(cal, 'utf8').trim().split('\n').length
+    const r = runFact(fb, { STUB_FA: 'conf', DEVKIT_STOP_AUDIT_LOG: lg })
     check('置信：95 与 85 两条叫醒，50 的漏答丢掉', r.status === 2 && r.stderr.includes('（置信 95）') && r.stderr.includes('范围不足：') && !r.stderr.includes('Y 呢'), r.stderr)
-    check('范围不足：与它同一句结论的冷审丢掉，不另调冷审', n === 1 && !r.stderr.includes('后台冷审'), `${n} ${r.stderr}`)
     check('范围不足：叫醒文本带补查或改条件式的指引', r.stderr.includes('范围不足的：把它说没查的范围补查完'), r.stderr)
     const row = fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.kind === 'run').pop()
     check('置信：run 行记 low_conf=1、issues=2', row && row.low_conf === 1 && row.issues === 2 && row.deduped === 0, JSON.stringify(row))
   }
   {
     const lg = path.join(DIR, 'lowonly.log')
-    const r = runFact(fb, { STUB_AGY: 'lowonly', DEVKIT_STOP_AUDIT_LOG: lg })
+    const r = runFact(fb, { STUB_FA: 'lowonly', DEVKIT_STOP_AUDIT_LOG: lg })
     const row = fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.kind === 'run').pop()
     check('置信：只有低分条目 → 不叫醒、不报失败', r.status === 0 && r.stderr === '' && row.blocked === false && row.failed === false && row.low_conf === 1, `${r.status} ${r.stderr} ${JSON.stringify(row)}`)
-    const r2 = runFact(fb, { STUB_AGY: 'lowonly', DEVKIT_FACT_AUDIT_MIN_CONF: '30' })
+    const r2 = runFact(fb, { STUB_FA: 'lowonly', DEVKIT_FACT_AUDIT_MIN_CONF: '30' })
     check('置信：DEVKIT_FACT_AUDIT_MIN_CONF=30 → 40 分的照常叫醒', r2.status === 2 && r2.stderr.includes('（置信 40）'), r2.stderr)
   }
   {
     const fa = require(FACT)
     check('itemConf：取行内最后一个置信分；没写为 null', fa.itemConf('a（置信 70）b (置信: 85)') === 85 && fa.itemConf('无分') === null)
     check('minConf：默认 80，非法值回默认', fa.minConf({}) === 80 && fa.minConf({ DEVKIT_FACT_AUDIT_MIN_CONF: '0' }) === 0 && fa.minConf({ DEVKIT_FACT_AUDIT_MIN_CONF: '101' }) === 80 && fa.minConf({ DEVKIT_FACT_AUDIT_MIN_CONF: 'x' }) === 80)
-    const f = fa.filterConf([{ kind: '漏答', text: '漏答：…（置信 79）' }, { kind: '事实错误', text: '事实错误：…' }, { kind: '冷审', text: '冷审：…（置信 1）' }], 80)
-    check('filterConf：低分丢、无分留、冷审不过滤', f.dropped === 1 && f.kept.length === 2 && f.kept[0].conf === null, JSON.stringify(f))
+    const f = fa.filterConf([{ kind: '漏答', text: '漏答：…（置信 79）' }, { kind: '事实错误', text: '事实错误：…' }], 80)
+    check('filterConf：低分丢、无分留', f.dropped === 1 && f.kept.length === 1 && f.kept[0].conf === null, JSON.stringify(f))
     check('parseFactText：认范围不足行', fa.parseFactText('范围不足：回复断定「全删了」，但本轮只查了 a。（置信 90）').items[0].kind === '范围不足')
-    check('classifyReply：更正块 / 已在别处更正 / 冷审一致 / 其余', fa.classifyReply('**更正**：原说 A，实为 B') === 'corrected' && fa.classifyReply('已在上一条回复更正') === 'already' && fa.classifyReply('冷审 1 条，几个角度结论一致') === 'consistent' && fa.classifyReply('核实后原文无误，依据 a.js:3') === 'explained')
+    check('classifyReply：更正块 / 已在别处更正 / 其余', fa.classifyReply('**更正**：原说 A，实为 B') === 'corrected' && fa.classifyReply('已在上一条回复更正') === 'already' && fa.classifyReply('核实后原文无误，依据 a.js:3') === 'explained')
   }
   {
     const seen = path.join(DIR, 'seen-outcome')
     const lg = path.join(DIR, 'outcome.log')
     const sid = 'outcome-session'
-    const r1 = runFact({ ...fb, session_id: sid }, { STUB_AGY: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen, DEVKIT_STOP_AUDIT_LOG: lg })
+    const r1 = runFact({ ...fb, session_id: sid }, { STUB_FA: 'block', DEVKIT_FACT_AUDIT_SEEN_DIR: seen, DEVKIT_STOP_AUDIT_LOG: lg })
     const pf = path.join(seen, `${sid}.pending.json`)
     const pend = fs.existsSync(pf) ? JSON.parse(fs.readFileSync(pf, 'utf8')) : null
     check('采纳统计：叫醒时写 pending，记种类与置信', r1.status === 2 && pend && pend.items.length === 1 && pend.items[0].kind === '事实错误', JSON.stringify(pend))
@@ -735,12 +709,13 @@ out('SUCCESS', 'PASS\\n')
     const cal = path.join(DIR, 'outcome-argv')
     const r2 = runFact(wake, { DEVKIT_FACT_AUDIT_SEEN_DIR: seen, DEVKIT_STOP_AUDIT_LOG: lg, STUB_ARGV_LOG: cal })
     const outs = () => fs.readFileSync(lg, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.kind === 'outcome')
-    check('采纳统计：叫醒还没送达（只有更早的 tag 行）→ 不结算、pending 保留、不调 agy', r2.status === 0 && fs.existsSync(pf) && outs().length === 0 && !fs.existsSync(cal), `${r2.status} ${outs().length}`)
-    fs.appendFileSync(tr, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), message: { role: 'user', content: '<task-notification>…</task-notification>\n' + TAG + '后台事实审查…' } }) + '\n')
+    check('采纳统计：叫醒还没送达（只有更早的 tag 行）→ 不结算、pending 保留、不调模型', r2.status === 0 && fs.existsSync(pf) && outs().length === 0 && !fs.existsSync(cal), `${r2.status} ${outs().length}`)
+    // 送达的叫醒用 4.38.0 之前的 agy 标识：按 TAG_PREFIX 认，换模型后旧 pending 也结算得了
+    fs.appendFileSync(tr, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), message: { role: 'user', content: '<task-notification>…</task-notification>\n🔍【异步审查 · gemini-4-neon（agy）】后台事实审查…' } }) + '\n')
     const r3 = runFact(wake, { DEVKIT_FACT_AUDIT_SEEN_DIR: seen, DEVKIT_STOP_AUDIT_LOG: lg, STUB_ARGV_LOG: cal })
     const o = outs()
-    check('采纳统计：送达后 stop_hook_active 那一轮记 outcome=corrected、删 pending、仍不调 agy', r3.status === 0 && o.length === 1 && o[0].result === 'corrected' && o[0].adopted === true && o[0].kinds['事实错误'] === 1 && !fs.existsSync(pf) && !fs.existsSync(cal), JSON.stringify(o))
-    const r4 = runFact({ ...fb, session_id: sid }, { STUB_AGY: 'conf', DEVKIT_FACT_AUDIT_SEEN_DIR: path.join(DIR, 'seen-outcome2'), DEVKIT_STOP_AUDIT_LOG: lg })
+    check('采纳统计：送达后 stop_hook_active 那一轮记 outcome=corrected、删 pending、仍不调模型', r3.status === 0 && o.length === 1 && o[0].result === 'corrected' && o[0].adopted === true && o[0].kinds['事实错误'] === 1 && !fs.existsSync(pf) && !fs.existsSync(cal), JSON.stringify(o))
+    const r4 = runFact({ ...fb, session_id: sid }, { STUB_FA: 'conf', DEVKIT_FACT_AUDIT_SEEN_DIR: path.join(DIR, 'seen-outcome2'), DEVKIT_STOP_AUDIT_LOG: lg })
     const p2 = JSON.parse(fs.readFileSync(path.join(DIR, 'seen-outcome2', `${sid}.pending.json`), 'utf8'))
     check('采纳统计：pending 记下每条的置信分', r4.status === 2 && JSON.stringify(p2.items.map((i) => i.conf)) === '[95,85]', JSON.stringify(p2))
   }
@@ -750,7 +725,8 @@ out('SUCCESS', 'PASS\\n')
   const sync = stop.find((h) => h.command.endsWith('/stop-audit.js'))
   const fact = stop.find((h) => h.command.endsWith('/stop-fact-audit.js'))
   check('hooks.json：同步审查 timeout 100、不是 async', sync && sync.timeout === 100 && !sync.async && !sync.asyncRewake, JSON.stringify(sync))
-  check('hooks.json：事实审查 asyncRewake、timeout ≥ 560（第一遍 300 + 冷审 240）、带一行 rewakeSummary', fact && fact.asyncRewake === true && fact.timeout >= 560 && typeof fact.rewakeSummary === 'string' && !fact.rewakeSummary.includes('\n'), JSON.stringify(fact))
+  check('hooks.json：事实审查 asyncRewake、timeout 比子进程超时多 30 秒、带一行不含模型名的 rewakeSummary', fact && fact.asyncRewake === true && fact.timeout === 330 && typeof fact.rewakeSummary === 'string' && !fact.rewakeSummary.includes('\n') && !/gemini|sonnet|agy/.test(fact.rewakeSummary), JSON.stringify(fact))
+  check('冷审提示词文件已删', !fs.existsSync(path.join(__dirname, '..', 'hooks', 'stop-fact-audit-cold-prompt.txt')))
 }
 
 // ---- 订阅路文本判定解析 ----
@@ -828,6 +804,9 @@ out('SUCCESS', 'PASS\\n')
       L({ kind: 'outcome', ms: 0, stage: 'fact', result: 'corrected', adopted: true, kinds: { 事实错误: 1 }, confs: [95] }),
       L({ kind: 'outcome', ms: 0, stage: 'fact', result: 'explained', adopted: false, kinds: { 事实错误: 1, 冷审: 1 }, confs: [85, null] }),
       L({ kind: 'outcome', ms: 0, stage: 'fact', result: 'expired', adopted: false, kinds: { 漏答: 1 }, confs: [90] }),
+      L({ kind: 'skip', ms: 0, stage: 'fact', reason: 'short', chars: 30 }),
+      L({ kind: 'skip', ms: 0, stage: 'fact', reason: 'short', chars: 80 }),
+      L({ kind: 'skip', ms: 0, stage: 'fact', reason: 'no-anchor', chars: 300 }),
     ].join('\n') + '\n')
     const STATS = path.join(__dirname, '..', 'scripts', 'stop-audit-stats.py')
     const p = spawnSync(py, [STATS, '--log', logFile, '--json'], { encoding: 'utf8' })
@@ -842,6 +821,7 @@ out('SUCCESS', 'PASS\\n')
     check('统计脚本：outcome 行不混进判定路径', !!j && j.routes.fact.total === 2, JSON.stringify(j && j.routes.fact))
     check('统计脚本：采纳率按种类、另算单类叫醒，expired 不进采纳率', !!oc && oc.total === 3 && oc.results.expired === 1 && oc.kinds['事实错误'].wakes === 2 && oc.kinds['事实错误'].adopted === 1 && oc.kinds['事实错误'].single === 1 && oc.kinds['事实错误'].single_rate === 1 && !oc.kinds['漏答'], JSON.stringify(oc))
     check('统计脚本：置信分档只算单条非冷审叫醒', !!oc && oc.conf['90+'] && oc.conf['90+'].n === 1 && !oc.conf['80-89'], JSON.stringify(oc && oc.conf))
+    check('统计脚本：skip 行单独计数、按原因分、不混进判定路径', !!j && j.skips.total === 3 && j.skips.short === 2 && j.skips['no-anchor'] === 1 && j.routes.fact.total === 2, JSON.stringify(j && j.skips))
     check('统计脚本：回落订阅单列', !!j && j.routes.fallback && j.routes.fallback.ok === 1, JSON.stringify(j && j.routes))
     check('统计脚本：旧格式行默认不算（订阅只有新格式那 1 行）', !!j && j.routes.subscription && j.routes.subscription.total === 1, JSON.stringify(j && j.routes))
     check('统计脚本：整次审查按开第三方分组', !!j && j.runs['third-party on'] && j.runs['third-party on'].n === 1 && j.runs['third-party on'].blocked === 1, JSON.stringify(j && j.runs))

@@ -22,8 +22,9 @@
 //    在 3～7 之间波动，见 README 4.17.0。）
 //    CLICKABLE_PATHS 为 off / 0 / false（devkit-clickable-paths 的关闭开关）时不跑链接那一路。
 // 3d. 4.20.0 起本脚本只走订阅（用户 2026-11-23 拍板 Q1-c：同步四路全留、全走 sonnet）。
-//    DEVKIT_STOP_AUDIT_SETTINGS 不再影响这里，改由 stop-fact-audit.js 在后台用那份第三方 settings
-//    审核心事实与漏答（asyncRewake，不阻塞本轮）。4.19.0 的「先第三方、失败回落订阅」已删。
+//    核心事实与漏答由 stop-fact-audit.js 在后台审（asyncRewake，不阻塞本轮；4.39.0 起也走订阅 claude -p）。
+//    DEVKIT_STOP_AUDIT_SETTINGS 两边都不再读（thirdPartySettings 只剩代码，没有调用方传 settings）。
+//    4.19.0 的「先第三方、失败回落订阅」已删。
 // 3b. 4.17.0 起再加一路不经模型的词条核对（wiki-check.js）：本轮 Write / Edit 过的
 //    claude-wiki 词条逐行查自写句子、逐段把摘录与出处文件逐字比对。找不到 claude 也照跑。
 // 3b'. 4.19.0 起模型判定再加两路审 3.14：stop-audit-stuck-prompt.txt 审读者会卡住的内部名词没挂链接
@@ -448,7 +449,7 @@ function logOk(route, ms, j, audit) {
 // route.args / route.env 给了就用它们（后台事实审查自带工具、提示词与单次请求超时），否则按 settings 取同步判定的参数与环境。
 // route.onFail 给了就在每种失败时回调一次，参数 (kind, p, ms)（后台事实审查拿它把上游报错带进叫醒文本，4.28.0）。
 // route.verdict 给了就用它从 claude -p 的 JSON 取判定，输入不追加 TEXT_TAIL（后台事实审查要纯文本审查意见，4.29.0）。
-// route.name 给了就用它当日志里的 route（4.32.0 后台事实审查改走 agy，记 route=agy）。
+// route.name 给了就用它当日志里的 route（后台事实审查记 route=claude；4.32.0～4.38.0 走 agy 时记 route=agy）。
 function judgeAsync(claudeBin, input, route = { settings: null, timeout: CHILD_TIMEOUT_MS }) {
   const timeout = route.timeout || CHILD_TIMEOUT_MS
   const routeName = route.name || (route.settings ? 'third-party' : 'subscription')

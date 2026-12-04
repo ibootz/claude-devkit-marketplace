@@ -2,7 +2,7 @@
 """回合末审查（hooks/stop-audit.js）的运行统计：按判定路径汇总成功、失败次数与耗时。
 
 读 stop-audit.js 写的日志（默认 $TMPDIR/devkit-stop-audit.log，连同轮转出的 .1 一起读），
-输出两张表：
+输出下面几张表：
   1. 每条判定路径（subscription 订阅 / fact 后台事实审查，4.20.0 起；third-party 第三方、fallback 第三方
      失败后回落订阅，只出现在 4.19.0 的旧行里）的成功、失败次数，成功率，成功判定的平均、中位、P90 耗时，
      以及失败原因分布；
@@ -10,7 +10,10 @@
      bad-verdict-text 文字判定解析不了 等；
   2. 整次审查（kind=run）分组的次数、打回次数与平均、P90 耗时：sync 同步四路审查、fact 后台事实审查
      （这一组的「打回」指叫醒了主模型）；4.19.0 的旧行按「是否开第三方」另列两组；
-  3. 后台事实审查叫醒之后主模型怎么处理（kind=outcome，4.36.0 起）：按问题种类（事实错误 / 范围不足 / 漏答 / 冷审）
+  3. 后台事实审查被机械闸跳过的次数（kind=skip，4.39.0 起）：short 回复太短、no-anchor 没有反引号、路径、数字、
+     状态词，这两类不调模型；
+  4. 后台事实审查叫醒之后主模型怎么处理（kind=outcome，4.36.0 起）：按问题种类（事实错误 / 范围不足 / 漏答；
+     4.38.0 及之前还有冷审）
      列叫醒次数与采纳率。采纳 = 主模型写了更正块或回「已在 X 处更正」。一次叫醒可能带几种问题、回复只能整体
      分一类，所以另列「单类叫醒」——只带这一种问题的叫醒——的采纳率，它才是这一种的准确数。
      超时未送达（expired）不进采纳率，单列次数。再按置信分档列单条叫醒的采纳率，用来校准置信门槛。
@@ -23,7 +26,8 @@
 Windows 上把 python3 换成 python 或 py -3。
 
 4.19.0 之前只记失败、不记成功，混进来会把成功率算低；所以默认只统计带 audit 字段的行与 kind=run 行
-（4.19.0 起的格式），--all 才把旧行一起算。
+（4.19.0 起的格式）以及 kind=skip 行，--all 才把旧行一起算。
+4.39.0 删了冷审、后台事实审查改走订阅 claude -p：旧日志里的冷审种类、consistent 结果、route=agy 照常统计。
 """
 import argparse
 import datetime as dt
@@ -54,7 +58,7 @@ def read_rows(log, since, include_legacy=False):
                         r = json.loads(line)
                     except ValueError:
                         continue
-                    if not include_legacy and r.get('kind') not in ('run', 'outcome') and 'audit' not in r:
+                    if not include_legacy and r.get('kind') not in ('run', 'outcome', 'skip') and 'audit' not in r:
                         continue
                     if since:
                         try:
@@ -126,6 +130,7 @@ def summarize_outcomes(outs):
 def summarize(rows):
     by_route = defaultdict(lambda: {'ok': 0, 'fail': 0, 'ok_ms': [], 'fail_kinds': Counter()})
     outs = []
+    skips = Counter()
     runs = defaultdict(lambda: {'n': 0, 'blocked': 0, 'ms': []})
     first = last = None
     for r in rows:
@@ -136,6 +141,9 @@ def summarize(rows):
         kind = r.get('kind')
         if kind == 'outcome':
             outs.append(r)
+            continue
+        if kind == 'skip':
+            skips[r.get('reason') or 'unknown'] += 1
             continue
         if kind == 'run':
             # 4.20.0 起带 stage（sync / fact）；4.19.0 的旧行只有 thirdParty，按它分两组
@@ -154,7 +162,8 @@ def summarize(rows):
         else:
             g['fail'] += 1
             g['fail_kinds'][kind] += 1
-    out = {'range': [first, last], 'routes': {}, 'runs': {}, 'outcomes': summarize_outcomes(outs)}
+    out = {'range': [first, last], 'routes': {}, 'runs': {}, 'outcomes': summarize_outcomes(outs),
+           'skips': {'total': sum(skips.values()), **dict(skips.most_common())}}
     for route in list(ROUTES) + sorted(k for k in by_route if k not in ROUTES):
         if route not in by_route:
             continue
@@ -202,12 +211,17 @@ def print_table(s, log):
         print(f'| {label} | {g["n"]} | {g["blocked"]} | {sec(g["avg_ms"])} | {sec(g["p90_ms"])} |')
     if not s['runs']:
         print('| （无记录） | | | | |')
+    sk = s['skips']
+    print()
+    detail = '、'.join(f'{k} {v}' for k, v in sk.items() if k != 'total') or '无'
+    print(f'后台事实审查被机械闸跳过（4.39.0 起记录，不调模型）：共 {sk["total"]} 次；{detail}')
+    print('（short 回复不足 DEVKIT_FACT_AUDIT_MIN_CHARS 字、no-anchor 没有反引号、路径、数字、状态词）')
     o = s['outcomes']
     print()
     pc = lambda x: '-' if x is None else f'{x * 100:.1f}%'
     res = '、'.join(f'{k} {v}' for k, v in o['results'].items()) or '无'
     print(f'叫醒后的处理（4.36.0 起记录）：共 {o["total"]} 次；{res}')
-    print('（corrected 写了更正块、already 已在别处更正、consistent 冷审各角度一致、explained 核实后原文无误、expired 未送达）')
+    print('（corrected 写了更正块、already 已在别处更正、consistent 冷审各角度一致（4.38.0 及之前）、explained 核实后原文无误、expired 未送达）')
     print()
     print('| 问题种类 | 叫醒次数 | 采纳 | 采纳率 | 单类叫醒 | 单类采纳 | 单类采纳率 |')
     print('|---|---|---|---|---|---|---|')

@@ -568,6 +568,61 @@
 
 **未做**：本轮没有跑 A/B 评测。风险在于 3.34.0 评测里「跨服务调用说明」12/12 的遵循度来自 3.10 正文直接在场，改成「先调 skill」后多了一跳，模型可能跳过调用直接写字。若实测出现漏画，先加强 3.10 的指路措辞，再考虑把 mermaid 图种映射内联回来。
 
+### 4.39.0 后台事实审查改走订阅 claude -p，删掉冷审
+
+**起因**（2026-12-04）：后台事实审查从 4.32.0 起调本机 agy（gemini-4-neon），4.35.0 起对高风险结论再按三个角度各起一次 agy 做冷审。用户反馈两点：几乎每条回复都触发冷审，agy 额度消耗大；冷审多角度串起来太慢，约 60% 的运行没跑完就被超时杀掉（用户提供的成本分析报告，转述，未逐条复核）。钱花了，审查结果却多半没送达。
+
+**拍板**（2026-12-04，用户）：
+
+- **Q1 选 b**：Stop hook 里删掉冷审。需要独立复核时，由 `devkit-ultraverify` 的证伪者承担。
+- **Q2 选 b**：后台事实审查保留异步叫醒（asyncRewake），判定改走订阅 `claude -p`，默认 `claude-sonnet-5-5`，只开 Read、Grep、Glob；加一道机械闸，跳过短回复与没有任何可核对锚点的回复；模型与思考等级可用环境变量改。不保留切回 agy 的开关。
+- **Q3 选 a**：ultraverify 的证伪者默认仍是 Claude 子代理；用户当轮点名 agy、或调用方 skill 明确指定时，才经 `devkit-second-opinion` 的 `free --blind` 交给 agy（见 `devkit-ultraverify` 0.4.0）。
+
+**改了什么**：
+
+- `hooks/stop-fact-audit.js`：
+  - **删掉**：冷审全部代码（角度、盲问解析、并行调用、角度一致性判定）、agy 解析与调用参数、`consistent` 结果分类。
+  - **判定子进程**：`claude -p --model <M> --effort <E> --system-prompt <审查员身份> --setting-sources project --strict-mcp-config --disable-slash-commands --allowedTools Read,Grep,Glob --disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent --add-dir <会话 cwd> --max-turns 30 --no-session-persistence --output-format json`。子进程 cwd 是系统临时目录，项目的 settings 与 hook 不会在子进程里加载。
+  - **子进程环境**：沿用同步审查的 `childEnv`（剥第三方端点、带防递归标记），另设 `API_TIMEOUT_MS=150000`、`CLAUDE_CODE_MAX_RETRIES=2`，删掉 `CLAUDE_CODE_RETRY_WATCHDOG`。
+  - **总超时**：300 秒（原来是事实审查 300 秒、冷审再加最长 240 秒，总预算 580 秒）；`hooks.json` 里这个 hook 的 timeout 从 600 改为 330。
+  - **机械闸**：回复去空白后不足 200 字，或通篇没有反引号、`/a/b` 形态的路径、常见扩展名的文件名、数字、「已提交 / 已推送 / 已删除 / 没有 / 不存在 / 全部 / 都已」这类状态与全称词的，不调模型，记一行 `kind=skip`（`reason` 为 `short` 或 `no-anchor`）。
+  - **失败说明**：从 `claude -p` 的 JSON 里取 `is_error` 时的 `result` 原文或 `subtype` 加 `errors`，取不到再看 stderr 里 `[claude-code:…]` 那行。
+  - **叫醒标识**：变成 `🔍【异步审查 · <模型名>】`。采纳统计判「叫醒已送达」只认前缀 `🔍【异步审查`，4.38.0 及之前带 agy 标识的待结算记录照样能结算。
+- `hooks/stop-fact-audit-prompt.txt`：删掉冷审一节；写明工具只有 Read、Grep、Glob，只有跑命令或访问远端才核得了的陈述不审（会话里的工具结果已与它矛盾的除外）；看不全工具调用时不报范围不足，也不再转交冷审。
+- `hooks/stop-fact-audit-cold-prompt.txt`：删除。
+- `hooks/hooks.json`：说明改成订阅 `claude -p`；`rewakeSummary` 改为「后台事实审查：结果已交给 Claude」，不再带模型名。
+- `scripts/stop-audit-stats.py`：`kind=skip` 行单独计数并按原因分；旧日志里的冷审种类、`consistent`、`route=agy` 照常统计。
+
+**实测依据**（2026-12-04，本机 Claude Code）：
+
+- `--allowedTools Read,Grep,Glob` 预放行后，子进程能读 `--add-dir` 之外的文件（插件缓存目录），不弹权限确认；一次探针 5 秒、$0.085、4 轮。
+- `--max-turns` 在 `--help` 里看不到，但生效：到上限时退出码 1，stdout 为 `{"subtype":"error_max_turns","is_error":true,…}`。
+- 模型名写错时退出码 1，stdout 的 `is_error` 为 true、`result` 是错误说明，stderr 有 `[claude-code:unrecognized_model]`。
+- 机械闸门槛按最近 40 份会话、1045 条 end_turn 回复统计：门槛 0 / 100 / 200 / 300 字时分别跳过 2% / 5% / 16% / 22%；没有锚点的回复多是「等子代理回来」一类状态句。取 200。
+
+**开关**（都写在 settings 的 `env` 里）：
+
+| 变量 | 作用 | 默认 |
+|---|---|---|
+| `DEVKIT_FACT_AUDIT` | 设为 `off` 关掉后台事实审查 | 开 |
+| `DEVKIT_FACT_AUDIT_MODEL` | 判定模型，只接受字母、数字、`.` `_` `-` `[` `]`，最长 80 字符，非法值回默认 | `claude-sonnet-5-5` |
+| `DEVKIT_FACT_AUDIT_EFFORT` | 思考等级，`low` / `medium` / `high` / `xhigh` / `max` 之一 | `medium` |
+| `DEVKIT_FACT_AUDIT_MIN_CHARS` | 机械闸的字数门槛，非负整数；设 `0` 只看锚点 | `200` |
+| `DEVKIT_FACT_AUDIT_MIN_CONF` | 置信门槛（4.36.0 起，不变） | `80` |
+
+`DEVKIT_FACT_AUDIT_COLD`、`DEVKIT_FACT_AUDIT_AGY` 已不再读取，settings 里留着也无效，可以删掉。同步审查与后台事实审查都不读 `DEVKIT_STOP_AUDIT_SETTINGS`。
+
+**没覆盖**：
+
+- 200 字以下的回复不再审，短回复里的漏答（用户问了两件事只答一件）抓不到；需要时把 `DEVKIT_FACT_AUDIT_MIN_CHARS` 调低。
+- 判定子进程不能跑命令，「命令当下的输出、git 状态、远端服务」类陈述只在会话里的工具结果已经与它矛盾时才报。
+- 每次审查走订阅额度（按上面的探针，单次约 $0.1 量级，推断，以实际日志为准）。
+
+**验证**：
+
+- `test/stop-audit-verify.js`：agy 桩换成 claude 形态的桩，删冷审用例，新增调用参数、环境变量、模型与思考等级覆盖、机械闸、`claude -p` 失败 JSON、旧 agy 标识仍能结算等用例；统计脚本新增 skip 计数用例。270 条全过。
+- 真机探针（不用桩，本机订阅 `claude -p`）：回复把 `hooks.json` 里的 timeout 330 说成 560，4.6 秒后退出码 2，叫醒文本指出 `hooks.json:106` 原文、置信 97；说对的那条 3.3 秒后退出码 0。
+
 ### 4.38.0 `/-/` 链接核对补扫本仓里本轮改过的文件
 
 **起因**（2026-12-01）：4.37.0 只认 transcript 里有路径的文件（Write / Edit 过的、回复链到的）。出事的那份 HTML 简报恰恰是 Python 构建脚本经 Bash 生成再拷进仓的，回复不挂链接时同样的错照样漏过。
@@ -1951,11 +2006,10 @@ plugins/devkit-discipline/
 │   ├── stop-audit-link-prompt.txt      #   4.17.0：链接那路判定提示词，与出处那路并行跑；CLICKABLE_PATHS=off 时不跑
 │   ├── stop-audit-stuck-prompt.txt     #   4.19.0：卡点那路（3.14 卡点没挂）；DEVKIT_WIKI_AUDIT=off 时不跑
 │   ├── stop-audit-gloss-prompt.txt     #   4.19.0：释义那路（3.14 释义自写）；DEVKIT_WIKI_AUDIT=off 时不跑
-│   ├── stop-fact-audit.js              #   4.20.0：后台事实审查（asyncRewake）；4.32.0 起调本机 agy（gemini-4-neon）；4.34.0 起全权限（等同 gy），找得到 agy 才跑；
-│   │                                   #   核事实与漏答，4.35.0 起对高风险结论按三个角度并行冷审；发现问题退出码 2 叫醒主模型；超时、报错也叫醒；
-│   │                                   #   4.36.0 起报「范围不足」、按置信过滤、记叫醒后的采纳情况（kind=outcome）
-│   ├── stop-fact-audit-prompt.txt      #   4.20.0：后台事实审查提示词
-│   ├── stop-fact-audit-cold-prompt.txt #   4.35.0：冷审提示词（只给盲问与角度，每角度一次独立 agy 调用）
+│   ├── stop-fact-audit.js              #   4.20.0：后台事实审查（asyncRewake）；4.39.0 起走订阅 claude -p（默认 claude-sonnet-5-5，
+│   │                                   #   只开 Read/Grep/Glob），短回复与无锚点回复不审（kind=skip）；核事实错误、范围不足、漏答；
+│   │                                   #   发现问题退出码 2 叫醒主模型；超时、报错也叫醒；4.36.0 起按置信过滤、记叫醒后的采纳情况（kind=outcome）
+│   ├── stop-fact-audit-prompt.txt      #   4.20.0：后台事实审查提示词（4.39.0 删了冷审一节）
 │   ├── term-links.js                   #   4.19.0：链接核对，不经模型——挂过链接的词处处挂、括注原文逐字
 │   ├── wiki-check.js                   #   4.17.0：词条核对，stop-audit 调用、不经模型——本轮写的 claude-wiki
 │   │                                   #   词条逐行查自写句子、摘录与出处文件逐字比对
@@ -1992,7 +2046,7 @@ plugins/devkit-discipline/
 │   │                                   #   （3.26.0 起 cd 用例在 devkit-cd-blocker 插件，这里只留一条
 │   │                                   #   反向断言：裸 cd 必须已经不被 bash-guard 拦）
 │   ├── compact-agent-status-verify.js  # compact-agent-status 回归 26 条
-│   └── stop-audit-verify.js            # stop-audit 与 stop-fact-audit 回归 242 条（判定模型用桩，只测脚本分支、摘录、四路合并、词条核对、后台事实审查）
+│   └── stop-audit-verify.js            # stop-audit 与 stop-fact-audit 回归 270 条（判定模型用桩，只测脚本分支、摘录、四路合并、词条核对、后台事实审查）
 └── README.md
 ```
 
