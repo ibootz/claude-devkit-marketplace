@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 6.48.0
+**版本**: 6.50.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,26 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 6.50.0：SessionStart 注入「文档默认交付单文件 HTML」
+
+起因：使用者 2026-12-04 要求生成文档时，除非特别要求格式，优先生成单文件 HTML，图片等附件直接融进 HTML；并指定这条规则放在插件的 SessionStart 注入里，不写进 tech-doc，也不写进全局 CLAUDE.md。
+
+- 新增 `context/doc-format.md`：给人读的文档默认交单文件 HTML，只在用户点名格式、文件名定了格式（`README.md` 等）、改写已有文档时交别的格式；声明优先于各 skill 里「动笔前问格式」「无人值守取 md」的写法；写给 AI 的文件不归它管。
+- `hooks/session-start.js` 改为按序拼接 `context/` 下两份文件：`session-start.md`（跨会话通信）仍只注入 Claude Code，`doc-format.md` 两个宿主都注入。`hooks/tests/session-start-host.js` 同步改为 7 条用例，全过。
+- tech-doc、new-thing-understand、new-thing-leverage 的 SKILL.md 原文不动。
+
+---
+
+## 6.49.0：简报文件名去掉 `-简报` 后缀，命名与目录规则移出 tech-doc / tech-doc-lite
+
+起因：使用者 2026-12-04 要求生成的文件名不带「-简报」字样，并说明文档怎么命名、怎么组织目录与文件，改由一个专门的 skill 管。
+
+- **tech-doc-lite**：删掉「`<名>` 以 `-简报` 结尾」「落点默认当前目录、压缩本地文档时放原文旁边、取原文名加 `-简报`」；页内称呼仍叫「简报」。改为文件名与目录按用户的命名约定定。去掉后缀后，压缩 tech-doc 写的 HTML 完整版时会与原文同名：`deck.py new` 本就拒绝覆盖，正文补一句撞名时向用户要名字、不自行改名。
+- **tech-doc** `references/html.md`：删掉「落点默认当前目录」，同样交给命名约定。图的临时工作目录（`$TMPDIR/tech-doc*/<名>/`）与 md 交付旁的 `figures/` 属于交付格式，保留。
+- **留在 tech-doc 的边界**（使用者 2026-12-04 拍板）：「更正改回原处」及其自检项、编制说明里的「与上一版的关系」管的是一篇文档内部的错句与版本说明，不随命名、目录、废弃整份文档的规则移出。
 
 ---
 
@@ -178,7 +198,7 @@
 - `show-me` — 把当前话题画给用户看，而不是用散文搬运形状。6.20.0 借鉴 [humanlayer/skills](https://github.com/humanlayer/skills) 的同名 skill（MIT），译为中文并适配本仓约定。核心是**按「要讲的是什么」选最小够用的那一种视图**：讲逻辑用伪代码、讲运行时控制流用调用树、讲 UI 结构用组件树、讲文件职责用浅文件树、讲交互与数据流用 Mermaid、讲「变了什么」用 diff（且 diff 的形状要跟话题对齐——讲组件改动就 diff 组件树，不要一律 diff 源码）、大半是新写的才贴整块代码。相较上游补了三处本地约定：HTML 产物固定落 `/tmp/show-me-<短描述>.html` 不写进仓库（避免弄脏 `git status` 与误提交）；`open` 只由主会话在 Human 在场时执行，子代理只回绝对路径不抢屏幕（与 `subagent-browser-headless` 同源）；代码块内部路径原样写裸路径、正文提到文件才套 devkit-clickable-paths 链接。6.28.0 起本 skill 只管**怎么画**（视图、载体、落点），**什么时候画**一律由 `devkit-discipline` 4.3.0 每轮注入的「画图」决定（6.29.1 起与回复类型脱钩、按回答内容判：4 个及以上参与方的流转、3 步及以上的跨服务步骤、3 个及以上分支、方案或改动的改前改后、用户同一话题第二次说没看懂），删去了原「什么时候不触发」一节与 description 里的场景式 / 判据式触发，避免两处画图规则互相打架；用户说「画出来」时照样直接调用。同版新增四种视图（带实值的走查、对比表、时间线、复现命令）、载体选择（留作资产的图用 md，HTML 只做一次性视觉讲解）与落点规则（持久事实且有工作项目录时写 `<工作项目录>/diagrams/<主题>.md`、不自动提交；否则落临时目录并建议沉淀路径，用户同意再挪）。diff 示例由四组减为一组。6.28.1 载体表把对比表、时间线等行 × 列的对照单列为「正文的 markdown 表格」（代码块里用空格对齐列，中英文混排必错位），时间线示例改为表格；Mermaid 一节写明不贴进回复正文，一律写进 md 文件给链接。6.32.0 交互、控制流、状态流转改画 Excalidraw 图：调 `devkit-excalidraw-diagram` 出 `.excalidraw` 加同名 PNG，嵌进 md 等文档时一律引 PNG（落文档旁 `figures/`），工作项目录与临时目录的落点同步改为 `.excalidraw` + `.png`；子代理不出图，只回结构由主会话画；未安装该插件或渲染跑不通时退回 Mermaid。6.38.0 起子代理可以自己出图（实测能加载 skill、渲染、回看），渲染后核对 PNG 修改时间、不截断渲染输出。`tech-doc` 的 `references/figures.md` 默认载体同步改为 Excalidraw PNG。
 - `diagram-types` — 图型选型，6.43.0 新增。按「读者要看到什么」从软件与业务八类、行业十六类图型里挑一种，说清它擅长表达什么、为什么胜过次优候选，不管用什么工具画；`show-me` 要出成品图时点名调用。
 - `tech-doc` — 写给人读的技术文档时的类型、骨架、写法、配图与交付自检，6.30.0 新增，由 2026-10-23 至 10-24 两轮技术文档调研沉淀而来。五步：按读者此刻要什么判类型（Diátaxis 四类加分析报告、设计文档与方案、README 与导读三类）→ 套 `references/doc-types.md` 里对应骨架 → 按「零上下文读者也读得懂」写正文（先全景后细节、术语先教后用、结论分组、断言分强度、更正改回原处）→ 按图文分工配图（图注先行、≤7 个方框、箭头全标注、首图下图例、全篇按角色统一配色，细则在 `references/figures.md`）→ 交付前逐条自检。每条规则标【有出处】【推断】【判断】，来源与原文在 `references/sources.md`。单张图的载体与落点仍归 `show-me`，Excalidraw 成品图归 `devkit-excalidraw-diagram`，写给 AI 的文档归 `writing-for-agents`。触发除 description 外由 `devkit-discipline` 4.5.0 每轮自查第 1 条点名：md 受众判定为人或人机混合时调用。6.41.0 新增第零步「定交付格式」：md（带 `figures/`）或单文件 HTML，两者都是第一公民、互不转换——选 HTML 就直接写 HTML，交付物只有一个 `.html`。HTML 细则在 `references/html.md`：`scripts/html_pack.py`（`uv run`，PEP 723 依赖 beautifulsoup4、pillow）的 `new` 按 `assets/doc-template.html` 起稿，`pack` 把本地 PNG 转 base64 内嵌（宽于 2000 像素等比缩小）、把同名 `.excalidraw` 源稿嵌进 `<script class="excalidraw-src">`、按标题生成目录并做离线自检（mermaid 退出码 2；图片缺失、id 重复退出码 1；本机路径、远程资源、断开的页内链接只警告），`extract` 取回源稿供改图，`assemble` 把多篇正文片段合成一个文件。简单图可直接手写 `<svg>`，配色用模板里的角色变量。用户没说格式时随本轮其它问题问一次，无人值守取 md。`new-thing-understand`、`new-thing-leverage` 选 HTML 时各篇直接写 HTML 片段，收尾合成 `<新事物名>.html`。
-- `tech-doc-lite` — 简报（由整体进入详细的单文件 HTML 幻灯片），6.46.0 新增，6.47.0 起产物统一叫「简报」，6.48.0 起每份都挂词条弹窗。交付单文件 HTML 幻灯片：一页一个结论，决策汇报第二页固定是「一页结论」（建议、理由、要拍板的事），推导与证据留在完整版。六步：定一句话结论与稿型（决策汇报 / 同步讲稿）→ 按稿型排提纲、标题写结论句 → 照 `references/pages.md` 的页型写页（数字卡、卡片、流程、时间线、表格、图）→ `html_pack.py pack` 加 `deck.py check` 查每页预算、溢出与压页脚并截图 → 按 `references/wiki.md` 挂 wiki 式词条弹窗（`scripts/wiki.py`，没词条 `deck.py check` 判不合格）→ 交付时附原文到简报的页码对照。读者要读懂全部论证时仍走 `tech-doc`。
+- `tech-doc-lite` — 简报（由整体进入详细的单文件 HTML 幻灯片），6.46.0 新增，6.47.0 起产物统一叫「简报」，6.48.0 起每份都挂词条弹窗，6.49.0 起文件名不再带 `-简报` 后缀。交付单文件 HTML 幻灯片：一页一个结论，决策汇报第二页固定是「一页结论」（建议、理由、要拍板的事），推导与证据留在完整版。六步：定一句话结论与稿型（决策汇报 / 同步讲稿）→ 按稿型排提纲、标题写结论句 → 照 `references/pages.md` 的页型写页（数字卡、卡片、流程、时间线、表格、图）→ `html_pack.py pack` 加 `deck.py check` 查每页预算、溢出与压页脚并截图 → 按 `references/wiki.md` 挂 wiki 式词条弹窗（`scripts/wiki.py`，没词条 `deck.py check` 判不合格）→ 交付时附原文到简报的页码对照。读者要读懂全部论证时仍走 `tech-doc`。
 - `discover-unknowns` — 开工前或做到一半时挖未知的头脑风暴：用户用 `/devkit-tool:discover-unknowns [目标]` 手动调用；6.37.0 起 AI 撞上一组会改变做法、只有用户能答的未知，或还说不清该问什么时，也会自行调用，子代理或无人值守时只列默认答案交回、不发起访谈（此前设了 `disable-model-invocation: true`，只能手动）。需求还模糊时动手前挖**未知**（用户意图与 Claude 手上上下文的差距），四种手法按处境挑：盲点扫描（陌生领域列出没意识到的未知 + 更好的问题清单）、发散（3–4 个风格迥异方向，可视化做成假数据单 HTML）、收敛（一次一问，先问会改架构的问题，每问附默认答案）、参考（先复述语义对齐，再复刻语义不逐行翻译）；收尾出结论摘要。已安装 superpowers 时优先委派 `superpowers:brainstorming`。6.29.0 由已删除的 `devkit-discover-unknowns` 插件并入：原插件的每轮注入 hook `unknowns-radar` 与 `discover-unknowns` / `quiz` 两个 skill 不再提供，原 `brainstorm` skill 改名为本 skill，盲点扫描与参考两个手法并入。源自 Anthropic 博客 [*A field guide to Claude Fable 5: Finding your unknowns*](https://claude.com/blog/a-field-guide-to-claude-fable-finding-your-unknowns)。
 - `new-thing-understand` — 看懂一个新事物：开工一次问齐（资料、使用者背景、进步陈述、落点、档位），资料清点与冲突预检、自查一手来源（四种来源标签），主会话写事实底稿后由子代理并行写导读、本质、机制、坐标、融会贯通并自己画 Excalidraw 图，主会话回看后做一次检验检查点（讲给人听或答机制题，先答后馈，盲区回填）。6.38.0 新增。
 - `new-thing-leverage` — 把看懂的新事物接进使用者自己的系统：先接上认知产物（缺就调 `new-thing-understand` 补最小集），按 10 项模板做萃取访谈，再按目的出纳入、融入方案文章，每篇止于方案级（2～3 条路径、推荐、事前验尸、待对齐清单）。6.38.0 新增。

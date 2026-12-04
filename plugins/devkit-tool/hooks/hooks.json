@@ -1,5 +1,5 @@
 {
-  "description": "SessionStart 注入工具集提示；PreToolUse(Bash) 恢复 worktree 被删后的 cwd；UserPromptSubmit 与 SubagentStart 提示可用的 codegraph 图谱。",
+  "description": "SessionStart 注入跨会话通信提示（仅 Claude Code）与文档默认交付单文件 HTML 的规则；PreToolUse(Bash) 恢复 worktree 被删后的 cwd；UserPromptSubmit 与 SubagentStart 提示可用的 codegraph 图谱。",
   "hooks": {
     "SessionStart": [
       {
