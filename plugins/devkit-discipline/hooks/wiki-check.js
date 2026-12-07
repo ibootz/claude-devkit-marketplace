@@ -26,6 +26,7 @@ const MIN_FRAG = 4
 const WIN_BEFORE = 5
 const WIN_AFTER = 40
 const ALLOWED_H2 = new Set(['未找到', '相关词条'])
+const PROSE_LIST_MAX = 3 // 自写句子逐行列出的上限，超出合成一条（4.40.2）
 
 function isWikiPath(p) {
   return typeof p === 'string' && /[\\/]claude-wiki[\\/]/.test(p) && /\.md$/i.test(p)
@@ -152,6 +153,7 @@ function checkWikiFile(file, writtenThisTurn) {
   let excerpts = 0
   let inComment = false
   let notFound = 0
+  const prose = [] // 自写句子 { n, t }，循环后按条数决定逐行列出还是合成一条
   const flushQuote = () => {
     if (quote) problems.push(`第 ${quote.start} 行的摘录下面没有紧跟出处行（—— [文件名:行号](vscode://file/绝对路径:行号)）`)
     quote = null
@@ -196,9 +198,20 @@ function checkWikiFile(file, writtenThisTurn) {
       return
     }
     if (section === '相关词条' && RELATED_RE.test(t)) return
-    problems.push(`第 ${n} 行「${cutFrag(t)}」不是摘录、出处或列表，是自写句子`)
+    prose.push({ n, t })
   })
   flushQuote()
+  // 4.40.2：整份原文（如 YAML 账本）被放进 claude-wiki/ 时，逐行报会刷出几百行。没有一段摘录且自写
+  // 行超过上限 → 整份判为「不是词条」只报一条；判定结果不变（照样打回），只合并输出。
+  if (!excerpts && prose.length > PROSE_LIST_MAX) {
+    return [`整份文件不是词条：${prose.length} 行自写内容（首行「${cutFrag(prose[0].t)}」），没有一段带出处的摘录。原文快照放 $TMPDIR/claude-sources/<仓库目录名>/，claude-wiki/ 下只放从快照摘几行、带出处的词条`]
+  }
+  if (prose.length > PROSE_LIST_MAX) {
+    const head = prose.slice(0, PROSE_LIST_MAX).map((x) => x.n).join('、')
+    problems.push(`第 ${head} 行等共 ${prose.length} 行不是摘录、出处或列表，是自写句子（首行「${cutFrag(prose[0].t)}」）`)
+  } else {
+    for (const x of prose) problems.push(`第 ${x.n} 行「${cutFrag(x.t)}」不是摘录、出处或列表，是自写句子`)
+  }
   if (!titleSeen) problems.unshift('缺标题行「# 原词」')
   if (!excerpts) problems.push('没有一段带出处的摘录；本机找不到原文就不建词条')
   return problems

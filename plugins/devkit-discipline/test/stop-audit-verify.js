@@ -325,6 +325,15 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
   const pp = checkWikiFile(prose)
   check('词条核对：骨架外的自写句子 → 报出行号', pp.length === 1 && pp[0].includes('第 6 行') && pp[0].includes('自写句子'), JSON.stringify(pp))
 
+  const dump = W('dump.md', ['---', 'schema_version: 1', 'delivery: "D-1"', 'lifecycle: done', 'phases:', '  define: done', '---', '', '# 背景', '正文一句。', ''].join('\n'))
+  const dp = checkWikiFile(dump)
+  check('词条核对：整份原文放进 claude-wiki（无摘录、自写行 >3）→ 只报一条「不是词条」', dp.length === 1 && dp[0].startsWith('整份文件不是词条') && dp[0].includes('claude-sources'), JSON.stringify(dp))
+  const manyProse = W('many-prose.md', ['# 定时催办', '', '> 到期前一天自动提醒负责人', src(11), '', '句一。', '句二。', '句三。', '句四。', '句五。', ''].join('\n'))
+  const mp = checkWikiFile(manyProse)
+  check('词条核对：有摘录但自写行 >3 → 合成一条、列前 3 个行号与总数', mp.length === 1 && mp[0].includes('第 6、7、8 行等共 5 行') && mp[0].includes('自写句子'), JSON.stringify(mp))
+  const threeProse = W('three-prose.md', ['# 定时催办', '', '> 到期前一天自动提醒负责人', src(11), '', '句一。', '句二。', '句三。', ''].join('\n'))
+  check('词条核对：自写行 ≤3 → 仍逐行列出', checkWikiFile(threeProse).length === 3, JSON.stringify(checkWikiFile(threeProse)))
+
   const h2 = W('h2.md', ['# 定时催办', '', '## 是什么', '> 到期前一天自动提醒负责人', src(11), ''].join('\n'))
   check('词条核对：自写小标题（如「是什么」）→ 报出', checkWikiFile(h2).some((x) => x.includes('是什么')), JSON.stringify(checkWikiFile(h2)))
 
