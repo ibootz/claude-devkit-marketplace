@@ -196,7 +196,7 @@
       "source": "./plugins/devkit-doc-org",
       "category": "Productivity",
       "description": "文档组织规范：一事一目录、九种角色与命名、体量上限；管迁移、收尾与检查",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "name": "devkit-impeccable",

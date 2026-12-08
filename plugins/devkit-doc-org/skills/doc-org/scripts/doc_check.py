@@ -6,11 +6,12 @@
                        [--exclude 通配]... [--fixed-name 文件名]... [--require-status] [--avoid-words]
 
 两类检查：
-  通用检查：对 <路径> 下全部 md / HTML 跑。体量（R20）、死链与本机绝对路径（R5）、
+  通用检查：对 <路径> 下全部 md / HTML 跑。体量（R20）、死链、md 里的锚点与本机绝对路径（R5）、
            按节号引用（R12）、派生物落后于源（R12）、旧路径残留（R5，--moved）、
            词表退役词（R9，--avoid-words 才跑：短词会命中普通用法，噪声大）。
   一事目录检查：只对 --unit 点名的目录跑。命名（R2）、子目录（R18）、索引登记（R19）、
-           状态取值与局部过时写法（R21、R7）。工具规定布局的目录不要点名成 --unit（R16）。
+           状态取值与局部过时写法（R21、R7）；顶层有 INDEX.md 时另查按需加载索引（R26）
+           与顶层、records/ 的 agent 约定（R28、R27）。工具规定布局的目录不要点名成 --unit（R16）。
 
 级别：FAIL 判不通过，有一条退出码就是 1；WARN 提醒，要人判断；UNSURE 脚本判不了角色，交人确认。
 """
@@ -29,10 +30,12 @@ LIMIT_WARN, LIMIT_FAIL = 20000, 35000
 DOC_EXT = {'.md', '.html', '.htm'}
 SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', '.tox',
              '.mypy_cache', '.pytest_cache'}
-FIXED_NAMES = {'README.md', 'GLOSSARY.md', 'GLOSSARY-MAP.md', 'CONTEXT.md', 'CONTEXT-MAP.md',
+FIXED_NAMES = {'README.md', 'INDEX.md', 'GLOSSARY.md', 'GLOSSARY-MAP.md', 'CONTEXT.md', 'CONTEXT-MAP.md',
                'AGENTS.md', 'CLAUDE.md', 'SKILL.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
                'LICENSE.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md'}
 DATED_SUBDIRS = {'records', 'snapshots'}
+# agent 约定与按需加载索引（R26、R27、R28）：不要求在 README.md 登记
+AGENT_FILES = {'INDEX.md', 'AGENTS.md', 'CLAUDE.md'}
 # 常见的非规范子目录名 → 规范里对应的去处（R18）
 NONSTD_SUBDIRS = {
     'research': 'records/', '.research': 'records/', 'notes': 'records/',
@@ -320,10 +323,77 @@ def link_targets(p, text):
     return out
 
 
+HEADING = re.compile(r'^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$')
+EXPLICIT_ID = re.compile(r'(?:\bid|\bname)\s*=\s*["\']([^"\']+)["\']|\{#([^}\s]+)\}', re.I)
+LINE_ANCHOR = re.compile(r'^L?\d+(?:-L?\d+)?$')
+_ANCHOR_CACHE = {}
+
+
+def _heading_text(t):
+    t = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', t)
+    t = re.sub(r'<[^>]+>', '', t)
+    return t.replace('`', '').replace('*', '')
+
+
+def slug_variants(title, seen):
+    """标题算出锚点：GitHub 与 VS Code 一套，GitLab 再把连续的 - 并成一个。两种都认。"""
+    base = re.sub(r'[^\w\- ]', '', _heading_text(title).strip().lower()).replace(' ', '-')
+    out = set()
+    for b in {base, re.sub(r'-{2,}', '-', base)}:
+        n = seen.get(b, 0)
+        seen[b] = n + 1
+        out.add(b if n == 0 else f'{b}-{n}')
+    return out
+
+
+def anchors_of(path):
+    """返回目标文件里能被 # 跳到的锚点集合（小写）；读不出返回 None。"""
+    key = os.path.abspath(path)
+    if key in _ANCHOR_CACHE:
+        return _ANCHOR_CACHE[key]
+    try:
+        text = read_text(path)
+    except OSError:
+        _ANCHOR_CACHE[key] = None
+        return None
+    found, seen = set(), {}
+    if ext_of(path) == '.md':
+        for _, prose, raw, in_code in md_lines(text):
+            if in_code:
+                continue
+            m = HEADING.match(raw)
+            if m:
+                found |= slug_variants(m.group(2), seen)
+            for mm in EXPLICIT_ID.finditer(raw):
+                found.add((mm.group(1) or mm.group(2)).lower())
+    else:
+        for mm in EXPLICIT_ID.finditer(text):
+            if mm.group(1):
+                found.add(mm.group(1).lower())
+    _ANCHOR_CACHE[key] = found
+    return found
+
+
+def check_anchor(p, i, raw, target, rep):
+    """md 里指向 md / HTML 的 #锚点：目标里没有这个标题或 id 即报。按行号跳（#L12、#12）的不查。"""
+    t = raw.strip().strip('<>')
+    if '#' not in t:
+        return
+    frag = unquote(t.split('#', 1)[1]).strip()
+    if not frag or LINE_ANCHOR.match(frag) or ext_of(target) not in DOC_EXT:
+        return
+    found = anchors_of(target)
+    if found is not None and frag.lower() not in found:
+        rep.add('FAIL', 'R5', show(p), i, f'锚点不存在：{raw}（目标里没有这个标题或 id；标题改过就按新标题重算锚点）')
+
+
 def check_links(p, text, root, shared, rep):
     base = os.path.dirname(p)
     abs_lines = set()
     for i, raw in link_targets(p, text):
+        if ext_of(p) == '.md' and raw.strip().strip('<>').startswith('#'):
+            check_anchor(p, i, raw, p, rep)
+            continue
         kind, path = resolve_target(raw, base, root)
         if kind is None:
             continue
@@ -332,6 +402,8 @@ def check_links(p, text, root, shared, rep):
             rep.add('FAIL', 'R5', show(p), i, f'多人共享的存放地里链到本机绝对路径：{raw}（改成相对路径）')
             continue
         if _exists(path) or _exists(LINE_SUFFIX.sub('', path)):
+            if ext_of(p) == '.md' and os.path.isfile(path):
+                check_anchor(p, i, raw, path, rep)
             continue
         rep.add('FAIL', 'R5', show(p), i, f'死链：{raw}')
     if shared:
@@ -521,7 +593,7 @@ NN = re.compile(r'^(\d{2})-')
 DATED = re.compile(r'^(\d{8})-')
 DATE_IN = re.compile(r'(?<!\d)20\d{2}(?:-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])|'
                      r'(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)')
-STATUS_LINE = re.compile(r'^\s*(?:[-*]\s*)?(?:\*\*)?(?:Status|状态)(?:\*\*)?\s*[:：]\s*(?:\*\*)?\s*(.*)$', re.I)
+STATUS_LINE = re.compile(r'^\s*(?:>\s*)*(?:[-*]\s*)?(?:\*\*)?(?:Status|状态)(?:\*\*)?\s*[:：]\s*(?:\*\*)?\s*(.*)$', re.I)
 STRIKE = re.compile(r'~~[^~\n]+~~')
 
 
@@ -595,7 +667,7 @@ def check_unit(udir, units, patterns, fixed, require_status, rep):
         if sd in DATED_SUBDIRS:
             for n in sorted(os.listdir(os.path.join(udir, sd))):
                 p = os.path.join(udir, sd, n)
-                if not os.path.isfile(p) or ext_of(n) not in DOC_EXT or n == 'README.md':
+                if not os.path.isfile(p) or ext_of(n) not in DOC_EXT or n in AGENT_FILES | {'README.md'}:
                     continue
                 sub_docs.append(p)
                 m = DATED.match(n)
@@ -606,7 +678,7 @@ def check_unit(udir, units, patterns, fixed, require_status, rep):
 
     # R19 索引
     sub_units = [os.path.join(udir, sd) for sd in subdirs if os.path.abspath(os.path.join(udir, sd)) in units]
-    others = [n for n in docs if n != 'README.md']
+    others = [n for n in docs if n != 'README.md' and n not in AGENT_FILES]
     readme = os.path.join(udir, 'README.md')
     total = len(others) + len(sub_docs) + len(sub_units)
     if not os.path.isfile(readme):
@@ -629,6 +701,11 @@ def check_unit(udir, units, patterns, fixed, require_status, rep):
         for p in sub_units:
             if not registered(p, os.path.join(p, 'README.md')):
                 rep.add('FAIL', 'R19', show(p), 0, '索引 README.md 没登记这个子一事目录')
+
+    # R26 按需加载索引、R27 records/ 的 agent 约定：顶层有 INDEX.md 才查（读者含 agent 的信号）
+    top_index = os.path.join(udir, 'INDEX.md')
+    if os.path.isfile(top_index):
+        check_agent_index(udir, top_index, others, subdirs, units, fixed, derived, rep)
 
     # R21 状态、R7 局部过时写法
     for n in docs:
@@ -654,6 +731,43 @@ def check_unit(udir, units, patterns, fixed, require_status, rep):
             if prose and STRIKE.search(prose):
                 rep.add('WARN', 'R7', show(p), i, '用删除线留着旧文，局部过时直接改正文、旧文交给版本机制')
                 break
+
+
+def check_agent_index(udir, top_index, others, subdirs, units, fixed, derived, rep):
+    top_regs = _index_links(top_index, udir)
+    for n in others:
+        p = os.path.join(udir, n)
+        src = derived(n)
+        cands = [p] + ([os.path.join(udir, src)] if src else [])
+        if not any(os.path.normpath(x) in top_regs for x in cands):
+            rep.add('FAIL', 'R26', show(p), 0, 'INDEX.md 没登记这个文件（每行：什么时候读 + 链接）')
+    for sd in subdirs:
+        sdir = os.path.join(udir, sd)
+        if os.path.abspath(sdir) in units:
+            continue
+        files = [n for n in sorted(os.listdir(sdir))
+                 if os.path.isfile(os.path.join(sdir, n)) and not n.startswith('.') and n not in fixed]
+        sub_index = os.path.join(sdir, 'INDEX.md')
+        if not os.path.isfile(sub_index):
+            if len(files) >= 2:
+                rep.add('WARN', 'R26', show(sdir), 0, f'顶层有 INDEX.md，这个子目录有 {len(files)} 个文件却没有 INDEX.md')
+            continue
+        if not any(os.path.normpath(x) in top_regs for x in (sub_index, sdir)):
+            rep.add('FAIL', 'R26', show(sub_index), 0, '顶层 INDEX.md 没指向这个子目录的 INDEX.md')
+        regs = _index_links(sub_index, sdir)
+        for n in files:
+            if ext_of(n) in DOC_EXT and os.path.normpath(os.path.join(sdir, n)) not in regs:
+                rep.add('FAIL', 'R26', show(os.path.join(sdir, n)), 0, '所在子目录的 INDEX.md 没登记这个文件')
+    if not os.path.isfile(os.path.join(udir, 'AGENTS.md')):
+        rep.add('WARN', 'R28', show(udir), 0, '顶层有 INDEX.md 却缺 AGENTS.md：写明先读 INDEX、各类结论的准本、改完查断链与事实冲突')
+    elif not os.path.isfile(os.path.join(udir, 'CLAUDE.md')):
+        rep.add('WARN', 'R28', show(udir), 0, '顶层有 AGENTS.md 但缺 CLAUDE.md（只写一行 @AGENTS.md）')
+    rec = os.path.join(udir, 'records')
+    if os.path.isdir(rec) and any(ext_of(n) in DOC_EXT and n not in fixed for n in os.listdir(rec)):
+        if not os.path.isfile(os.path.join(rec, 'AGENTS.md')):
+            rep.add('WARN', 'R27', show(rec), 0, 'records/ 缺 AGENTS.md：写明记录效力低于现行文档、引用前核对')
+        elif not os.path.isfile(os.path.join(rec, 'CLAUDE.md')):
+            rep.add('WARN', 'R27', show(rec), 0, 'records/ 有 AGENTS.md 但缺 CLAUDE.md（只写一行 @AGENTS.md）')
 
 
 # ---------- 入口 ----------

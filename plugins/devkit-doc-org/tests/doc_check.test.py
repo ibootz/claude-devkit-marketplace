@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('有 FAIL 时退出码 1', code == 1, out)
 
     print('\n[3] R5 死链与本机绝对路径')
-    write(T, 'links/exists.md', '# 在\n')
+    write(T, 'links/exists.md', '# 在\n\n## 节\n')
     abs_link = '/' + 'Users/alice/notes.md'
     abs_text = '/' + 'home/bob/proj/x'
     write(T, 'links/a.md', '[缺](missing.md)\n[在](exists.md#节)\n`[代码](nope.md)`\n'
@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as T:
           f'[本机]({abs_link})\n路径在 {abs_text} 下。\n占位 /{"Users"}/<you>/x 不算。\n')
     code, rows, out = run(T, 'links')
     expect('死链 FAIL', has(rows, 'FAIL', 'R5', '死链：missing.md'), out)
-    expect('存在的文件带锚点不报', not any('exists.md' in r[3] for r in rows), out)
+    expect('存在的文件带存在的锚点不报', not any('exists.md' in r[3] for r in rows), out)
     expect('行内代码与外链与占位不报', not any(x in r[3] for r in rows for x in ('nope.md', 'example.com', 'path/to')), out)
     expect('非共享：本机绝对路径链接按死链报', has(rows, 'FAIL', 'R5', '死链：' + abs_link), out)
     expect('非共享：正文绝对路径不报', not has(rows, 'FAIL', 'R5', '正文写了'), out)
@@ -202,6 +202,72 @@ with tempfile.TemporaryDirectory() as T:
     expect('records/ 文件与子目录都没登记 FAIL', has(rows, 'FAIL', 'R19', '子目录', where='20261201-r.md'), out)
     expect('子一事目录没登记 FAIL', has(rows, 'FAIL', 'R19', '子一事目录', where='child'), out)
     expect('只有一个文件不要求索引', not any('u5' in r[2] for r in rows), out)
+
+    print('\n[10] 一事目录：R26 按需加载索引、R27 records/ 的 agent 约定、引用符状态行')
+    write(T, 'ag/README.md', '# 示例\n\n目标：x。结束条件：y。给 AI 的入口见 INDEX.md。\n\n'
+          '- [01-a.md](01-a.md)：现行文档\n- [02-b.md](02-b.md)：现行文档\n- [records/](records/)：记录\n')
+    write(T, 'ag/INDEX.md', '| 什么时候读 | 文件 |\n|---|---|\n| 要查 a | [01-a.md](01-a.md) |\n'
+          '| 找记录 | [records/INDEX.md](records/INDEX.md) |\n')
+    write(T, 'ag/01-a.md', '# a\n\n> 状态：草稿\n')
+    write(T, 'ag/02-b.md', '# b\n\n> **状态：**定稿\n')
+    write(T, 'ag/records/INDEX.md', '| 什么时候读 | 文件 | 取代与效力 |\n|---|---|---|\n'
+          '| 要看会议 | [20261201-m.md](20261201-m.md) | 被 01 取代 |\n')
+    write(T, 'ag/records/AGENTS.md', '# 记录效力低于现行文档\n')
+    write(T, 'ag/records/20261201-m.md', '# m\n')
+    write(T, 'ag/records/20261202-n.md', '# n\n')
+    write(T, 'ag/records/GLOSSARY.md', '# 词表\n')
+    write(T, 'ag/figures/a.png', b'\x89PNG')
+    write(T, 'ag/figures/a.json', '{}')
+    code, rows, out = run(T, 'ag', '--unit', 'ag', '--require-status')
+    expect('引用符开头的状态行照认', not has(rows, 'FAIL', 'R21'), out)
+    expect('INDEX、AGENTS、CLAUDE 不要求日期前缀与 README 登记',
+           not any(x in r[2] for r in rows for x in ('INDEX.md', 'AGENTS.md')) and not has(rows, 'FAIL', 'R19'), out)
+    expect('顶层 INDEX.md 漏登记 FAIL', has(rows, 'FAIL', 'R26', 'INDEX.md 没登记', where='02-b.md'), out)
+    expect('子目录 INDEX.md 漏登记 FAIL', has(rows, 'FAIL', 'R26', '子目录的 INDEX.md', where='20261202-n.md'), out)
+    expect('子目录两个以上文件缺 INDEX.md WARN', has(rows, 'WARN', 'R26', where='figures'), out)
+    expect('records/ 里非 agent 固定名仍要日期前缀', has(rows, 'FAIL', 'R2', 'YYYYMMDD-', where='GLOSSARY.md'), out)
+    expect('records/ 缺 CLAUDE.md WARN', has(rows, 'WARN', 'R27', 'CLAUDE.md', where='records'), out)
+    write(T, 'noag/README.md', '- [01-a.md](01-a.md)\n- [records/](records/)\n')
+    write(T, 'noag/01-a.md', '# a\n')
+    write(T, 'noag/records/20261201-m.md', '# m\n')
+    code, rows, out = run(T, 'noag', '--unit', 'noag')
+    expect('顶层没有 INDEX.md 时不查 R26、R27、R28', not any(r[1] in ('R26', 'R27', 'R28') for r in rows), out)
+
+    print('\n[11] R28 一事目录顶层的 agent 约定')
+    code, rows, out = run(T, 'ag', '--unit', 'ag')
+    expect('顶层有 INDEX.md 缺 AGENTS.md WARN', has(rows, 'WARN', 'R28', 'AGENTS.md', where='ag'), out)
+    write(T, 'ag/AGENTS.md', '# 先读 INDEX.md\n')
+    code, rows, out = run(T, 'ag', '--unit', 'ag')
+    expect('有 AGENTS.md 缺 CLAUDE.md WARN', has(rows, 'WARN', 'R28', 'CLAUDE.md', where='ag'), out)
+    write(T, 'ag/CLAUDE.md', '@AGENTS.md\n')
+    code, rows, out = run(T, 'ag', '--unit', 'ag')
+    expect('两份都在不报 R28', not any(r[1] == 'R28' for r in rows), out)
+
+    print('\n[12] R5 锚点')
+    write(T, 'an/01-a.md', '# 总览\n\n## 3.14 词条链接：主线留在正文\n\n## 附录 A：对话样例\n\n## 重复\n\n## 重复\n\n'
+          '<a id="自定义"></a>\n\n```\n## 代码里的标题\n```\n')
+    write(T, 'an/02-b.html', '<html><body><h2 id="sec-1">x</h2></body></html>')
+    write(T, 'an/03-c.md', '\n'.join([
+        '[对](01-a.md#314-词条链接主线留在正文)',
+        '[对](01-a.md#附录-a对话样例)',
+        '[对](01-a.md#重复-1)',
+        '[对](01-a.md#自定义)',
+        '[对](02-b.html#sec-1)',
+        '[行号](01-a.md#L12)',
+        '[本文](#本文标题)',
+        '[错1](01-a.md#314-词条链接旧标题)',
+        '[错2](01-a.md#代码里的标题)',
+        '[错3](02-b.html#sec-9)',
+        '[错4](#没有这节)',
+        '`[代码](01-a.md#不查)`',
+        '',
+        '# 本文标题',
+    ]) + '\n')
+    code, rows, out = run(T, 'an')
+    bad = [r for r in rows if r[1] == 'R5' and '锚点' in r[3]]
+    expect('只报四处错锚点', len(bad) == 4 and all(r[0] == 'FAIL' for r in bad), out)
+    expect('改过的标题、代码块里的标题、HTML 缺 id、本文缺标题都报',
+           all(any(k in r[3] for r in bad) for k in ('旧标题', '代码里的标题', 'sec-9', '没有这节')), out)
 
 print('\n[9] 插件自检：本插件跑通用检查，零 FAIL、零 WARN')
 code, rows, out = run(PLUGIN, '.', '--shared')
