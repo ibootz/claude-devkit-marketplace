@@ -20,9 +20,9 @@ ul,ol{padding-left:1.4em}li{margin:.3em 0}
 section.part+section.part{margin-top:4em;padding-top:2em;border-top:1px solid var(--line)}
 @media print{nav.toc{display:none}body{background:#fff}main{max-width:none;padding:0;box-shadow:none;border:none}}
 :root{--bg:#fff;--fg:#2f3437;--muted:#8a8f98;--line:#ececea;--code:#f6f5f2;--link:#2383e2;--accent:#2383e2}
-.layout{display:flex;justify-content:center;gap:56px;max-width:1160px;margin:0 auto;padding:0 32px}
-main{flex:0 1 720px;padding:72px 0 120px}
-nav.toc{order:2;flex:0 0 200px;position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto;padding:88px 0 24px}
+.layout{display:flex;align-items:flex-start;gap:56px;padding-right:48px}
+main{flex:0 1 900px;min-width:0;margin:0 auto;padding:72px 0 120px}
+nav.toc{flex:0 0 240px;box-sizing:border-box;position:sticky;top:0;height:100vh;overflow:auto;padding:72px 20px 24px 28px;border-right:1px solid var(--line)}
 .toc-title{font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted);margin-bottom:10px}
 h1{font-size:2.4em;line-height:1.25;font-weight:700;margin:0 0 .4em;letter-spacing:-.01em}
 h2{font-size:1.5em;font-weight:700;margin:2.2em 0 .6em}h3{font-size:1.2em;font-weight:600;margin:1.8em 0 .5em}
@@ -35,7 +35,7 @@ blockquote{margin:20px 0;padding:2px 0 2px 18px;border-left:3px solid #2f3437;co
 .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:#eef3fb;color:#2b6cb0;white-space:nowrap;vertical-align:1px}
 hr{border:none;border-top:1px solid var(--line);margin:3em 0}
 figure svg{border-radius:10px}
-@media (max-width:960px){.layout{display:block;padding:0 20px}nav.toc{position:static;max-height:none;padding:24px 0 0}main{padding-top:32px}}
+@media (max-width:960px){.layout{display:block;padding:0 20px}nav.toc{position:static;height:auto;padding:24px 0 0;border-right:none}main{padding-top:32px}}
 </style>
 </head>
 <body>

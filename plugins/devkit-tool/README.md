@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 6.53.0
+**版本**: 6.54.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,15 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 6.54.0：tech-doc 的 HTML 模板目录移到左侧吸边，正文加宽
+
+起因：使用者 2026-12-08 要求 HTML 博客骨架的目录移到左侧并贴住页面左边缘，正文主体宽度扩大一些。
+
+- `skills/tech-doc/assets/doc-template.html`：目录栏宽 240px，贴住视口左边缘，随页面固定（`position:sticky`、满视口高、可单独滚动），右侧加一条分隔线；正文最宽从 720px 改为 900px，在目录右侧的剩余空间里居中；没有目录时正文在整页居中。窄于 960px 时目录照旧挪到正文上方，打印时照旧隐藏目录。
+- 页面结构与类名不变，`html_pack.py` 不用改。new+pack 实测警告 0 条，1440px 与 800px 两种宽度截图核对过。
 
 ---
 
