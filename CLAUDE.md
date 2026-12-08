@@ -124,7 +124,7 @@ Use the default five-role triage vocabulary. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Use the single-context layout: root `CONTEXT.md` plus `docs/adr/`. See `docs/agents/domain.md`.
+Use the single-context layout: root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
 
 ## 其余仓库规约
 

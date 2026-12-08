@@ -28,7 +28,7 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "6.52.0"
+      "version": "6.53.0"
     },
     {
       "author": {
@@ -82,7 +82,7 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "4.40.2"
+      "version": "4.41.0"
     },
     {
       "author": {
@@ -334,7 +334,7 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "0.5.2"
+      "version": "0.5.3"
     },
     {
       "author": {
@@ -405,7 +405,25 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "0.3.0"
+      "version": "0.3.1"
+    },
+    {
+      "author": {
+        "name": "zhangq"
+      },
+      "category": "Productivity",
+      "description": "文档组织规范：一事一目录、九种角色与命名、体量上限；管迁移、收尾与检查",
+      "homepage": "https://github.com/ibootz/claude-devkit-marketplace",
+      "name": "devkit-doc-org",
+      "source": {
+        "source": "local",
+        "path": "./plugins/devkit-doc-org"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "version": "0.1.0"
     }
   ]
 }

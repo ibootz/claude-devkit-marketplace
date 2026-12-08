@@ -8,7 +8,7 @@ SKILL.md 第零步选了 HTML 时读。HTML 是原稿本身：直接写 HTML、�
 
 ## 一、落点
 
-- 交付物：`<落点>/<名>.html`。文件名与存放目录按用户的命名约定定，本 skill 不另设规则。
+- 交付物：`<落点>/<名>.html`。文件名与存放目录按用户的命名约定定；用户没有约定、且装了 `devkit-doc-org` 插件时按它的 `doc-org` skill 定，本 skill 不另设规则。
 - 图的工作文件：`$TMPDIR/tech-doc/<名>/figures/`（未设 `$TMPDIR` 用 `/tmp`，Windows 用 `%TEMP%`）。打包后它们已经进了 HTML，交付前删掉这个临时目录，落点旁不留 `figures/`。
 
 ## 二、起稿

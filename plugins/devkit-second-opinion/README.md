@@ -3,7 +3,7 @@
 **旁审**：主模型把当前对话或一个问题交给宿主以外的 CLI，请它只读作答，再把意见带回本对话逐条表态。
 **宿主**指当前在跑的 Claude Code 或 Codex。旁审方不会是宿主自己：Claude Code 下请 `codex` `agy` `omp`，Codex 下请 `agy` `claude` `omp`。
 
-术语定义以仓库根目录 `CONTEXT.md` 的「旁审」一节为准。
+术语定义以仓库根目录 `GLOSSARY.md` 的「旁审」一节为准。
 
 ## 怎么用
 

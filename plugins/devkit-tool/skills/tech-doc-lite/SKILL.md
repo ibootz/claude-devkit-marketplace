@@ -21,7 +21,7 @@ when_to_use: "触发词：简报 / 简版 / 精简版 / 汇报版 / 给领导汇
 - `PACK` = `uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py'`：同插件 tech-doc 的打包脚本，把图片转成内嵌数据。这个路径不存在时告诉用户「devkit-tool 插件不完整」，停下。
 - `WIKI` = `python3 '<本 skill 目录>/scripts/wiki.py'`：词条弹窗，每份简报都挂，见第五步。
 
-**落点**：交付物 `<落点>/<名>.html`。文件名与存放目录按用户的命名约定定，本 skill 不另设规则，文件名里不带「简报」字样。目标路径已有文件时 `DECK new` 报「已存在，不覆盖」、退出码 1：向用户要新名字，不覆盖、不自行改名——压缩 tech-doc 写的 HTML 完整版时最容易撞上同名。
+**落点**：交付物 `<落点>/<名>.html`。文件名与存放目录按用户的命名约定定；用户没有约定、且装了 `devkit-doc-org` 插件时按它的 `doc-org` skill 定，本 skill 不另设规则。文件名里不带「简报」字样。目标路径已有文件时 `DECK new` 报「已存在，不覆盖」、退出码 1：向用户要新名字，不覆盖、不自行改名——压缩 tech-doc 写的 HTML 完整版时最容易撞上同名。
 图与截图放 `$TMPDIR/tech-doc-lite/<名>/` 下的 `figures/`、`shots/`（未设 `$TMPDIR` 用 `/tmp`，Windows 用 `%TEMP%`）。
 
 ## 第一步：定结论与稿型

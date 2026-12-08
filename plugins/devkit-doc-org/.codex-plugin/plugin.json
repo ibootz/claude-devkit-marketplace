@@ -1,0 +1,14 @@
+{
+  "name": "devkit-doc-org",
+  "version": "0.1.0",
+  "description": "文档组织规范 - SessionStart 注入新建文档放哪、怎么起名的短规则；skill doc-org 管已有目录迁移、一事目录收尾与合规检查（含只读检查脚本）",
+  "author": {
+    "name": "zhangq"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "DevKit 文档组织",
+    "shortDescription": "文档放哪、怎么起名与合规检查",
+    "category": "Productivity"
+  }
+}

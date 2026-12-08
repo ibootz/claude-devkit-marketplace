@@ -1,0 +1,16 @@
+{
+  "description": "SessionStart 注入新建文档时放哪、怎么起名的短规则，完整规范与检查脚本在 skill doc-org。",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/session-start.js"
+          }
+        ]
+      }
+    ]
+  }
+}

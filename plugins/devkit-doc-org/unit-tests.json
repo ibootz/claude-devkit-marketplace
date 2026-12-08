@@ -1,0 +1,6 @@
+{
+  "tests": [
+    { "run": ["python3", "tests/doc_check.test.py"] },
+    { "run": ["node", "tests/session-start.test.js"] }
+  ]
+}

@@ -568,6 +568,18 @@
 
 **未做**：本轮没有跑 A/B 评测。风险在于 3.34.0 评测里「跨服务调用说明」12/12 的遵循度来自 3.10 正文直接在场，改成「先调 skill」后多了一跳，模型可能跳过调用直接写字。若实测出现漏画，先加强 3.10 的指路措辞，再考虑把 mermaid 图种映射内联回来。
 
+### 4.41.0 词表改名 `GLOSSARY.md`，旧名 `CONTEXT.md` 仍认
+
+**起因**：使用者 2026-12-08 定下文档组织规范（新插件 `devkit-doc-org`），项目词表统一叫 `GLOSSARY.md`；已有项目里的 `CONTEXT.md` 不强制改名。
+
+**改了什么**：
+
+- `hooks/working-discipline.js` 的 3.11 中文消歧：「项目根有 `GLOSSARY.md`（旧名 `CONTEXT.md`）以它为准」。
+- `zh-disambiguate` 找概念表时先读根目录 `GLOSSARY.md`，没有再读 `CONTEXT.md`；`references/rules.md` 同步。
+- `references/conduct.md` 的术语出处指向本仓改名后的 `GLOSSARY.md`。
+
+**注入长度**：`SessionStart` 5169 → **5187**（+18），`SubagentStart` 4705 → **4723**、Explore 3941 → **3959**，`UserPromptSubmit` 不变。golden 已重生成。
+
 ### 4.40.2 词条核对的自写句子合并输出
 
 **起因**：2026-12-07 实测，AI 把一份 291 行的 YAML 账本原文（`D-034-_index.md`）用 Bash 写进了 `claude-wiki/` 并在回复里链到它，回合末词条核对逐行报「第 N 行……是自写句子」，一次打回刷出约 229 行，用户反馈「太夸张」。

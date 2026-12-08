@@ -42,7 +42,7 @@
       "source": "./plugins/devkit-tool",
       "category": "Development",
       "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、话题可视化、技术文档与简报、新事物认知与为我所用等 17 技能",
-      "version": "6.52.0"
+      "version": "6.53.0"
     },
     {
       "name": "devkit-spec",
@@ -63,7 +63,7 @@
       "source": "./plugins/devkit-discipline",
       "category": "Productivity",
       "description": "AI 工作纪律 - 语义规则分三层注入 + 3 道硬拦 1 道事后提醒 + 回合末出处审查，附中文消歧 skill",
-      "version": "4.40.2"
+      "version": "4.41.0"
     },
     {
       "name": "devkit-agent-browser",
@@ -161,7 +161,7 @@
       "source": "./plugins/devkit-plugin-eval",
       "category": "Development",
       "description": "插件评测 - 离线对照装与不装、新旧版的差，会话复盘与发版闸门，待审页人工裁定",
-      "version": "0.5.2"
+      "version": "0.5.3"
     },
     {
       "name": "devkit-excalidraw-diagram",
@@ -189,7 +189,14 @@
       "source": "./plugins/devkit-second-opinion",
       "category": "Development",
       "description": "旁审：请 codex / agy / omp / claude 等第三方 CLI 只读审议、挑刺、决策或并行分析当前对话",
-      "version": "0.3.0"
+      "version": "0.3.1"
+    },
+    {
+      "name": "devkit-doc-org",
+      "source": "./plugins/devkit-doc-org",
+      "category": "Productivity",
+      "description": "文档组织规范：一事一目录、九种角色与命名、体量上限；管迁移、收尾与检查",
+      "version": "0.1.0"
     },
     {
       "name": "devkit-impeccable",

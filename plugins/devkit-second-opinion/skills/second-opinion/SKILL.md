@@ -6,7 +6,7 @@ when_to_use: 用户说「让 codex / agy / omp 看看」「找别的模型审一
 
 # 旁审
 
-旁审 = 主模型把当前对话或一个问题交给**宿主**（当前运行的 Claude Code 或 Codex）以外的 CLI，请它只读作答，再把意见带回本对话逐条表态。术语以仓库 `CONTEXT.md` 的「旁审」一节为准。
+旁审 = 主模型把当前对话或一个问题交给**宿主**（当前运行的 Claude Code 或 Codex）以外的 CLI，请它只读作答，再把意见带回本对话逐条表态。术语以仓库 `GLOSSARY.md` 的「旁审」一节为准。
 
 脚本在本 skill 目录的 `scripts/second_opinion.py`，下文路径都相对本 skill 目录，先拼上本 skill 目录再执行。Python 解释器依次试 `python3`、`python`、`py -3`，能跑 `--version` 的那个就用它。
 
