@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 6.50.0
+**版本**: 6.51.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,15 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 6.51.0：tech-doc 的 HTML 模板换成极简白样式
+
+起因：使用者 2026-12-08 要求模板以简洁、扁平为主，兼顾美观大方，按主流博客风格出几套供选；四套样例（极简白、技术文档、卡片杂志、暖纸阅读）渲染对比后选定极简白。
+
+- `skills/tech-doc/assets/doc-template.html` 改为白底单栏：正文居中、最宽 720px，目录移到右侧并随页面固定，表格只画横线，标签改为圆角胶囊，窄于 960px 时目录挪到正文上方。
+- 页面结构与类名（`nav.toc`、`main`、`.meta`、`.tag`、`.caption-lead`、`section.part`）不变，`html_pack.py` 不用改；手写 SVG 用的角色配色变量（`--svc`、`--plat`、`--ext`、`--target`、`--out` 及描边）沿用原值，与 `references/figures.md`「三、全篇统一」保持一致。
 
 ---
 
