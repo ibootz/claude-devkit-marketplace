@@ -1,7 +1,7 @@
 ---
 name: cascade-pull
 description: "带 submodule 的仓库同步拉取（`git pull` 增强版）：父仓拉最新、子模块 checkout 到位、gitlink 对齐；只处理直接声明的一层，不递归、不用 `--recursive`。移动 gitlink 前列新旧提交给用户确认；无 `.gitmodules` 时直接降级为普通 `git pull`。"
-when_to_use: "用户说「拉一下代码 / 更新代码 / 同步仓库」「pull 完子模块还是旧的」「submodule dirty 或 detached HEAD」「更新 / bump submodule 指针」「把某个 submodule 提升到最新」「submodule 落后要拉齐」「更新 gitlink」时使用。由内向外逐层提交推送走 cascade-push。"
+when_to_use: "用户说「拉一下代码 / 更新代码 / 同步仓库」「pull 完子模块还是旧的」「submodule dirty 或 detached HEAD」「bump submodule 指针 / 更新 gitlink」「把某个 submodule 提升到最新」「submodule 落后要拉齐」「gitlink 冲突怎么解」「worktree 里子模块是空的」「dry-run 清单像父仓的」「批量脚本在子模块目录上结果不对」时使用。由内向外逐层提交推送走 cascade-push。"
 ---
 
 # 带 submodule 的仓库同步拉取（增强版 pull）
@@ -220,6 +220,21 @@ git -C <sm> merge-base --is-ancestor <W> <G>                  # 此时的非零�
 这条判读同样适用于上一节"健康诊断"给出 🟠 离题（`ahead>0`）判级时的进一步分析——`ahead>0`
 只说明当前 HEAD 领先或停在未合并分支，而是否真的存在"回退风险"要靠上面这三步逐条验证，不能
 仅凭判级颜色直接下结论。
+
+## 子模块边界：每层先验身份，worktree 与冲突
+
+未初始化的子模块目录没有自己的 Git 仓：在它上面跑的 git 命令 exit 0、不报任何警告，返回的却是**上级仓**的状态。批量遍历、开 worktree、解冲突之前，先按下面几条把每一层的身份核实清楚。
+
+- **逐层验身份**：对每个候选目录跑 `git -C <dir> rev-parse --show-toplevel`，规范化成绝对路径后必须等于该目录本身；输出指向上级仓的，从操作清单剔除。在这种层上跑 `git add -A`，会把上级仓的全部改动（别人在飞的产物、多个 gitlink）裹进一个与该子模块无关的提交，脚本本身不报错。批量脚本逐层验，跳过空目录、未初始化子模块与解析到父仓的目录；明确指定单个、已验证独立仓的只读命令不必走这道防护。
+- **`.git` 是文件不代表不是仓**：linked worktree 与正常 submodule 的 `.git` 常是一个指向真实 gitdir 的文件，不能因 `.git` 不是目录就排除。要诊断时看 `git rev-parse --git-dir` 与 `--git-common-dir`。
+- **dry-run 清单与上级层逐字相同 = 落错层**：某一层报告的改动清单与上级层文件数、路径、状态字符全部对齐，说明这一层的命令其实跑在上级仓上。审阅别人或子代理交回的 dry-run 时，这个信号比逐层跑 `--show-toplevel` 便宜；清单一字不差就别接着跑真正的提交。
+- **子模块 worktree 从父仓 gitlink 的 SHA 起**：需要独立工作区时，从已核实身份的子仓开 worktree：`git -C <子仓> worktree add <路径> -b <新分支名> <父仓 gitlink 的 SHA>`。省掉末尾的 SHA 会从子仓默认分支切出，工作基线与父仓当前指向的不是同一个提交，差异要到合并或提 gitlink 时才冒出来，表现成「凭空多出 / 少掉一批改动」。SHA 取 S0 列出的 G 值，不另查子仓分支 tip。项目对 linked worktree 里的子模块另有供给流程时照项目的办，不拿 `git submodule update --init` 顶替。
+- **基线合并在子模块 worktree 里做**：冲突就停下报告，不凭文件名或 commit 数量判定已解决。
+- **父仓有多个 gitlink 冲突时一起解**：全部 gitlink 核对、解决完再提交，不提交部分解析态。内容是否回退按上一节「Gitlink"回退"的判读」看祖先关系、commit range 与实际 diff，不按 merge commit 数量推断。
+
+## 完成判据
+
+回执列出：处理了哪些直接子模块；每层 `--show-toplevel` 的核验结果；每个移动过的 gitlink 新旧两端的短 hash、commit message、日期；worktree 与冲突状态。没核验过身份的目录、嵌套层、没经用户确认的新 gitlink，都不算进完成结果。
 
 ## 其它最佳实践
 

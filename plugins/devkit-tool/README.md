@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 6.54.2
+**版本**: 7.1.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,16 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 7.1.0：cascade-pull 并入子模块边界规则
+
+起因：使用者 2026-12-10 精简插件拍板（Q30），内网插件里一个讲 submodule gitlink 操作的 skill 删除，其中的通用规则并入本插件 `cascade-pull`，只适用于特定内部环境的 hook 绕法留在原插件。
+
+- `cascade-pull` 新增「子模块边界：每层先验身份，worktree 与冲突」一节：逐层用 `--show-toplevel` 核实身份、`.git` 是文件不代表不是仓、dry-run 清单与上级层逐字相同即落错层、子模块 worktree 从父仓 gitlink 的 SHA 起、基线合并与多 gitlink 冲突的处理；新增「完成判据」一节。
+- `cascade-pull` 的 `when_to_use` 补触发短语「gitlink 冲突怎么解」「worktree 里子模块是空的」「dry-run 清单像父仓的」「批量脚本在子模块目录上结果不对」，合并了两组同义短语，description 加 when_to_use 合计 400 字符（上限 400）。
+- README 顶部版本号由过时的 6.54.2 改为当前版本。
 
 ---
 
