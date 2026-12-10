@@ -16,10 +16,8 @@
 想关掉 cd 就只有两条路：连 `agent-browser` 护栏一起关，或者停掉整个纪律注入插件。两者代价都
 远大于"这个项目里允许改会话 cwd"。独立成插件后，`/plugin` 里停用本插件即可，其余约束不受影响。
 
-**代价要如实知道**：`Bash` 现在有两道闸（本插件 + `devkit-discipline` 的 `bash-guard.js`）。
-两个插件同时装时两道闸都跑，同一条命令的 cd 违规与 `agent-browser` 违规**不再一次报清**，AI
-可能改完一处才看见另一处。`working-discipline` 3.0.0 收敛挂载拓扑正是为了消除这种多轮往返，
-这次把它换成了「可单独停用」。
+`bash-guard.js` 剩下的 `agent-browser` 那半已于 2026-12-10 随 devkit-agent-browser 插件一起删除，
+现在 `Bash` 上只有本插件这一道闸。
 
 ## 它拦什么
 
@@ -183,10 +181,5 @@ stdin 非 JSON、cwd 缺失）。
 
 - 代码与判据是从 `working-discipline` 3.25.0 的 `hooks/guards/bash-guard.js` **逐字搬来**的，
   行为不变。那边同批删掉了 `checkCd` 及其五个辅助函数。
-- `hooks/lib/shell-parse.js` 是**物理副本**。插件之间不能 `require` 对方的路径（各自装在独立的
-  plugin 缓存目录下，路径不可预测且版本可能不同），所以这里是故意重复。本份只留 cd 判定要用的
-  三个导出，那边只留 `agent-browser` 判定要用的三个——两边**导出面已经不同，不要"顺手统一"**。
-- **同步义务**：任一侧修了 `splitSegments` 这类共有函数，另一侧手动同步，改完两边各跑一次自己
-  的回归套件（本插件的 `tests/cd-guard.test.js` 与那边的 `test/guard-verify.js`）。
-- `devkit-discipline` 的 `test/guard-verify.js` 留了一条**反向断言**：裸 `cd` 必须已经不被
-  `bash-guard` 拦。少了它，哪天 cd 判据被误合回去就没人发现，两个插件会对同一条命令各拦一次。
+- `hooks/lib/shell-parse.js` 当初是 devkit-discipline 那份的物理副本。那份与 `bash-guard.js`
+  已于 2026-12-10 一起删除，现在本份是唯一一份，改它只需跑本插件的 `tests/cd-guard.test.js`。

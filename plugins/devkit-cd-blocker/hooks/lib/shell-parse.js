@@ -1,14 +1,9 @@
 // shell-parse.js — Bash 命令字符串的轻量解析工具（cd 判定所需的子集）
 //
-// 【与 devkit-discipline 那份的关系：物理副本，各自演进】
+// 【来历】
 // 本文件抄自 `devkit-discipline/hooks/lib/shell-parse.js`，只留 cd 判定要用的三个导出
-// （splitSegments / stripSubshells / stripHeredocs），删掉 agent-browser 判定专用的
-// tokenize / stripQuotes。插件之间不能 require 对方的路径（各自装在独立的 plugin 缓存
-// 目录下，路径不可预测且版本可能不同），所以这里是**故意重复**，不是没抽干净。
-//
-// 代价是两份会漂：那边修了 stripSubshells 的括号匹配，这边不会自动跟。判据类改动一律
-// 手动同步，改完两边各跑一次自己的回归套件（`plugins/devkit-cd-blocker/tests/cd-guard.test.js`
-// 与 `plugins/devkit-discipline/test/guard-verify.js`）。
+// （splitSegments / stripSubshells / stripHeredocs）。那份已于 2026-12-10 随 bash-guard.js
+// 一起删除，现在这是唯一一份；改完跑 `tests/cd-guard.test.js`。
 //
 // 【设计边界】
 // 这不是完整的 shell 语法解析器，只覆盖 cd 判定需要的部分：命令分隔符切分、引号感知、

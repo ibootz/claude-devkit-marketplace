@@ -65,10 +65,11 @@ hook 挂在 `UserPromptSubmit`，每轮只做三件不联网的快事：
 
 ## 防递归
 
-后台起的 `claude -p` 自身也是一个 Claude Code 会话，也会触发本 hook。不拦就是每个生成进程再生成一个。两道防护：
+后台起的 `claude -p` 自身也是一个 Claude Code 会话，也会触发本 hook。不拦就是每个生成进程再生成一个。三道防护：
 
 - 子进程带 `CLAUDE_AUTO_TITLE_CHILD=1` 环境变量，hook 第一件事就是检查它并直接退出
 - 每会话一个带时间戳的锁文件，`LOCK_STALE_MS` 内不重复发起；进程被 `kill -9` 留下的孤儿锁会按 mtime 自动失效，不需要清理进程
+- 子进程带 `--setting-sources project`、cwd 在临时目录：不读用户 settings，也就不装用户启用的插件，别的插件的 hook（如回合末审查）不会跟着在生成标题的子会话里跑（2026-12-10 补）
 
 ## 维护约定
 

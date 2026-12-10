@@ -56,7 +56,9 @@ function main() {
 
     const raw = execFileSync(
       'claude',
-      ['-p', buildPrompt(prompts), '--model', S.MODEL],
+      // --setting-sources project：cwd 是临时目录，只读项目级设置等于不读用户 settings，
+      // 子会话就不装用户启用的插件——否则别的插件的 hook（如回合末审查）会在生成标题时跟着跑。
+      ['-p', buildPrompt(prompts), '--model', S.MODEL, '--setting-sources', 'project'],
       {
         cwd: os.tmpdir(),
         encoding: 'utf8',
