@@ -13,7 +13,7 @@
 // 思考等级 medium，DEVKIT_FACT_AUDIT_MODEL / DEVKIT_FACT_AUDIT_EFFORT 可改。工具只开 Read、Grep、Glob，
 // 不能跑命令、不能改文件、不能派子代理。4.32.0～4.38.0 调的是 agy（gemini-4-neon），那条路已删：
 // 第二层冷审一次审查最多再起 3 个 agy 进程，费 agy 额度，且多数跑满超时被杀（用户 2026-12-04 拍板 Q1-b 删掉冷审，
-// 要冷审时用 ultraverify，证伪者可按需走 agy）。
+// 要冷审时用 `devkit-second-opinion:second-opinion` 的证伪模式）。
 // claude -p 的参数（2026-12-04 本机实测）：
 //   - --allowedTools Read,Grep,Glob 预先放行这三个工具，读 --add-dir 之外的文件（插件缓存、~/.claude）也不弹框；
 //   - --max-turns 是隐藏参数，到上限时退出码 1，stdout 的 JSON 为 subtype=error_max_turns、errors=["Reached maximum number of turns (N)"]；

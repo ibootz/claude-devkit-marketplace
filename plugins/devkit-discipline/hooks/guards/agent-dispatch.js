@@ -3,10 +3,9 @@
 // 【用途】
 // 派发 subagent 时**结构层面**机械可判定的要求在这里处理：model 是否显式给了且在三档内、
 // name / description 是否齐备、name 前缀是否与 model 一致、name 是否体现插件专用 agent 的
-// 身份（check 8）、keeper 类常驻 agent 是否落在固定的 opus 档（check 9）、keeper 的 name 是否
-// 满足「固定前缀 + 4 位小写字母数字短哈希」的形态（check 10）、keeper 的 description 是否是
-// 那句固定的常驻语义（check 11）、description 是否
-// 超长。判据取自 tool_input 的确定字段，不回读 transcript。
+// 身份（check 8）、description 是否超长。判据取自 tool_input 的确定字段，不回读 transcript。
+// （check 9～12 曾校验 devkit-task-keeper 的 keeper 与第二层 debug fixer 的固定档、name 形态与
+// description 前缀，随该插件删除一并移除；其余 check 保留原编号。）
 //
 // 【判据精度的如实说明（不要再写成"零误判"）】
 // 本文件里绝大多数判据是**确定字段比较**：`model` 是否在闭合枚举 MODELS 内、`name` 是否
@@ -31,8 +30,8 @@
 // 且写的是同一件事，两者开头天然重合——它命中的是"写得规范"而不是"抄了 prompt"。
 //
 // 【本文件是「针对 Agent 这一个对象的唯一 hook」】
-// 3.0.0 起本插件的挂载拓扑按**拦截对象**收敛：Agent → 本文件，Bash → bash-guard.js，
-// Write|Edit → write-guard.js。同一对象只过一道闸，一次报清所有问题。原先"多个 guard
+// 本插件的挂载拓扑按**拦截对象**收敛：Agent → 本文件，Write|Edit → write-guard.js（Bash 那道
+// bash-guard.js 已删除）。同一对象只过一道闸，一次报清所有问题。原先"多个 guard
 // 分层串行挂同一个 matcher"的拓扑有个结构性缺陷：**一批只报最前面那道闸**，AI 补完
 // 第一道才看见第二道，多轮往返是拓扑的产物而不是 AI 每轮新犯一个错。
 //
@@ -106,7 +105,6 @@
 
 const fs = require('fs')
 const crypto = require('crypto')
-const { firstStrictTraditionalForm } = require('./traditional-simplified-forms')
 
 // 可选模型三档。**不含 haiku**（2026-07-27 起）：haiku 在机械任务上省下的那点
 // 成本，抵不过它读错文件结构、漏掉边界条件后父代理返工重派的开销——最低档一律
@@ -124,159 +122,6 @@ const NAME_PREFIX_SEPARATORS = ['-', '_']
 // 系统内建 subagent_type：model 覆盖被忽略或命名语义不适用，一律放行。
 const EXEMPT_SUBAGENT_TYPES = new Set(['fork', 'statusline-setup', 'output-style-setup'])
 
-// 档位被钉死在 opus 的常驻 agent（check 9，2026-08-03 用户拍板加）。
-//
-// 【为什么需要这道闸】devkit-task-keeper 的两个 keeper 在自己的定义文件里已经写了
-// `model: opus`（agents/debug-keeper.md:5 / agents/chore-keeper.md:5），但 `Agent` 工具的
-// `model` 参数**优先级高于 agent 定义的 frontmatter**（工具描述原文："Takes precedence
-// over the agent definition's model frontmatter"）——主会话显式传 `sonnet` 就把 frontmatter
-// 的 opus 顶掉了。而「keeper 固定 opus」这条规则只写在 tk-debug/tk-chore 两个 SKILL.md 正文
-// 里，devkit-task-keeper 每轮注入的 TRIAGE 文本（hooks/lib/keeper_routing.py:73）压根没提 model；
-// 于是主会话没先调那个 skill 时读不到该规则，只读到本插件注入的三档标尺「没 opus 触发信号
-// 就留在 sonnet」，遂选 sonnet。实测事故：2026-08-03 会话 8477c246 派
-// `{"name":"sonnet-debug-keeper-085","model":"sonnet","subagent_type":"devkit-task-keeper:debug-keeper"}`,
-// 八条 check 全过（name 前缀与 model 一致、含身份词 keeper），档位静默落在 sonnet。
-// keeper 是第一层调度者，triage / 去重 / 合并前对账错一次，整条队列跟着错。
-//
-// 【判据形态】完整锚定正则匹配 subagent_type 小写化后的串 + model 与 'opus' 的等值比较，
-// 二者都是确定字段，同一输入必得同一结论（符合 .claude/rules/project/hook-restraint.md 的
-// "可以做成 hook"分级）。**不是**靠扫 prompt 猜"这活难不难"——3.0.0 删掉的那条档位判据
-// 才是那种（见上文【3.0.0 之三】的 (c)），两者性质不同，别混为一谈。
-//
-// 【覆盖边界（如实记录，勿删）】
-//   - **假阳性**：故意降档跑 keeper 的场景会被硬拦，且本 guard 不给逃生舱。真要降档只能
-//     `AGENT_DISPATCH_GUARD=off`。用户 2026-08-03 拍板时明确选了 deny 而非 ask，口径是
-//     "keeper 降档没有正当理由"；日后若出现真实需求，正确处置是整条降级为 ask，不是加咒语。
-//   - **假阴性**：只覆盖名字正好是 `debug-keeper` / `chore-keeper` 的 slug。别的插件自建的
-//     keeper-like 常驻 agent（`foo:queue-keeper` / `foo:keeper-v2`）不在表内——这张表是**白
-//     名单式枚举**，加新成员要显式改这里，不做"含 keeper 就算"的模糊匹配（那会把无档位要求
-//     的第三方 agent 一并拦下）。
-// ─────────────────────────────────────────────────────────────────────────────
-// 【2026-08-18 用户拍板：档位不再两个 keeper 一刀切，按 kind 分叉；name 里的身份段
-//   与 subagent_type 的 slug 解耦】
-//
-// 变的是两件事，闸的**强度不变**（仍是 deny，不是降级成 ask）：
-//
-//   (a) **chore-keeper 的固定档从 opus 降为 sonnet**，debug-keeper 仍是 opus。
-//       原判据的口径是「keeper 是第一层调度者，降档没有正当理由」——那句话对 debug
-//       仍然成立（triage 错一次整条队列跟着错），对 chore 不成立：chore 是台账登记、
-//       归档、收尾这类机械杂务，没有需要 opus 的因果链深度。
-//       注意这不是「放宽」：chore 派成 opus 同样会被拦，因为判据是**等值**而不是
-//       「不低于」。两个方向都拦住，面板与成本才对得上。
-//
-//   (b) **name 里的身份段不再直接复用 subagent_type 的 slug**。原先
-//       `keeperNamePrefix` 拿 `stLower.split(':').pop()` 拼出 `opus-debug-keeper-`，
-//       于是 name 里带着一个对读者毫无信息量的 `-keeper` 段。新形态是
-//       `opus-debugger-xxxx` / `sonnet-chore-xxxx`。
-//       `subagent_type` 本身**不改**（仍是 `devkit-task-keeper:debug-keeper`）——它是
-//       SubagentStart matcher 的键、是 devkit-task-keeper 登记表反推 kind 的依据，改它的
-//       波及面远大于换一个显示名。所以这里需要一张显式映射表，不能再靠 slug 推。
-//
-// 三个字段收在同一张表里而不是三个平行常量：它们**按 kind 一起变**，拆开放会让
-// 「加一个新 keeper」变成三处要同步的改动，而三处同步正是本仓反复吃过账的失效形态。
-// ─────────────────────────────────────────────────────────────────────────────
-const KEEPER_SLUG_PATTERN = /(^|:)(debug|chore)-keeper$/
-
-const KEEPER_SPECS = {
-  debug: { model: 'opus', nameSeg: 'debugger', descPrefix: 'debug 队列' },
-  chore: { model: 'sonnet', nameSeg: 'chore', descPrefix: 'chore 队列' },
-}
-
-// 第二层 debug fixer 是 Human 明确指定的 type → model 特例。只精确匹配这三个
-// subagent_type，不从 prompt、description 或任务语义推断 fixer 身份；普通 Agent 仍按
-// ROUTING_TABLE 的全局升级规则执行（fable 需 opus 两轮无进展）。
-const DEBUG_FIXER_SPECS = {
-  'devkit-task-keeper:debug-fixer-easy': { model: 'sonnet' },
-  'devkit-task-keeper:debug-fixer-medium': { model: 'opus' },
-  'devkit-task-keeper:debug-fixer-hard': { model: 'fable' },
-}
-
-function debugFixerSpec(stLower) {
-  return DEBUG_FIXER_SPECS[String(stLower || '').toLowerCase()] || null
-}
-
-function debugFixerNamePattern(spec) {
-  return new RegExp(`^${spec.model}-debug-[0-9a-z]{4}$`)
-}
-
-// subagent_type → 该 keeper 的规格；非 keeper（或表内没登记的新 keeper）返回 null，
-// 调用方据此整条跳过（fail-open，与白名单口径一致）。
-function keeperSpec(stLower) {
-  const m = String(stLower || '').match(KEEPER_SLUG_PATTERN)
-  return (m && KEEPER_SPECS[m[2]]) || null
-}
-
-// keeper 类常驻 agent 的 description 必需前缀（check 11，2026-08-05 用户拍板加；
-// 2026-08-10 用户拍板把判据从「逐字等值」放宽为「前缀锚定」，配套 devkit-task-keeper 的换代机制）。
-// 键取自 KEEPER_SLUG_PATTERN 的第 2 个捕获组（`debug` / `chore`），两个值与
-// devkit-task-keeper 的 `skills/tk-debug/SKILL.md` / `skills/tk-chore/SKILL.md` 派发样例
-// 里写的 description **逐字一致**——改任一处都要三处同步（含本仓 README 的 check 表）。
-//
-// 【为什么需要这道闸】在飞 agent 面板渲染的是**首次 `Agent` 派发时的 description**，
-// 而 keeper 是常驻实例：派出去之后一律用 `SendMessage` 唤醒，反复接不同的活。
-// `SendMessage` 只有 `to` / `summary` / `message` 三个字段，**没有任何入口能更新已派出
-// agent 的 description**，所以那句描述从派发那一刻起就永久定格。于是「description 写当次
-// 任务」这个写法对 keeper 恒错——它描述的活几分钟后就干完了，面板却要挂着它到会话结束。
-//
-// 2026-08-05 实证（会话 b4b5cb3e，交付 D-001-feat-job-sequence-model）：
-// `opus-debug-keeper-7f3a` 派发时 description 写的是「关闭三条 + 开工 DBG-140」，此后
-// 对它的 `SendMessage` 唤醒 20+ 次（转新 bug、转裁决、放行合并……各不相同），面板始终
-// 显示派发那一刻那句。同会话 `opus-chore-keeper-3d7b` 的「登记五项杂务」同理。
-//
-// 【漂移成因是两条指令打架，不是 AI 疏忽】本插件每轮注入的字段表写的是
-// 「`description`：3-5 词任务摘要，只写这次任务干什么」——那条对一次性 subagent 完全正确，
-// 对常驻 keeper 只对了一半。两份 SKILL.md 早给了正确样例，但它们只在主会话调过对应 skill
-// 时才在场，而字段表每轮都在。软文本斗软文本斗不过，故加闸。
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// 【2026-08-10 用户拍板：判据从「逐字等值」放宽为「前缀锚定」，本条上方的实证全部仍然成立，
-//   被覆盖的只有「所以钉死成一个固定串」这个结论】
-//
-// 原判据要求 description **逐字等于** `debug 队列常驻管理` / `chore 队列常驻管理`。它确实
-// 消灭了「面板永久定格在某次任务」这个问题，但代价是走到另一个极端：面板那一行**永远**只
-// 说得出角色，说不出这一代 keeper 在干什么，看板价值同样归零。用户原话是「已经失去了它实际
-// 工作的意义」。
-//
-// 新方案两条腿，本条只是其中一条：
-//   (a) **本条**：description 只锚定前缀 `debug 队列` / `chore 队列`，前缀之后可以（也应该）
-//       接本批摘要，例如 `debug 队列 · 关三条 + 开工 DBG-140`。前缀保证面板一眼能分辨这是
-//       哪个队列的常驻实例，摘要保证它携带当次信息。
-//   (b) **换代**（在 devkit-task-keeper 侧，`hooks/lib/keeper_generation.py`）：一代 keeper 把队列
-//       做到 open 0 / 无待拍板 / 无残留 worktree 时，每轮注入建议主会话新派一个实例而不是继续
-//       唤醒旧的。于是「派发那一刻定格」这个约束还在，但定格的间隔从「整场会话」缩短到「一批活」。
-//
-// 只做 (a) 不做 (b) 会退回原问题——描述仍会定格在第一批活上。只做 (b) 不做 (a) 则新实例的
-// description 照样只能写固定串，换代白换。两条必须同时在，改其中一条前先看另一条。
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// 【判据形态】`subagent_type` 命中 KEEPER_SLUG_PATTERN（完整锚定正则）+ description 正文对
-// 前缀串做 `startsWith`，两个都是确定字段，同一输入必得同一结论。不猜语义、不看 prompt。
-// 前缀之后的内容一概不校验——那是任务摘要，机械层面无从判断写得对不对，长度由 check 7 兜。
-//
-// 【为什么前缀之后不强制分隔符】用户拍板时给的形态是 `<kind> 队列 · <摘要>`，但判据只查前缀、
-// 不查那个 `·`。两个理由：一是旧写法 `debug 队列常驻管理` 必须继续放行（存量文档、存量习惯、
-// 以及本次改造漏改的任何一处样例都会写它，为一个装饰性分隔符制造 deny 不值），二是分隔符是
-// 排版偏好而非语义边界，把偏好写进硬闸只会多一个误杀面。
-//
-// 【覆盖边界（如实记录，勿删）】
-//   - **假阳性**：想给 keeper 起一个完全不含队列名的 description（例如纯英文 `debug queue`）
-//     会被硬拦。这是有意的——中文前缀是面板上区分 keeper 与普通 subagent 的唯一标记。
-//   - **假阴性**：`debug 队列` 之后可以写任何东西，包括把 prompt 原文抄进去。前缀锚定不防
-//     提示词泄漏，那由 check 6（角色设定句）与 check 7（长度）各自兜一部分，本条不重复。
-//   - **假阴性**：改用 `general-purpose` 派 keeper 可绕过——但那连 check 9 / check 10 一起
-//     绕过了，是既有边界，本条不新增。
-//   - 比较用的是 **strip 掉 `[模型名]` 前缀后的正文**（与 check 6 同口径），`[opus] debug
-//     队列 · xxx` 不会被这条拦下；面板多显示一个前缀无害，不值得多一个误杀面。
-// （前缀值本身住在上方 KEEPER_SPECS 的 `descPrefix` 字段里，2026-08-18 起三个按 kind
-// 变化的常量合表，理由见那张表上方的注释。）
-
-// keeper 的 description 必需前缀；非 keeper（或表内没登记的新 keeper）返回空串，
-// 调用方据此整条跳过（fail-open，与 KEEPER_SLUG_PATTERN 的白名单口径一致）。
-function keeperDescPrefix(stLower) {
-  const spec = keeperSpec(stLower)
-  return (spec && spec.descPrefix) || ''
-}
-
 // 身份词校验（check 8）的通用词黑名单：这些词出现在 subagent_type 的 slug 里不携带
 // 可辨识身份，不能拿来当 name 的必含词。例如 `fpf:fpf-agent` 的 'agent'、
 // `foo:use` 的 'use'——要求 name 含 'use' 既荒谬又制造误杀。slug 的词被这张表
@@ -286,8 +131,8 @@ const GENERIC_IDENTITY_WORDS = new Set([
 ])
 
 // 从 subagent_type 抽出「身份词候选集」。只处理**含冒号**的插件专用 agent
-// （`devkit-task-keeper:debug-keeper` / `caveman:cavecrew-builder`）：它们带常驻语义
-// （keeper 会持久接管队列、reviewer 只出审查结论），而面板只渲染 name 不渲染
+// （`caveman:cavecrew-builder` / `caveman:cavecrew-reviewer`）：它们带专用语义
+// （builder 只改代码、reviewer 只出审查结论），而面板只渲染 name 不渲染
 // subagent_type，name 不带身份词就无法反推派的是谁。内建三档
 // （Explore / Plan / general-purpose）返回空数组、不参与校验——它们只是权限差别。
 function identityWords(subagentType) {
@@ -452,51 +297,7 @@ function shortHash(s) {
   return crypto.createHash('sha1').update(s).digest('hex').slice(0, 4)
 }
 
-// keeper 类常驻 agent 的 name 固定前缀（check 10 用）。`stLower` 传小写化后的
-// subagent_type，命中 KEEPER_SLUG_PATTERN 时才有意义。前缀之后必须再接 4 位小写
-// 字母数字短哈希——2026-08-04 用户拍板：同一会话里前一个 keeper 实例结束后，
-// 若下一个又派成逐字相同的固定名，`SendMessage` 的 latest-wins 寻址会让唤醒方
-// 分不清召唤的是哪一个实例；强制带哈希后缀，把"名字不可预测"这个事实摆出来，
-// 逼唤醒方必须去读登记文件（devkit-task-keeper 的 PreToolUse(Agent) hook 会把实际用的
-// name 写进 `.keeper/<交付id>/.keeper-instance.json`），而不是心存"记得住固定名"
-// 的幻觉。
-//
-// 2026-08-18 起前缀的两段都取自 KEEPER_SPECS，不再从 subagent_type 的 slug 现推：
-// 档位段按 kind 分叉（debug 是 `opus-`、chore 是 `sonnet-`），身份段用表里登记的
-// `nameSeg`（`debugger` / `chore`）而不是 slug 本身。旧实现 `stLower.split(':').pop()`
-// 拼出的是 `opus-debug-keeper-`，那个 `-keeper` 段对读面板的人零信息量。
-function keeperNamePrefix(stLower) {
-  const spec = keeperSpec(stLower)
-  if (!spec) return ''
-  return `${spec.model}-${spec.nameSeg}-`
-}
-
-// keeper name 的完整锚定正则：固定前缀 + 恰好 4 位小写字母或数字，无更多无更少。
-// 非 keeper 传进来时 prefix 是空串，正则会退化成 `^[0-9a-z]{4}$`——所以调用方必须
-// 先用 KEEPER_SLUG_PATTERN 判过再调它（check 10 与 autoName 都是这么做的）。
-function keeperNamePattern(stLower) {
-  return new RegExp('^' + keeperNamePrefix(stLower) + '[0-9a-z]{4}$')
-}
-
 function autoName(ti, model) {
-  // keeper 类常驻 agent 的 name 被 check 10 要求「固定前缀 + 4 位短哈希」，自动补名
-  // 直接按这个形态生成，复用与非 keeper 分支相同的 shortHash 输入口径
-  // （prompt + description + slug），确保自己补的名自己能通过 check 10。
-  const stLowerForKeeper = String(ti.subagent_type || '').toLowerCase()
-  const fixerSpec = debugFixerSpec(stLowerForKeeper)
-  if (fixerSpec) {
-    const fixerHash = shortHash(
-      String(ti.prompt || '') + '|' + String(ti.description || '') + '|' + stLowerForKeeper
-    )
-    return `${fixerSpec.model}-debug-${fixerHash}`
-  }
-  if (KEEPER_SLUG_PATTERN.test(stLowerForKeeper)) {
-    const keeperHash = shortHash(
-      String(ti.prompt || '') + '|' + String(ti.description || '') + '|' + stLowerForKeeper
-    )
-    return keeperNamePrefix(stLowerForKeeper) + keeperHash
-  }
-
   let slug = deriveSlug(ti)
   // check 8 要求 name 体现插件专用 agent 的身份；自动补名同样要满足，否则会补出一个
   // guard 自己都不放行的形态（description 全是 ASCII 时 deriveSlug 压根不看 subagent_type）。
@@ -520,16 +321,6 @@ function checkNaming(ti) {
   const model = typeof ti.model === 'string' ? ti.model.trim() : ''
   const name = typeof ti.name === 'string' ? ti.name.trim() : ''
   const description = typeof ti.description === 'string' ? ti.description.trim() : ''
-  // subagent_type 小写化后的串：check 9 / 10 / 11 共用，是 keeper 判定的唯一入口。
-  const stLower = String(ti.subagent_type || '').toLowerCase()
-  // 非空即说明这是白名单内的常驻 keeper，其 description 被 check 11 钉死成这个值。
-  // check 5 的 hint 也要用它——否则缺 description 时会教 AI 去写「3-5 词任务摘要」，
-  // 它照做之后下一轮又撞上 check 11，两轮才改对。
-  // 变量名沿用 keeperDesc，但 2026-08-10 起它存的是**必需前缀**而非完整固定串，
-  // 判据也从等值比较改成 startsWith，理由见 KEEPER_DESC_PREFIXES 上方那段。
-  const keeperDesc = keeperDescPrefix(stLower)
-  const fixerSpec = debugFixerSpec(stLower)
-
   const findings = []
   const hints = []
   const modelOk = MODELS.indexOf(model) !== -1
@@ -585,15 +376,15 @@ function checkNaming(ti) {
 
   // 8. name 必须体现插件专用 agent 的身份（2026-08-03 新增）
   //    起因：在飞面板只渲染 name、**不渲染 subagent_type**，于是
-  //    name="sonnet-dbg-open-audit" + subagent_type="devkit-task-keeper:debug-keeper" 这组派发
-  //    在面板上完全看不出派的是 keeper，用户找不到自己刚被托管的那条队列。
+  //    name="sonnet-check-diff" + subagent_type="caveman:cavecrew-reviewer" 这组派发
+  //    在面板上完全看不出派的是 reviewer，用户找不到自己刚派出的那个专用 agent。
   //
   //    判据是**纯子串包含**、不猜语义：subagent_type 含 ':' → 取冒号后 slug → 拆 ASCII 词
   //    → 滤掉通用词 → 要求 name 小写化后包含其中**任意一个**。
   //
   //    覆盖边界（如实记录，勿删）：
-  //    - **假阴性成本为零**：`sonnet-x-keeper` 这类随便塞词即可过闸，且只查"任一词"，
-  //      分不出 debug-keeper 与 chore-keeper。这条判据只防**遗忘**，不防绕过——而遗忘
+  //    - **假阴性成本为零**：`sonnet-x-reviewer` 这类随便塞词即可过闸，且只查"任一词"，
+  //      分不出 cavecrew-reviewer 与别的插件的 reviewer。这条判据只防**遗忘**，不防绕过——而遗忘
   //      正是它唯一的失败模式（没人有动机故意隐藏 subagent 身份）。
   //    - **只覆盖含冒号的插件专用 agent**。内建 Explore / Plan / general-purpose 不校验：
   //      它们是权限差别不是常驻身份，强制带词只会让每个名字多背一个无信息的前缀。
@@ -613,119 +404,6 @@ function checkNaming(ti) {
     }
   }
 
-  // 9. keeper 类常驻 agent 的档位钉死（2026-08-03 新增；2026-08-18 用户拍板改成按 kind
-  //    分叉：debug-keeper 仍是 opus，chore-keeper 降为 sonnet，判据与边界见 KEEPER_SPECS）。
-  //    与 check 1 并列而非合并：check 1 管"三档枚举内"，这条管"这个 subagent_type 只允许一档"。
-  //    model 缺失时两条会同时报，hint 各给一半，AI 一次改全。
-  //    注意判据是**等值**不是"不低于"：给 chore-keeper 派 opus 同样被拦，否则档位一路只升
-  //    不降，本次降档就白降了。
-  const fixedSpec = keeperSpec(stLower)
-  if (fixedSpec && model !== fixedSpec.model) {
-    findings.push(
-      `subagent_type="${ti.subagent_type}" 是固定 ${fixedSpec.model} 档的常驻 keeper,`
-      + `本次 model=${model ? `"${model}"` : '(缺失)'};`
-      + `agent 定义 frontmatter 的 model:${fixedSpec.model} 会被这里显式传的 model 顶掉`
-      + `(Agent 工具的 model 参数优先级高于 frontmatter),所以档位只能在这里给对`
-    )
-    hints.push(
-      `model 改 "${fixedSpec.model}",name 同改 "${fixedSpec.model}-${fixedSpec.nameSeg}-xxxx"`
-      + `(xxxx 为 4 位小写字母数字);两个 keeper 的档位各自钉死、互不参照:`
-      + `debug-keeper 恒 opus(triage/去重/对账错一次整条队列跟着错),`
-      + `chore-keeper 恒 sonnet(台账登记与归档是机械杂务,不需要 opus 的因果链深度);`
-      + `档位不按这条 bug 或这批杂务看起来难不难上下调,也不受三档标尺那句`
-      + `"没 opus 触发信号就留在 sonnet"约束`
-    )
-  }
-
-  // 第二层 debug fixer 的档位同样按精确 type 等值校验：easy=sonnet、medium=opus、
-  // hard=fable。它是 devkit-task-keeper 内受 Human 明示的特例，不扩展到普通 Agent。
-  if (fixerSpec && model !== fixerSpec.model) {
-    findings.push(
-      `subagent_type="${ti.subagent_type}" 是固定 ${fixerSpec.model} 档的第二层 debug fixer,`
-      + `本次 model=${model ? `"${model}"` : '(缺失)'};difficulty 对应档位必须等值一致`
-    )
-    hints.push(
-      `model 改 "${fixerSpec.model}",name 同改 "${fixerSpec.model}-debug-xxxx"`
-      + `(xxxx 为 4 位小写字母数字);easy=sonnet、medium=opus、hard=fable；`
-      + `此例外只适用于 devkit-task-keeper:debug-fixer-easy/medium/hard，普通 Agent 的 fable 仍须 opus 两轮无进展`
-    )
-  }
-
-  // 10. keeper 类常驻 agent 的 name 必须带 4 位短哈希后缀（2026-08-04 用户拍板改）
-  //     起因是一次真实事故（session 8477c246，2026-08-03）：keeper 被派成
-  //     `sonnet-debug-keeper-085`；38 分钟后主会话想唤醒它，按 agent 定义里写的固定名
-  //     `debug-keeper` 寻址，`SendMessage` 返回
-  //     "No agent named 'debug-keeper' is reachable."，随后它直接又派了**第二个**
-  //     debug-keeper 实例。两个实例先后持有同一 `.keeper/<交付id>/debug/` 的独占写权限，
-  //     单一写者模式失效、队列一致性无保障。
-  //
-  //     旧判据（3.14.0）曾把 name 钉死成逐字相等的固定三段名（`opus-debug-keeper`），
-  //     但这条本身埋了新的坑：同一会话内前一个 keeper 实例结束后，若后来者又派成逐字
-  //     相同的固定名，`SendMessage` 的 latest-wins 寻址规则会让"占名"这件事本身变得
-  //     不可靠——旧实例的名字被新实例顶掉，唤醒方分不清这次唤到的是哪一个。
-  //     2026-08-04 改法：name 必须再带 4 位小写字母数字短哈希，逼「名字不可预测」这个
-  //     事实被强制暴露出来，让唤醒方**必须**先去读登记文件才能拿到当前有效的 name，
-  //     机制不会退化成"记得住就不读、记不住才读"的可选项。登记文件由 devkit-task-keeper 插件
-  //     的 `PreToolUse(Agent)` hook 写：命中 keeper 类 subagent_type 时把本次实际用的
-  //     name 落进 `.keeper/<交付id>/.keeper-instance.json`
-  //     （v7 起同一档是一个实例列表，形如
-  //     `{"debug":{"instances":[{"name":"opus-debugger-4bb6","issue":"DBG-207",...}]}}`），
-  //     主会话唤醒前先读它，读不到才首次派发。
-  //
-  //     判据形态：完整锚定正则 `^<档位>-<身份段>-[0-9a-z]{4}$`（`keeperNamePattern()`），
-  //     两个前段都取自 KEEPER_SPECS（`opus-debugger-` / `sonnet-chore-`），
-  //     **不再从 subagent_type 的 slug 现推**（2026-08-18 用户拍板换名，旧形态
-  //     `opus-debug-keeper-5a1b` 里那个 `-keeper` 段对读面板的人零信息量）。
-  //     前缀部分仍是确定字段比较，只有后 4 位是「形态匹配」而非「值校验」——
-  //     它与 check 8（name 须含身份词）不是一回事：check 8 只防遗忘、随便塞词即可过闸；
-  //     这条同样不校验后 4 位是不是真的取自哈希，只校验形态（4 个小写字母或数字）。
-  //
-  //     覆盖边界（如实记录，勿删）：
-  //     - **假阴性**：AI 可以随便编 4 个字符交上来，而不是真的调用 shortHash——判据
-  //       只能校验形态，校验不了随机性。这是可以接受的：本 guard 真正要防的是「同名
-  //       撞车导致 SendMessage 寻址混乱」，任意 4 位后缀（哪怕是编的）都能防住这一点；
-  //       防不住的是「AI 故意每次编同一个后缀」，但那属于蓄意绕过纪律，不是本 guard
-  //       该拦的范畴（本仓 hook 只对"忘记"负责，不对"故意"负责）。
-  //     - **假阳性**：合法的 4 位小写字母数字后缀不会被拒绝，无已知误杀面。
-  //     - name 缺失时不在这里报：`autoName` 已直接补成同一形态的名字（见 keeper 分支，
-  //       复用 shortHash，输出的十六进制字符天然落在 [0-9a-z] 内）。
-  //     - 与 check 9 的叠加：model 给错时两条会同时报，而期望名的首段**就是该 kind 钉死
-  //       的那个档位**（debug 恒 `opus-`、chore 恒 `sonnet-`），两条 hint 方向一致、
-  //       AI 一次改全。
-  if (!nameMissing && KEEPER_SLUG_PATTERN.test(stLower)) {
-    const pattern = keeperNamePattern(stLower)
-    if (!pattern.test(name)) {
-      const prefix = keeperNamePrefix(stLower)
-      findings.push(
-        `subagent_type="${ti.subagent_type}" 是常驻 keeper,name 必须形如 "${prefix}xxxx"` +
-          `(固定前缀 + 恰好 4 位小写字母数字短哈希),本次 name="${name}" 不满足;` +
-          `强制带哈希后缀是为了防同一会话内前一个 keeper 实例关闭后新派的同名撞车` +
-          `(SendMessage 的 name 寻址是 latest wins),名字因此不可预测,` +
-          `唤醒前必须先读 .keeper/<交付id>/.keeper-instance.json 里登记的实际 name`
-      )
-      hints.push(
-        `name 改成 "${prefix}4bb6" 这种形态(如 "${prefix}4bb6",后 4 位随便挑 4 个小写字母` +
-          `或数字即可,不要求真的是哈希值,只要求形态和大概率唯一);` +
-          `keeper 是第一层调度者,它的 name 现在既不固定也不可预测,` +
-          `唤醒前先读 .keeper/<交付id>/.keeper-instance.json 拿当前实际 name,读不到才首次派发`
-      )
-    }
-  }
-
-  // 精确第二层 fixer 的 name 是 type 对应 model 加 debug 身份段和 4 位短哈希。
-  // 这里使用 type 查表后的完整锚定正则，故 `opus-debug-*` 不能冒充 easy，
-  // `*-debugger-*` 也不会误作 fixer；不检查或解释 prompt。
-  if (!nameMissing && fixerSpec && !debugFixerNamePattern(fixerSpec).test(name)) {
-    findings.push(
-      `subagent_type="${ti.subagent_type}" 是第二层 debug fixer,name 必须形如 "${fixerSpec.model}-debug-xxxx"`
-      + `(固定 model 段 + debug + 恰好 4 位小写字母数字),本次 name="${name}" 不满足`
-    )
-    hints.push(
-      `name 改成 "${fixerSpec.model}-debug-4bb6" 这种形态；首段必须与该 type 的实际 model 一致，`
-      + `中段只能是 debug，后缀为 4 位小写字母数字`
-    )
-  }
-
   // 5. description 必填且有正文（description 是 schema 里的必填字段，缺失基本由工具层
   //    拦掉，这里仍留判定以防 harness 放宽）。**不再要求 [模型名] 前缀**：name 的模型
   //    前缀已是强制校验（见上 check 3~4），在飞面板 name 与 description 并排显示，
@@ -734,7 +412,7 @@ function checkNaming(ti) {
   //    正文检测，避免「[sonnet] xxx」整体被当正文触发误判。模型档次一致性由 name 侧独担。
   //
   //    **strip 只服务于正文检测，不减免字符预算**：DESC_BODY_MAX 一律按 description 的
-  //    原始长度比较（见下 check 9）。否则「[sonnet] 」这类前缀等于白送 9 个字符额度，
+  //    原始长度比较（见下 check 7）。否则「[sonnet] 」这类前缀等于白送 9 个字符额度，
   //    带前缀的 description 能比不带前缀的多写一截，前缀反而变成收益。
   //
   //    `[haiku]` 是例外，不 strip 而是报错：本插件已无 haiku 档（MODELS 只有
@@ -744,11 +422,7 @@ function checkNaming(ti) {
   let descBody = ''
   if (!description) {
     findings.push('缺 description')
-    hints.push(
-      keeperDesc
-        ? `description 写 "${keeperDesc} · <本批摘要>"（常驻 keeper 必须带队列前缀,前缀之后写这一代接的活,理由见 check 11）`
-        : 'description 填 "<3-5 词任务摘要>"（模型档次由 name 前缀体现,description 不带 [模型名] 前缀）'
-    )
+    hints.push('description 填 "<3-5 词任务摘要>"（模型档次由 name 前缀体现,description 不带 [模型名] 前缀）')
   } else {
     const modelTag = description.match(/^\[(sonnet|opus|fable|haiku)\]\s*/)
     descBody = modelTag ? description.slice(modelTag[0].length).trim() : description
@@ -758,11 +432,7 @@ function checkNaming(ti) {
     }
     if (!descBody) {
       findings.push('description 没有任务摘要正文')
-      hints.push(
-        keeperDesc
-          ? `description 写 "${keeperDesc} · <本批摘要>"（常驻 keeper 必须带队列前缀,前缀之后写这一代接的活,理由见 check 11）`
-          : 'description 填 3-5 词任务摘要（不带 [模型名] 前缀）'
-      )
+      hints.push('description 填 3-5 词任务摘要（不带 [模型名] 前缀）')
     }
   }
 
@@ -783,56 +453,6 @@ function checkNaming(ti) {
   if (description && description.length > DESC_BODY_MAX) {
     findings.push(`description ${description.length} 字符超过 ${DESC_BODY_MAX};纪律要求 3-5 词摘要,超长说明塞了 prompt 内容`)
     hints.push(`description 压到 ${DESC_BODY_MAX} 字符以内(带 [模型名] 前缀的话前缀也算在内,直接删掉前缀最省)`)
-  }
-
-  // 精确第二层 debug fixer 的 description 是面板任务摘要，不是常驻队列标签。允许的字符
-  // 仅为汉字、DBG-数字编号、数字及常用中文标点；该 allowlist 和 code point 长度都只读
-  // 本次 tool input 的 description。须含至少一个汉字，因此纯英文不会通过。
-  if (fixerSpec && description) {
-    const codePointLength = Array.from(description).length
-    const fixerDescriptionPattern = /^(?:\p{Script=Han}|DBG-\d+|\d|[，。、：；（）()·—\-\s])+$/u
-    if (!/[\p{Script=Han}]/u.test(description) || !fixerDescriptionPattern.test(description)) {
-      findings.push(
-        `subagent_type="${ti.subagent_type}" 的 description 必须是简体中文任务摘要，可含 DBG-024 与常用标点；本次写的是 "${description}"`
-      )
-      hints.push('description 改成 "修DBG-024分类归属" 这类全串简体中文摘要；不要写纯英文、模型标签或其他英文词')
-    }
-    if (codePointLength > 15) {
-      findings.push(`第二层 debug fixer 的 description 有 ${codePointLength} 个 JS code point，超过 15`)
-      hints.push('description 压到 15 个 JS code point 以内，例如 "修DBG-024分类归属"')
-    }
-    const traditionalForm = firstStrictTraditionalForm(description)
-    if (traditionalForm) {
-      findings.push(`第二层 debug fixer 的 description 含有明确简繁差异的传统字形 "${traditionalForm}"`)
-      hints.push('description 改用对应简体字；例如 "修復登入" 改成 "修复登入"。简繁共用字可保留')
-    }
-    if (/^(?:\[(?:sonnet|opus|fable)\]\s*)?(?:debug|debugger)\s*队列/u.test(description)) {
-      findings.push('第二层 debug fixer 的 description 不能以 "debug 队列" 或 "debugger 队列" 起头；那是第一层常驻 keeper 的前缀')
-      hints.push('description 改成具体修复摘要，例如 "修DBG-024分类归属"；不要使用队列前缀')
-    }
-    if (/^\[(?:sonnet|opus|fable)\]/u.test(description)) {
-      findings.push('第二层 debug fixer 的 description 不能带模型标签前缀')
-      hints.push('删掉 [sonnet]/[opus]/[fable]，模型只由 model 与 name 首段表达')
-    }
-  }
-
-  // 11. keeper 类常驻 agent 的 description 必须带队列前缀（2026-08-05 用户拍板加，
-  //     2026-08-10 用户拍板把判据从逐字等值放宽为前缀锚定；判据、成因与覆盖边界见
-  //     KEEPER_DESC_PREFIXES 上方的整段注释）。与 check 7（长度）叠加时两条会同时报，
-  //     hint 方向一致（都是重写 description），AI 一次改全。
-  if (keeperDesc && descBody && !descBody.startsWith(keeperDesc)) {
-    findings.push(
-      `subagent_type="${ti.subagent_type}" 是常驻 keeper,description 必须以 "${keeperDesc}" 起头,` +
-        `本次写的是 "${descBody}";在飞面板渲染的是**首次派发那一刻**的 description,` +
-        `而 keeper 派出后一律靠 SendMessage 唤醒,` +
-        `SendMessage 只有 to/summary/message 三个字段,没有任何入口能更新已派出 agent 的 description——` +
-        `不带队列前缀就没法在面板上把它与一次性 subagent 区分开`
-    )
-    hints.push(
-      `description 改成 "${keeperDesc} · <本批摘要>"(前缀逐字照抄,之后接这一代接的活,如 "${keeperDesc} · 关三条 + 开工 DBG-140");` +
-        `注意面板那句在派发后改不了,所以它描述的是**这一代**而不是"当前这一秒"——` +
-        `队列做到 open 0 / 无待拍板 / 无残留 worktree 时,每轮注入会建议你新派一代,那时再换新摘要`
-    )
   }
 
   return { findings, hints, modelOk, nameMissing }
@@ -882,36 +502,15 @@ function main() {
   if (nameMissing) {
     const model = ti.model.trim()
     const generated = autoName(ti, model)
-    // keeper 类补的是 check 10 要求的那种形态（固定前缀 + 4 位短哈希），文案要讲清楚
-    // 这个名字不可预测、唤醒前要先读登记文件——否则又是一处"效力与描述各自漂移"
-    // （见 .claude/rules/project/hook-restraint.md 实证 5）。
-    const keeperSpecForName = keeperSpec(String(ti.subagent_type || '').toLowerCase())
-    // 精确 fixer 的自动名已有固定 type/model/name 形态，提示也须给该形态；否则通用
-    // `<model>-<任务语义-kebab>` 会教出下一轮必被 check 12 拒绝的名字。
-    const fixerSpecForName = debugFixerSpec(String(ti.subagent_type || '').toLowerCase())
     allowWithName(
       ti,
       generated,
-      keeperSpecForName
-        ? `[agent-dispatch] 本次派发没给 name（Agent 工具的 JSON Schema 未声明该字段，` +
-            `但运行时接受并会存进 subagent 元数据）。这是常驻 keeper，name 必须形如` +
-            ` "${keeperSpecForName.model}-${keeperSpecForName.nameSeg}-<4位小写字母数字短哈希>"，` +
-            `已补为 "${generated}" 并放行——` +
-            `后 4 位短哈希是为了防同一会话内前一个 keeper 实例关闭后新派的同名撞车` +
-            `（SendMessage 的 name 寻址是 latest wins），这个名字因此不可预测。` +
-            `唤醒它前先读 .keeper/<交付id>/.keeper-instance.json 里登记的实际 name，` +
-            `读不到才首次派发。下次派发请自己写上这种形态的 name。`
-        : fixerSpecForName
-          ? `[agent-dispatch] 本次精确第二层 debug fixer 没给 name，已按 type 固定规则补为` +
-              ` "${generated}" 并放行。下次派发请自己给` +
-              ` "${fixerSpecForName.model}-debug-<4位小写字母数字>"；` +
-              `easy=sonnet、medium=opus、hard=fable。`
-          : `[agent-dispatch] 本次派发没给 name（Agent 工具的 JSON Schema 未声明该字段，` +
-              `但运行时接受并会存进 subagent 元数据），已自动补为 "${generated}" 并放行。` +
-              `自动名只有 description/subagent_type 里抽出的弱语义 + prompt·description 的短哈希，` +
-              `在飞面板上看不出任务差异——` +
-              `下次派发请自己给 "${model}-<任务语义-kebab>"（如 ${model}-review-login-flow），` +
-              `同批并发时把分片依据写进名字。`
+      `[agent-dispatch] 本次派发没给 name（Agent 工具的 JSON Schema 未声明该字段，` +
+        `但运行时接受并会存进 subagent 元数据），已自动补为 "${generated}" 并放行。` +
+        `自动名只有 description/subagent_type 里抽出的弱语义 + prompt·description 的短哈希，` +
+        `在飞面板上看不出任务差异——` +
+        `下次派发请自己给 "${model}-<任务语义-kebab>"（如 ${model}-review-login-flow），` +
+        `同批并发时把分片依据写进名字。`
     )
   }
 

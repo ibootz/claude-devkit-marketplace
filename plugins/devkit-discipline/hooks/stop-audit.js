@@ -20,7 +20,7 @@
 //    分开跑是用户拍板 Q2-a：一条提示词只审一件事，两路各自可改可评测、互不牵连。（当初的依据
 //    「并进同一次判定后前两类漏拦从 4/20 升到 7/20」复测不成立：只跑出处那一路也是 5/20，四次抽样
 //    在 3～7 之间波动，见 README 4.17.0。）
-//    CLICKABLE_PATHS 为 off / 0 / false（devkit-clickable-paths 的关闭开关）时不跑链接那一路。
+//    CLICKABLE_PATHS 为 off / 0 / false（devkit-readable 文件链接规约的关闭开关）时不跑链接那一路。
 // 3d. 4.20.0 起本脚本只走订阅（用户 2026-11-23 拍板 Q1-c：同步四路全留、全走 sonnet）。
 //    核心事实与漏答由 stop-fact-audit.js 在后台审（asyncRewake，不阻塞本轮；4.39.0 起也走订阅 claude -p）。
 //    DEVKIT_STOP_AUDIT_SETTINGS 两边都不再读（thirdPartySettings 只剩代码，没有调用方传 settings）。
@@ -37,9 +37,7 @@
 // 3c. 4.19.0 起再加一路不经模型的链接核对（term-links.js）：最后一条回复里挂过本机链接的词，
 //    别处裸写就打回（wiki 式：每次出现都可点）。CLICKABLE_PATHS 关掉时不跑。
 //    4.33.0 起同一处再核相对 href（点不开的链接），这一项不跟 CLICKABLE_PATHS，见 relativeLinkAuditEnabled。
-// 3e. 4.37.0 起再加一路（4.38.0 起补扫本仓里本轮改过的文件，兜住经 Bash 生成的交付物）不经模型的老版本 GitLab 链接核对（gitlab-dash.js）：DEVKIT_GITLAB_LEGACY_HOSTS
-//    列出的主机上，回复正文、本轮写过的文件、回复链到的本机文件里带 `/-/` 的网页链接（点开 404）打回。
-//    变量为空时不跑；不跟 CLICKABLE_PATHS。
+// 3e. 4.37.0～4.41.1 曾有一路老版本 GitLab 链接核对（gitlab-dash.js），已迁出到 radnove-core 插件。
 // 3f. 4.40.0 起模型判定再加一路审 3.7「裸值带含义」：stop-audit-bare-prompt.txt 审回复、本轮写出的
 //    文档、本轮发出的消息里的裸值（裸 id、裸枚举值、裸代号、裸 commit hash、只给百分比的比率、相对时间等）。
 //    文档正文与消息命令原文由 bare-values.js 取出，只填进这一路提示词的 $TURN_OUTPUTS，其余四路共用的
@@ -66,7 +64,6 @@ const path = require('path')
 const { spawnSync, spawn } = require('child_process')
 const { wikiReason, turnWrites } = require('./wiki-check')
 const { termLinksReason } = require('./term-links')
-const { gitlabDashReason, turnStartMs, recentRepoFiles } = require('./gitlab-dash')
 const { turnOutputs, turnOutputsText } = require('./bare-values')
 
 const MODEL = 'claude-sonnet-5-5'
@@ -252,7 +249,7 @@ function buildJudgeInput(hookInput, contextLines, promptTemplate, extra = {}) {
   return `<transcript>\n${pre}\n\n[assistant]: ${hookInput.last_assistant_message}\n</transcript>\n\n${ASK}\n\nCondition: ${cond}`
 }
 
-// 链接类审查跟随 devkit-clickable-paths 的开关：规约不注入时，回合末也不要求链接。
+// 链接类审查跟随 devkit-readable 文件链接规约的开关：规约不注入时，回合末也不要求链接。
 function linkAuditEnabled(env) {
   const flag = String(env.CLICKABLE_PATHS || '').toLowerCase()
   return !(flag === 'off' || flag === '0' || flag === 'false')
@@ -260,7 +257,7 @@ function linkAuditEnabled(env) {
 
 // 4.33.0 相对 href 核对（term-links.js 第 6 条）不跟 CLICKABLE_PATHS：它不要求挂链接，只拦写了却
 // 点不开的链接。跳过两个宿主：VS Code 侧边栏 webview（相对路径是那里的规定形态，判据同
-// devkit-clickable-paths 的 detectHost）与 Codex（PLUGIN_ROOT 非空或入参含 turn_id）。
+// devkit-readable 的 hooks/clickable-paths.js 里的 detectHost）与 Codex（PLUGIN_ROOT 非空或入参含 turn_id）。
 function relativeLinkAuditEnabled(env, hookInput) {
   if (env.CLAUDE_CODE_ENTRYPOINT === 'claude-vscode') return false
   if (env.PLUGIN_ROOT) return false
@@ -558,22 +555,13 @@ async function main() {
     }
   } catch { /* 失灵就不核 */ }
 
-  let gitlab = ''
-  try {
-    let written = null
-    try { if (raw && process.env.DEVKIT_GITLAB_LEGACY_HOSTS) written = turnWrites(raw, userPromptText).all } catch { /* 读不出就只核回复与它链到的文件 */ }
-    // 经 Bash 生成的文件 transcript 里没有路径：补本仓里本轮 mtime 更新的文件
-    try { if (raw && process.env.DEVKIT_GITLAB_LEGACY_HOSTS) written = new Set([...(written || []), ...recentRepoFiles(hookInput.cwd, turnStartMs(raw, userPromptText))]) } catch { /* 补扫失灵就不补 */ }
-    gitlab = gitlabDashReason(hookInput.last_assistant_message, written, process.env)
-  } catch { /* 失灵就不核 */ }
-
   let outputs = ''
   try { if (raw && bareValueAuditEnabled(process.env)) outputs = turnOutputsText(turnOutputs(raw, userPromptText)) } catch { /* 取不到就按没有文档与消息审 */ }
 
   const claudeBin = resolveClaude()
   const t0 = Date.now()
   const judged = claudeBin ? mergeReasons(await runAudits(claudeBin, hookInput, contextLines, process.env, { turnOutputs: outputs })) : ''
-  const reason = [judged, terms, gitlab, wiki].filter(Boolean).join('\n\n')
+  const reason = [judged, terms, wiki].filter(Boolean).join('\n\n')
   // 整次审查一行（kind=run，stage=sync）：总耗时、是否打回，供 scripts/stop-audit-stats.py 统计
   if (claudeBin) logFailure('run', {}, Date.now() - t0, { stage: 'sync', blocked: !!reason })
   if (!reason) return

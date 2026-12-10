@@ -52,13 +52,12 @@
 // 本文件曾注入 13632 字符（主会话每轮）。问题不是规则写得不好，而是常驻与按需错配：
 // 其中大半只在某个具体工具调用时刻才有用，却每轮都在跟无法硬拦截的语义规则
 // （求真 / 说明详细 / 思维模式 / 等齐再总结）抢同一份注意力预算，结果整体遵从度下降。
-// 仍然下沉在 hooks/guards/ 的只剩三条（判据性质别照这句读——见下方 3.6.0 一节，三条里
-// 只有行数是纯计数，另两条是对命令字符串做近似解析后的形态匹配）：
+// 现在下沉在 hooks/guards/ 的只剩两条：
 //   - 派发 subagent 的**结构**校验（model 必填 / name 的模型前缀一致性 /
 //     name 合原生正则 / 提示词泄露 / 完整场景路由表）→ guards/agent-dispatch.js
-//   - agent-browser 启动参数                          → guards/bash-guard.js
-//     （原先还含"独立 cd 污染 cwd"，3.26.0 拆成独立插件 devkit-cd-blocker，见文件头该条沿革）
 //   - 源码 >1000 行 + CLAUDE.md >200 行               → guards/write-guard.js
+//   （曾有第三条 guards/bash-guard.js：独立 cd 于 3.26.0 拆成独立插件 devkit-cd-blocker，
+//   剩下的 agent-browser 启动参数检查随 devkit-agent-browser 插件删除，2026-12-10 整个文件删除。）
 //   - dws 钉钉 CLI 写操作授权（原第六章整章）          → 移交 radnove-core 插件的
 //     hooks/pre-tool-use-dws-write.sh（走 permissionDecision: "ask" 强制用户确认），
 //     那边的 user-prompt-submit.sh 每轮红线已有一份语义兜底，此处不再重复注入
@@ -76,7 +75,8 @@
 //     第 4.7 条，NFC/NFD 在第一章末条。
 // (2) **挂载拓扑按拦截对象收敛**：Agent → agent-dispatch.js，Bash → bash-guard.js
 //     （合并原 block-cd.js + agent-browser-launch.js——**其中 cd 那半已于 3.26.0 拆成
-//     独立插件 devkit-cd-blocker，本条只在 3.0.0～3.25.0 区间成立**），Write|Edit → write-guard.js
+//     独立插件 devkit-cd-blocker，本条只在 3.0.0～3.25.0 区间成立；bash-guard.js 已于
+//     2026-12-10 整个删除**），Write|Edit → write-guard.js
 //     （合并原 max-source-lines.js + claude-md-max-lines.js）。原先多个 guard 串行挂同一
 //     matcher 有个结构性缺陷：**一批只报最前面那道闸**，AI 补完第一处才看见第二处，多轮
 //     往返是拓扑的产物而不是 AI 每轮新犯一个错。收敛后一次解析、一次报清全部 finding。
@@ -375,8 +375,8 @@ function readEvent() {
 // 去找不存在的工具。所以 Codex 下：零章换成不点名工具的并发判据、去掉派发字段判据与在飞记账 /
 // team 模式两条、问法去掉 `AskUserQuestion`、hook 一章去掉 `Agent` 那道闸（它挂在 `Agent` 工具
 // 上，Codex 里永远不触发）。与工具无关的纪律逐字照常注入。
-// 判据：环境变量 PLUGIN_ROOT 非空，或入参含 turn_id → Codex（与 devkit-task-keeper 的
-// debug_worktree_destroy_guard.py 同一判据；不用 CLAUDE_PLUGIN_ROOT，Codex 也设它）。
+// 判据：环境变量 PLUGIN_ROOT 非空，或入参含 turn_id → Codex（不用 CLAUDE_PLUGIN_ROOT，
+// Codex 也设它）。
 // Claude 侧三层注入逐字不变，由 test/codex-host-verify.js 的 golden 钉住。
 function isCodex(event) {
   return Boolean(process.env.PLUGIN_ROOT) ||
@@ -514,14 +514,14 @@ const SECTION_EXPLAIN_TURN = [
 const SECTION_DRAW_TURN = [
   '## 画图（任何回复都适用）',
   '',
-  '按回答的**内容**判，不按回复类型判——解释、判定、核实、方案、可行性、汇报一视同仁，写进文件的 md 文档同样适用。命中任一条就调 `devkit-tool:show-me` 画图：',
+  '按回答的**内容**判，不按回复类型判——解释、判定、核实、方案、可行性、汇报一视同仁，写进文件的 md 文档同样适用。命中任一条就调 `devkit-readable:show-me` 画图：',
   '- 讲到 4 个及以上参与方（服务、模块、系统、角色）之间的调用、消息或数据流转；',
   '- 讲到 3 步及以上的跨服务先后步骤；',
   '- 判断逻辑有 3 个及以上分支；',
   '- 讲方案或改动时结构有变化：改前、改后各一张；',
   '- 用户就同一话题第二次表示没看懂（「还是不懂」「还是没看到…啥意思」「把我当新手 / 半道接手的讲」都算）。',
   '',
-  '回复里的图链接放在全景块末尾，没有全景块时放在首行之后；写进 md 文档的图同样先调 `devkit-tool:show-me`，按它的选图与落点画进那份文档。**回复正文里不出现 mermaid 代码块**：终端不渲染 mermaid，读者只看到一堆源码；mermaid 只在 show-me 判定走退路时才写，写进 md 文件、正文给链接。未装 devkit-tool 时把 mermaid 源码写进临时目录 `claude-diagrams/<主题>.md`，正文给链接。',
+  '回复里的图链接放在全景块末尾，没有全景块时放在首行之后；写进 md 文档的图同样先调 `devkit-readable:show-me`，按它的选图与落点画进那份文档。**回复正文里不出现 mermaid 代码块**：终端不渲染 mermaid，读者只看到一堆源码；mermaid 只在 show-me 判定走退路时才写，写进 md 文件、正文给链接。未装 devkit-readable 时把 mermaid 源码写进临时目录 `claude-diagrams/<主题>.md`，正文给链接。',
 ].join('\n')
 
 const SECTION_CONTEXT = [
@@ -624,6 +624,13 @@ const SECTION_37_SHARED = [
   '**什么时候不触发**：表无名称字段时只给 id 并说明；SQL、命令参数、代码与配置内部的值照原样写。',
 ].join('\n')
 
+// 【Q23④，2026-12-10】子代理版 3.7 自足：主会话版那句「含义按 3.14 加「」摘原文链出处」引用的
+// 3.14 只进主会话（SECTION_314_MAIN），子代理拿不到。这里把 3.14 对内部代号要用到的那一半
+// （「」逐字摘原文链出处、找不到定义写「AI 理解：」≤20 字）内联进子代理版，主会话版逐字不变。
+const S37_REF_314 = '含义按 3.14 加「」摘原文链出处，或写「AI 理解：」'
+if (!SECTION_37_SHARED.includes(S37_REF_314)) throw new Error('子代理版 3.7 的锚点不在原文里')
+const SECTION_37_SUB = SECTION_37_SHARED.replace(S37_REF_314, '含义加「」逐字摘原文并链到出处，找不到定义写「AI 理解：」加 ≤20 字的理解')
+
 // 【3.35.0】3.11 中文消歧，两层共用：主会话管对话回复，子代理管它写的 spec / issue 等落盘文档。
 // 两层都贴着 5000 自律线，只放一句总则；四类歧义的判据、三类内容分治、原意检查放进
 // skills/zh-disambiguate/references/rules.md，由 skill 按需读。「保留不确定性」已由 3.4 管，这里不重复。
@@ -649,7 +656,7 @@ const SECTION_EXPRESSION = [
   '',
   SECTION_34_35_SHARED,
   '',
-  SECTION_37_SHARED,
+  SECTION_37_SUB,
   '',
   SECTION_311_SHARED,
 ].join('\n')
@@ -804,7 +811,7 @@ const SECTION_THINKING = [
 // 一旦真派且填错，`agent-dispatch.js` 会当场把 references/agent-dispatch.md 的完整模板
 // 贴给它。所以子代理层只付判据的钱（约 0.5k），不付形态模板的钱（省约 0.95k）。
 // 【3.34.0】每轮层与子代理层共用同一份字段判据核心（原每轮层 1.4k 的详版降为按需读）。
-// 理由：UserPromptSubmit 每轮都注入、历史里逐轮累积，详版的 keeper 固定档、prompt 各段
+// 理由：UserPromptSubmit 每轮都注入、历史里逐轮累积，详版的 prompt 各段
 // 细则、SendMessage 唤醒只在少数派发时刻用得上。它们的真源移到 references/agent-dispatch.md
 // 的 SEC:dispatch（5.1–5.4），这里只留每次派发都要对的四条原则 + 一句带触发场景的指路。
 // 机械那一半（name 缺失自动补名、model / description 不合规）另有 agent-dispatch.js 兜底，
@@ -825,7 +832,7 @@ const SECTION_DISPATCH_FIELDS = [
   '## 派发 `Agent`：字段判据（细则按需读）',
   '',
   ...DISPATCH_FIELDS_CORE,
-  '派 `devkit-task-keeper` 的 keeper / `debug-fixer-*`、唤醒已派出的 agent、或对档位与 prompt 各段拿不准时，先读 ' + REF_DISPATCH + ' 的 `SEC:dispatch`（5.1–5.4）；可照抄的调用 JSON 在同文件 `SEC:agent-call`，`agent-dispatch.js` 拦下时也会贴给你。',
+  '唤醒已派出的 agent、或对档位与 prompt 各段拿不准时，先读 ' + REF_DISPATCH + ' 的 `SEC:dispatch`（5.1–5.4）；可照抄的调用 JSON 在同文件 `SEC:agent-call`，`agent-dispatch.js` 拦下时也会贴给你。',
 ].join('\n')
 
 const SECTION_DISPATCH = [
@@ -840,7 +847,7 @@ const SECTION_DISPATCH = [
   '5.1 类型、5.2 档位、5.6、5.7 的完整判据在每轮注入指路的那份 reference 的 `SEC:dispatch`。',
 ].join('\n')
 
-// `Agent` 那条单独抽出来：它是三条里唯一只对「能派下一层的 agent」有意义的一条，
+// `Agent` 那条单独抽出来：它是几条里唯一只对「能派下一层的 agent」有意义的一条，
 // 且它指向 SECTION_DISPATCH_FIELDS 与 reference 里的形态模板，必须与那节同进同出。
 const HOOK_ENFORCED_AGENT_BULLET =
   '- **`Agent`**（`agent-dispatch.js`）：只校验 `model` / `name` / `description` 的结构，不扫 `prompt`；拦下时贴出形态模板，照它改一次即可'
@@ -850,11 +857,11 @@ const SECTION_HOOK_ENFORCED = [
   '',
   '多条违规**一次报清**、照 finding 一次改全；改完仍被拦而你确信无害，**报告用户拍板**，别试探正则边界。',
   '',
-  '- **`Bash`**（`bash-guard.js`）：只查 `agent-browser` 启动类子命令的登录态与活动实例数（≥4 先 `close`）。裸 `cd` 另由 `devkit-cd-blocker` 硬拦：用 `(cd /abs/path && cmd)` / `git -C <path>` / 全绝对路径',
+  '- **`Bash` 保持会话 cwd 不变**：用 `(cd /abs/path && cmd)` / `git -C <path>` / 全绝对路径；裸 `cd` 由 `devkit-cd-blocker` 插件硬拦（装了才生效）',
   HOOK_ENFORCED_AGENT_BULLET,
-  '- **`Write` / `Edit`**（`write-guard.js`）：源码 >1000 行、项目内 `CLAUDE.md` >200 行、md 里新写 mermaid 而本会话没调过 `devkit-tool:show-me` 时给提示，同一会话同一文件只提醒一次；挂 `PostToolUse`，**触发时已写完**、不回滚——动笔前就判断该不该拆',
+  '- **`Write` / `Edit`**（`write-guard.js`）：源码 >1000 行、项目内 `CLAUDE.md` >200 行、md 里新写 mermaid 而本会话没调过 `devkit-readable:show-me` 时给提示，同一会话同一文件只提醒一次；挂 `PostToolUse`，**触发时已写完**、不回滚——动笔前就判断该不该拆',
   '',
-  '三道闸的完整判据、已实测的误杀面与自解除方式见 ' + REF_GUARDS + '。',
+  '各道闸的完整判据、已实测的误杀面与自解除方式见 ' + REF_GUARDS + '。',
 ].join('\n')
 
 // 剔除指定 bullet 的派生版本。前言里刻意不写"共几道闸"，正是为了让派生版无需改动前言

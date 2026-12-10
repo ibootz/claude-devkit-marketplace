@@ -873,44 +873,6 @@ out('PASS\\n')
   check('宿主门控：终端开、webview 与 Codex 关', relativeLinkAuditEnabled({}, {}) && !relativeLinkAuditEnabled({ CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' }, {}) && !relativeLinkAuditEnabled({ PLUGIN_ROOT: '/x' }, {}) && !relativeLinkAuditEnabled({}, { turn_id: 't' }))
 }
 
-// ---- 4.37.0 老版本 GitLab 链接核对：`/-/` 点开 404 ----
-{
-  const { gitlabDashReason, legacyHosts, dashLinksInText, fixOf, linkedFiles } = require(path.join(__dirname, '..', 'hooks', 'gitlab-dash.js'))
-  const env = { DEVKIT_GITLAB_LEGACY_HOSTS: 'git.old.example, https://gl2.example/' }
-  const H = legacyHosts(env)
-  check('主机清单：逗号空白分隔、去 scheme 与尾斜杠', H.length === 2 && H[0] === 'git.old.example' && H[1] === 'gl2.example', JSON.stringify(H))
-  check('未配主机 → 不核', gitlabDashReason('见 https://git.old.example/g/r/-/blob/abc/a.md#L3', null, {}) === '')
-  check('fix 去掉 /-/', fixOf('https://git.old.example/g/r/-/blob/abc/a%20b.md#L3') === 'https://git.old.example/g/r/blob/abc/a%20b.md#L3')
-  check('tree/merge_requests 同样命中', dashLinksInText('https://git.old.example/g/r/-/tree/main/x 与 https://gl2.example/g/r/-/merge_requests/5', H).length === 2)
-  check('别的主机、无 /-/、行内代码与围栏里的不算', dashLinksInText('https://github.com/a/b/-/blob/x/y https://git.old.example/g/r/blob/x/y `https://git.old.example/g/r/-/blob/x/y`\n```\nhttps://git.old.example/g/r/-/blob/x/y\n```', H).length === 0)
-  const f = path.join(DIR, 'gl-doc.md')
-  fs.writeFileSync(f, '第一行\n[a](https://git.old.example/g/r/-/blob/abc/a.md#L3)\n`https://git.old.example/g/r/-/raw/abc/b.md`\n')
-  const r = gitlabDashReason('改好了', new Set([f]), env)
-  check('本轮写过的文件逐行扫、含行内代码，带行号与改法', r.includes(`${f}:2`) && r.includes(`${f}:3`) && r.includes('/g/r/blob/abc/a.md#L3'), r)
-  check('回复链到的本机文件也扫', linkedFiles(`见 [x](file://${f}#1) 与 [y](vscode://file${f}:2)`).has(f) && gitlabDashReason(`见 [x](file://${f}#1)`, null, env).includes(`${f}:2`))
-  check('干净时放行', gitlabDashReason('见 https://git.old.example/g/r/blob/abc/a.md', null, env) === '')
-}
-
-// ---- 4.38.0 补扫本仓里本轮改过的文件（经 Bash 生成、transcript 里没有路径） ----
-{
-  const { spawnSync } = require('child_process')
-  const { turnStartMs, recentRepoFiles } = require(path.join(__dirname, '..', 'hooks', 'gitlab-dash.js'))
-  const repo = path.join(DIR, 'gl-repo')
-  fs.mkdirSync(path.join(repo, 'sub'), { recursive: true })
-  spawnSync('git', ['init', '-q', repo])
-  const old = path.join(repo, 'old.md'), fresh = path.join(repo, 'sub', 'new.html'), ign = path.join(repo, 'ign.html')
-  fs.writeFileSync(path.join(repo, '.gitignore'), 'ign.html\n')
-  for (const x of [old, fresh, ign]) fs.writeFileSync(x, 'x')
-  const since = Date.now() - 1000
-  fs.utimesSync(old, new Date(since - 60000), new Date(since - 60000))
-  const got = recentRepoFiles(path.join(repo, 'sub'), since)
-  check('补扫：只取本轮 mtime 更新、未被忽略的文件，从子目录也能找到仓根', got.has(fresh) && !got.has(old) && !got.has(ign), JSON.stringify([...got]))
-  check('补扫：不是 git 仓返回空', recentRepoFiles(DIR, since).size === 0)
-  const upt = (r) => (r.type === 'user' && typeof r.message?.content === 'string' ? r.message.content : null)
-  const raw = [{ type: 'user', message: { content: 'a' }, timestamp: '2026-12-01T01:00:00Z' }, { type: 'assistant', timestamp: '2026-12-01T01:00:05Z' }, { type: 'user', message: { content: 'b' }, timestamp: '2026-12-01T02:00:00Z' }].map((x) => JSON.stringify(x)).join('\n')
-  check('本轮起点取最后一条用户消息的时刻', turnStartMs(raw, upt) === Date.parse('2026-12-01T02:00:00Z'))
-}
-
 // ---- 4.40.0 裸值审查：本轮写出的文档与发出的消息填进 $TURN_OUTPUTS ----
 {
   const { turnOutputs, turnOutputsText, isSendCommand } = require(path.join(__dirname, '..', 'hooks', 'bare-values.js'))

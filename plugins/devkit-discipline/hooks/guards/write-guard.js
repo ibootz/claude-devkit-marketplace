@@ -2,7 +2,7 @@
 //
 // 【用途】
 // 针对 Write / Edit 这一个对象的**唯一** hook。3.0.0 起本插件按拦截对象收敛挂载拓扑：
-// Agent → agent-dispatch.js，Bash → bash-guard.js，Write|Edit → 本文件。
+// Agent → agent-dispatch.js，Write|Edit → 本文件（Bash 那道 bash-guard.js 已于 2026-12-10 删除）。
 //
 // 本文件是 max-source-lines.js 与 claude-md-max-lines.js 合并的产物——两者原本各自挂
 // PostToolUse(Write|Edit)、各自读一遍 stdin、各自 readFileSync 同一个文件。合并后
@@ -82,9 +82,9 @@
 //
 // 【检查三：md 里新写了 mermaid 图，而本会话没调过画图技能（4.16.0）】
 // 2026-11-17～19 实测：3 个写文档的会话共 11 次把 ```mermaid 写进 md，事前都没调
-// devkit-tool:show-me 或画图技能——tech-doc 第四步只「指向」show-me、
+// show-me 或画图技能——tech-doc 第四步只「指向」show-me、
 // 不要求调用，模型读完 tech-doc 就直接写 mermaid。show-me 才是判「出成品图（默认
-// devkit-svg-diagram，点名 Excalidraw 才用 devkit-excalidraw-diagram）还是走 mermaid 退路」
+// svg-diagram，点名 Excalidraw 才用 excalidraw-diagram）还是走 mermaid 退路」
 // 的地方，没调它写下的 mermaid 都是跳过了这一步。
 // 判据：扩展名 .md/.markdown + 本次写入的**新文本**（Write 的 content、Edit 的 new_string）
 //   含 ```mermaid + transcript 里没有 skill 名含 show-me / svg-diagram / excalidraw 的 Skill 调用。
@@ -312,10 +312,10 @@ function checkMermaid(payload, filePath, posixPath, ext, cwd) {
   const relPath = path.relative(cwd, filePath) || filePath
   process.stderr.write(
     `[L1-BLOCKER] file=${relPath} check=write-guard ` +
-      `finding="md 里写了 mermaid 图，本会话还没调过 devkit-tool:show-me" ` +
-      `hint="现在调 devkit-tool:show-me，按它选图：装了 devkit-svg-diagram 就出 SVG 图与 PNG 放进文档旁 figures/（用户点名 Excalidraw 才用 devkit-excalidraw-diagram），` +
+      `finding="md 里写了 mermaid 图，本会话还没调过 devkit-readable:show-me" ` +
+      `hint="现在调 devkit-readable:show-me，按它选图：默认用 devkit-readable:svg-diagram 出 SVG 图与 PNG 放进文档旁 figures/（用户点名 Excalidraw 才用 devkit-readable:excalidraw-diagram），` +
       `再把这段 mermaid 换成图片引用；show-me 判定走 mermaid 退路、或项目规约另定了画法（如手绘 SVG）时，照那边做并在回复里一句话说明原因。` +
-      `未装 devkit-tool 时忽略本条"\n`
+      `未装 devkit-readable 时忽略本条"\n`
   )
   process.exit(2)
 }

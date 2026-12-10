@@ -53,10 +53,10 @@
 
 | 字段 | 要求 |
 |---|---|
-| `name` | 必填（schema 里没有它，靠你自己记）。`<模型名>-<任务语义-kebab>`，模型名与 `model` 逐字一致；只收 ASCII，合 `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`；同批并发互相可辨（分片依据写进名字）；`subagent_type` 含冒号时还须含其身份词（`devkit-task-keeper:debug-keeper` → 含 `debug` 或 `keeper`） |
+| `name` | 必填（schema 里没有它，靠你自己记）。`<模型名>-<任务语义-kebab>`，模型名与 `model` 逐字一致；只收 ASCII，合 `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`；同批并发互相可辨（分片依据写进名字）；`subagent_type` 含冒号时还须含其身份词（`caveman:cavecrew-reviewer` → 含 `cavecrew` 或 `reviewer`） |
 | `model` | 必填，禁止默认回落。`sonnet`（默认档）/ `opus`（跨层追根因·高正确性·sonnet 已吃力）/ `fable`（opus 跑 ≥2 轮无进展）。无 `haiku` 档 |
 | `subagent_type` | 必填。只读任务一律 `Explore`；要 Edit/Write 才 `general-purpose`；设计与拆解用 `Plan` |
-| `description` | 必填。3-5 词任务摘要，≤60 字符；只写这次任务干什么，不带 `[模型名]` 前缀，不放 `prompt` 原文与"你是第 1 层子代理"这类角色设定句（常驻 keeper 例外：必须以「debug 队列」/「chore 队列」起头；精确 `devkit-task-keeper:debug-fixer-*` 例外：全串简体中文、≤15 code point，可含 `DBG-024`，不用队列或模型前缀） |
+| `description` | 必填。3-5 词任务摘要，≤60 字符；只写这次任务干什么，不带 `[模型名]` 前缀，不放 `prompt` 原文与"你是第 1 层子代理"这类角色设定句 |
 | `run_in_background` | 选填。要并发多个、或本轮还接着干别的时给 `true`；要拿到结果才能继续时给 `false` |
 | `prompt` | 必填。四段式，见上 |
 
@@ -79,10 +79,6 @@
 **5.4.4 `Workflow` 的命名**
 `agent(prompt, {label})` 的 `label` 当必填处理；它单独显示、无配对 `name`，所以**仍带 `[模型名]` 前缀** + 任务语义（可用中文）。`meta.name` 用 kebab-case：整个 workflow 走一档时加 `模型名-` 前缀，跨档混用时不加。`meta.description` / `meta.phases[].*` 只写任务摘要——`meta.description` 会出现在权限弹窗里。
 
-**5.4.5 `devkit-task-keeper` 的 keeper 与第二层 debug fixer：精确 type 决定固定档**
-`devkit-task-keeper:debug-keeper` → `model: "opus"`、`name` 形如 **`opus-debugger-xxxx`**；`devkit-task-keeper:chore-keeper` → `model: "sonnet"`、`name` 形如 **`sonnet-chore-xxxx`**（`xxxx` 是 4 位小写字母数字）。第二层仅三个精确 type 例外：`devkit-task-keeper:debug-fixer-easy` → `sonnet-debug-xxxx` / `sonnet`，`devkit-task-keeper:debug-fixer-medium` → `opus-debug-xxxx` / `opus`，`devkit-task-keeper:debug-fixer-hard` → `fable-debug-xxxx` / `fable`。fixer description 必须全串简体中文、≤15 个 code point，可含 `DBG-024`，不用模型标签或 `debug 队列` 前缀。**此 `fable` 首用例外只限这三个 type**；其余 Agent 仍须同一任务以 `opus` 完整跑过 ≥2 轮无进展。keeper 两档仍各自等值校验、常驻实例 name 不可预测，唤醒前读 `.keeper/<交付id>/.keeper-instance.json`。
-**一条 bug 一个实例**：同轮报来多条 bug 就在同一条消息里并行派多个 debug-keeper，别把它们塞给同一个——那等于把并行退化回顺序处理。既有实例只在**继续处理它自己那条 issue** 时才唤醒。
-
 **本节字段由 `guards/agent-dispatch.js` 在 `PreToolUse` 硬校验，多条违规一次报清。**
 
 <!-- /SEC -->
@@ -103,7 +99,6 @@
 - **`opus`**：命中任一即用——(a) 需严密因果链（跨层追根因）；(b) 极高正确性要求（安全/并发/协议/资金/权限）；(c) `sonnet` 已明显吃力（漏点多、方案有硬缺陷、修 A 又出 B）
 - **`fable`**：同一任务用 `opus` 完整跑过 ≥2 轮仍无进展才启用，不作首选
 - 没有 `opus` 触发信号就留在 `sonnet`，不确定时一档一档升，**禁止预防性堆模型**。写 `model: "haiku"` 或 `name` 用 `haiku-` 前缀会被 hook 拦下
-- **`devkit-task-keeper` 的两个 keeper 固定档不变**：`devkit-task-keeper:debug-keeper` → `model: "opus"`、`name` 形如 `opus-debugger-xxxx`；`devkit-task-keeper:chore-keeper` → `model: "sonnet"`、`name` 形如 `sonnet-chore-xxxx`。**另有仅限第二层 debug fixer 的精确 type 特例**：`devkit-task-keeper:debug-fixer-easy` → `sonnet`，`devkit-task-keeper:debug-fixer-medium` → `opus`，`devkit-task-keeper:debug-fixer-hard` → `fable`，对应 name 分别为 `sonnet-debug-xxxx` / `opus-debug-xxxx` / `fable-debug-xxxx`。这不改变普通 Agent 的 `fable` 规则：普通 Agent 仍须同一任务以 `opus` 完整跑 ≥2 轮无进展。
 
 ### 5.3 prompt 内容
 
@@ -115,7 +110,7 @@
 
 ### 5.4 命名
 
-格式 `<model>-<任务语义-kebab>`：模型名与 `model` 逐字一致，只收 ASCII；同批并发把分片依据写进名字（如 `sonnet-todo-order` / `sonnet-todo-payment`）。唤醒已派出过的 agent 用 `SendMessage`（`to` / `summary` / `message`，不传 `name`）；唤醒 `devkit-task-keeper` 既有实例前先读 `.keeper/<交付id>/.keeper-instance.json`。
+格式 `<model>-<任务语义-kebab>`：模型名与 `model` 逐字一致，只收 ASCII；同批并发把分片依据写进名字（如 `sonnet-todo-order` / `sonnet-todo-payment`）。唤醒已派出过的 agent 用 `SendMessage`（`to` / `summary` / `message`，不传 `name`）。
 
 (a) `name` 同时是 `SendMessage` 的寻址键，**同名 latest wins**——新 agent 占名后，先派的那个只能靠 raw `agentId` 寻址，等于弄丢了它。同一会话内派第二个同类子代理必须换名，别因为"上一个已结束"就复用。
 (b) 标着"可选"的显示字段（`Workflow` 的 `label`、`meta.name` / `meta.description` / `meta.phases[].*`）一律**当必填处理**且只写任务摘要——留空会让 UI 回落用 `prompt` 开头当显示名，这是提示词泄露的第二条成因（第一条是主动把 prompt 原文抄进显示字段）；`meta.description` 会出现在权限弹窗里。

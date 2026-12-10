@@ -3,11 +3,11 @@
 一个纯 hook 插件，用两种方式把「AI 工作纪律」落到 Claude Code 上：
 
 1. **常驻注入**：每轮往主会话、以及每次子代理启动时的 context 里，塞入一份可审计、可复用的行为准则；本轮用户贴了截图时，额外附一份可原样复制的图片绝对路径清单
-2. **硬拦截**：派发 subagent 时 `name` / `description` / `model` 等**结构字段**不合规（`PreToolUse` deny）、缺鉴权或实例超限的 `agent-browser` 启动（`PreToolUse` exit 2）、自上次派发以来**逐个**发起的只读检索满 6 次时中断一次（`PreToolUse` deny，可自解除，见第六章）。**「以裸 `cd` 开头污染 cwd 的独立命令」3.26.0 已从本插件拆出**，现由独立插件 `devkit-cd-blocker` 承担，理由见第三章末
+2. **硬拦截**：派发 subagent 时 `name` / `description` / `model` 等**结构字段**不合规（`PreToolUse` deny，见第二章）。**「以裸 `cd` 开头污染 cwd 的独立命令」3.26.0 已从本插件拆出**，现由独立插件 `devkit-cd-blocker` 承担，理由见第三章末
 3. **事后提醒**：写入完成后，超 1000 行的源码文件、当前项目内超 200 行的 `CLAUDE.md` 会拿到一条 stderr 提示（`PostToolUse` exit 2），同一会话同一文件只提醒一次（4.12.0）。**它不是拦截**——触发时文件已经落盘，既不回滚也不停住本轮，见第四章
 4. **回合末审查**：主会话每轮结束时由 `claude-sonnet-5-5` 分四路并行判最后一条回复——出处那路判「无据定论」「能查没查」，链接那路判「编号没给链接」，卡点、释义两路判 3.14 的卡点没挂与释义自写，另有两路不经模型的核对查挂过链接的词有没有处处挂、词条与括注是否只装逐字原文——有就把理由交回主模型、本轮继续，每轮最多打回一次（`Stop`，见「4.19.0」「4.17.0」「4.9.0」「4.8.0」「4.7.0」五节）
 
-一个按需 skill（`zh-disambiguate`，中文消歧审计，3.35.0 起）、零命令、零子代理，装了就生效。不修改用户文件：两道 `PreToolUse` 闸只阻断工具调用本身，`PostToolUse` 的 `write-guard` 连"继续往下走"都不阻断。唯一一处会改动工具调用的地方是**缺 `name` 时自动补名**，见第二章。
+一个按需 skill（`zh-disambiguate`，中文消歧审计，3.35.0 起）、零命令、零子代理，装了就生效。不修改用户文件：`PreToolUse` 那道闸只阻断工具调用本身，`PostToolUse` 的 `write-guard` 连"继续往下走"都不阻断。唯一一处会改动工具调用的地方是**缺 `name` 时自动补名**，见第二章。
 
 ### 核心设计原则：判据必须真的机械，否则别做成 deny
 
@@ -35,10 +35,9 @@
 | 拦截对象 | 事件 | guard | 合并自 |
 |---|---|---|---|
 | `Agent` | `PreToolUse` | `guards/agent-dispatch.js` | （2.0.0 已合并 `agent-naming.js`） |
-| `Bash` | `PreToolUse` | `guards/bash-guard.js` | `block-cd.js` + `agent-browser-launch.js`（**cd 那半 3.26.0 又拆了出去**，见第三章末） |
 | `Write` / `Edit` | `PostToolUse` | `guards/write-guard.js` | `max-source-lines.js` + `claude-md-max-lines.js` |
 
-3.24.0～4.10.0 期间表里还有一行不按对象、按行为节奏拦的 `guards/probe-throttle.js`，是这条拓扑原则唯一的例外；4.11.0 按线上实测删除，见「4.11.0」一节。
+3.24.0～4.10.0 期间表里还有一行不按对象、按行为节奏拦的 `guards/probe-throttle.js`，是这条拓扑原则唯一的例外；4.11.0 按线上实测删除，见「4.11.0」一节。`Bash` 那一行（`guards/bash-guard.js`，合并自 `block-cd.js` + `agent-browser-launch.js`）的 cd 那半 3.26.0 拆去 `devkit-cd-blocker`，剩下的 agent-browser 那半随 `devkit-agent-browser` 插件删除，见「5.0.0」一节与第三章。
 
 ---
 
@@ -66,12 +65,12 @@
 | 二、子代理协作 | 在飞≤16（靠自记账盘点，明确禁用 `TaskList` 统计——它是任务板不是在飞 agent 列表）、嵌套≤2、共享骨架文件 | ✅ | — | ✅ |
 | 三、表达约束 | 主会话版只保留纪律条款（3.3 拍板四要素 / 3.4 求真与五类断言 / 3.5 简体中文 / 3.7 裸值带含义（3.33.0 由「名称(id)」推广；4.40.0 补内部代号、commit、比率、相对时间、表名字段名五类，并加回合末裸值审查） / 3.8 答后闭环 / 3.9 读者前提（4.3.0 压成一句加指路）；原 3.10 先上图 4.3.0 并进每轮层「解释类回复」，会话级与子代理层都不再有；3.8、3.9 与五类断言 3.32.0 从 `wenyan-output-style` 迁入，见下方「3.32.0」）；行文风格条款（3.1 术语与指代 / 3.2 引用自带信息）3.9.0 起移交 `devkit-style-plain-talk` 插件随风格切换。子代理版仍是**全量五条**（3.1/3.2/3.3/3.4/3.5，原 3.6 列表编号已删除，见下方「判为可删」小节的「已删」记录）——SessionStart 不进子代理、风格插件对它们无效，而它们是产出 md 的主力。3.18.0 起子代理版还把 3.5 的语言令**在前言段置顶复述一次**（理由见下方「3.18.0 语言令置顶」）。3.19.0 给 3.1 补了**八类权威来源清单**与「多来源叫法冲突按场景分」规则——原文只说「用输入材料里已有的名称」，没界定什么算材料（见下方「3.19.0 名词权威来源」）。3.20.0 再补 3.1 的**出口**：八类全查不到时才允许用描述性说法，且必须当场声明「产品里没有这个词」 | ✅(纪律) | — | ✅(全量 + 语言令置顶) |
 | 四、思维模式 | 写 md 前受众分辨（含三分支要点） / 搬迁重命名专项 / **阻塞面评估**（3.21.0 加，仅 `SessionStart`——先判断出错接口/模块是不是所有场景的必经入口，不是必经入口时故障只阻塞它自己那条路径，误判成全面阻塞会致使可推进工作被无谓冻结或影响范围被夸大）。原第 1-6 条（举一反三 / 整体思维 / 第一性原理 / 逆向思维 / 自查自纠 / 读者视角）已删除，现存三条重新编号为 1/2/3（见下方「判为可删」小节的「已删」记录） | ✅ | — | — |
-| 五、Agent 派发 | 5.1 `subagent_type` 选择、5.2 三档 model 判定标尺（`sonnet` / `opus` / `fable`，**无 `haiku`**）+ 两个 keeper 的固定档与带哈希命名、5.3 prompt 内容、5.4 命名的两条本层独有补充（3.16.0 起正文移到「完整调用形态」）、5.5 多 subagent 并发时等齐再总结、5.6 派发 prompt 必含**六项**（回执 / 图片证据 / 写后回读 / **核实类任务的追踪停止条件** / prompt 里写死的事实等同硬编码 / 回执归因不可直接抄）、5.7 系统与网络失败后的即时评估（3.22.0 起注入里只留可执行摘要 + 触发条件，完整三步判据见下方同名小节） | ✅ | — | 仅 5.4（增量部分，且只给能派发的 agent 类型） |
+| 五、Agent 派发 | 5.1 `subagent_type` 选择、5.2 三档 model 判定标尺（`sonnet` / `opus` / `fable`，**无 `haiku`**）、5.3 prompt 内容、5.4 命名的两条本层独有补充（3.16.0 起正文移到「完整调用形态」）、5.5 多 subagent 并发时等齐再总结、5.6 派发 prompt 必含**六项**（回执 / 图片证据 / 写后回读 / **核实类任务的追踪停止条件** / prompt 里写死的事实等同硬编码 / 回执归因不可直接抄）、5.7 系统与网络失败后的即时评估（3.22.0 起注入里只留可执行摘要 + 触发条件，完整三步判据见下方同名小节） | ✅ | — | 仅 5.4（增量部分，且只给能派发的 agent 类型） |
 | 派发 `Agent` 的完整调用形态 | **3.16.0 加**。可整体照抄的调用 JSON（`name` 排第一）+ `prompt` 四段式模板 + 六字段硬要求表 + 一句正向作用域（本段管新派一个 agent；唤醒已派出的走 `SendMessage`、`Workflow` 内部用 `label`），并显式声明**本段优先级高于 `Agent` 工具自带的 JSON Schema** | — | ✅ | ✅(仅能派发的 agent 类型；`Explore` / `Plan` 不注入) |
 | 六、hook 边界清单 | 一份索引：三个 guard 各管什么、判据是文本形态匹配因而都有误杀面（撞到明显误判就报告用户拍板）、`write-guard` 挂 `PostToolUse` 指望不上它兜底、哪些规则已删除因而没有兜底。**不复述细则** | ✅ | — | ✅ |
 | 每轮自查 4 条 | 只列指针不复述细则：写 md 前输出受众判定句，受众含人时调 `devkit-tool:tech-doc`（4.5.0 加） / 拍板四要素与正文问法 / 核实类任务先定追踪停止条件、结论写明追到哪一层 / 命令自己跑（4.3.0 删去原第 4 条「先上图」，并进下一行） | — | ✅ | — |
 | 解释类回复 | **4.3.0 加**。回答是什么 / 为什么 / 怎么流转 / 根因 / X 啥意思时：首行白话答案 → 话题首次被问时给全景块（做什么 / 文字示意图 / 参与方）→ 代号翻译 → 排版（小段内紧挨、列表分两级、关键处加粗、选项前写问句、选项间空两行）→ markdown 有语法的就用语法（4.3.2 加：行 × 列的对照写表格、不在代码块里用空格对齐；正文不出现 mermaid 代码块）。改动清单、命令结果、只报进度的汇报不套（4.4.0 起画图规则拆到下一行） | — | ✅ | — |
-| 画图 | **4.4.0 从「解释类回复」拆出**。何时调 `devkit-tool:show-me` 只在这一处，按回答内容判、不分回复类型（解释、判定、核实、方案、可行性、汇报一视同仁），落地 md 文档同样适用：4 个及以上参与方之间的调用 / 消息 / 数据流转、3 步及以上的跨服务先后步骤、3 个及以上分支、方案或改动的改前改后各一张、用户同一话题第二次说没看懂；回复正文不出现 mermaid 代码块 | — | ✅ | — |
+| 画图 | **4.4.0 从「解释类回复」拆出**。何时调 `devkit-readable:show-me` 只在这一处，按回答内容判、不分回复类型（解释、判定、核实、方案、可行性、汇报一视同仁），落地 md 文档同样适用：4 个及以上参与方之间的调用 / 消息 / 数据流转、3 步及以上的跨服务先后步骤、3 个及以上分支、方案或改动的改前改后各一张、用户同一话题第二次说没看懂；回复正文不出现 mermaid 代码块 | — | ✅ | — |
 | 本轮证据（条件） | 本轮用户贴了截图时，附图片绝对路径清单；无图轮次一个字符都不注入 | — | ✅ | — |
 
 **每轮层的选条判据**（新增前先过这两问，两个都"是"才加，否则放会话级）：这条**无 hook 兜底**吗？在真实 session 里**实测被忘过**吗？现有 4 条的依据分别是——`name` 在 `Agent` 的 JSON Schema 里根本不存在（照字段表生成必漏，某 session 实测漏 4 次且第二次距第一次 52 分钟）；受众判定的 `md-audience-declaration.js` 已在 3.0.0 删除、现在毫无兜底；待确认内容三要求违反后用户要反复追问才能拿到可决策信息，返工成本最高；核实类任务的停止条件判据只能猜语义因而不做成 guard（见下方「核实类任务」一节），2026-07-31 实测漏写后两个代理对同一处注释给出相反结论，且它**同时约束主会话自己做的核实**——5.6 只管派出去的那部分，留在会话级会漏掉主会话亲自核实的场景。
@@ -567,6 +566,25 @@
 **注入长度**（基线是 3.35.0，即新增 3.11 之后的值）：`SessionStart` 4782 → **4650**（−132）、`UserPromptSubmit` 2106 → **2125**（+19，每轮自查第 4 条多了 skill 名）、`SubagentStart` 4714 → **4633** / 3877 → **3801**。这是当前值。
 
 **未做**：本轮没有跑 A/B 评测。风险在于 3.34.0 评测里「跨服务调用说明」12/12 的遵循度来自 3.10 正文直接在场，改成「先调 skill」后多了一跳，模型可能跳过调用直接写字。若实测出现漏画，先加强 3.10 的指路措辞，再考虑把 mermaid 图种映射内联回来。
+
+### 5.0.0 精简：删 `bash-guard`、task-keeper 专属判据与老版本 GitLab 链接核对，子代理版 3.7 自足
+
+**起因**：用户 2026-12-10 精简拍板，决定记录在仓内 `.scratch/plugin-slim/decisions.md`。`devkit-agent-browser`、`devkit-task-keeper`、`devkit-worktree-flow`、`devkit-omp` 删除，`devkit-ultraverify` 并入 `devkit-second-opinion` 的证伪模式；本插件里只为它们服务的部分随之删除或改指新落点。另修两处：老版本 GitLab 链接核对属公司专用，迁往 `radnove-core`（Q24）；子代理版 3.7 引用了子代理拿不到的 3.14（Q23④）。
+
+**改了什么**：
+
+- 删 `hooks/guards/bash-guard.js`（只剩 `agent-browser` 启动四护栏）、只服务它的 `hooks/lib/shell-parse.js`、`hooks.json` 的 `PreToolUse:Bash` 挂载，以及 `test/guard-verify.js` 里它的用例（含「裸 `cd` 不再由 bash-guard 拦」那条反向断言）。注入文本六章的 `Bash` 条目改为只讲 cwd 纪律、指向 `devkit-cd-blocker`；末句「三道闸」改「各道闸」。第三章改为「（已删除）」存根，保留 3.26.0 拆分 cd 的动因。
+- `guards/agent-dispatch.js` 删 task-keeper 专属判据：keeper 固定档、带 4 位短哈希的 name、队列前缀 description，第二层 `debug-fixer-*` 的 model / name / 全中文 description 校验，keeper 与 fixer 的自动补名分支，以及只服务 fixer 判据的 `guards/traditional-simplified-forms.js`。其余 check 保留原编号。check 8（身份词）的示例与回归改用 `caveman:cavecrew-*`。
+- 每轮注入删去「派 `devkit-task-keeper` 的 keeper / `debug-fixer-*`」半句；`references/agent-dispatch.md` 删 5.4.5 与 5.2 末条，`references/guard-boundaries.md` 的 `Agent` 条目改写成现有判据。
+- 删 `hooks/gitlab-dash.js`、`stop-audit.js` 的 3e 一路（`DEVKIT_GITLAB_LEGACY_HOSTS` 开关随之失效）及其回归用例。
+- 子代理版 3.7 的「含义按 3.14 加「」摘原文链出处」改为自带做法：「含义加「」逐字摘原文并链到出处，找不到定义写「AI 理解：」加 ≤20 字的理解」。主会话版逐字不变。
+- 现状描述改指新落点：`references/conduct.md`、`references/expression.md` 去掉 `devkit-worktree-flow` 的例子；`stop-fact-audit.js` 的冷审改指 `devkit-second-opinion:second-opinion` 的证伪模式；卡点那路判定提示词去掉 `keeper` 这个例子；`references/conduct.md` 的「正文答复不是机械授权」去掉 `devkit-worktree-flow` 主分支拦截这个例子与随它成立的「默认引导进 worktree」「Codex 下改认正文同意」两句，原则保留；两份 `plugin.json` 的 description「3 道硬拦」改「1 道硬拦」。
+
+**注入长度**（golden，路径占位为 `<PLUGIN_ROOT>`）：`SessionStart` 5187 → 5140，`UserPromptSubmit` 3488 → 3438，`SubagentStart` 4723 → 4687（可派发的 agent 类型）/ 3959 → 3923（`Explore` 或 `Plan`）。`SessionStart` 改前已超 5000 自律线，本版只减不增。
+
+**验证**：`test/guard-verify.js` 100/100、`test/stop-audit-verify.js` 280/280、`test/compact-agent-status-verify.js` 26/26、`test/codex-host-verify.js` 16/16；golden 重新生成，diff 只有六章 `Bash` 条目、「各道闸」、每轮层的指路半句与子代理版 3.7 四处。
+
+**引用改到 `devkit-readable`（Q26）**：`devkit-clickable-paths`、`devkit-readable-citations`、`devkit-insight`、`devkit-svg-diagram`、`devkit-excalidraw-diagram` 与 `devkit-tool` 的 `show-me`、`diagram-types` 合进新插件 `devkit-readable`。每轮注入「画图」与六章 `Write` / `Edit` 条目改指 `devkit-readable:show-me`，「未装 devkit-tool 时」改「未装 devkit-readable 时」；`write-guard.js` 检查三的提醒改指 `devkit-readable:show-me`，默认画法写成 `devkit-readable:svg-diagram`（点名 Excalidraw 用 `devkit-readable:excalidraw-diagram`），判据正则按 skill 名子串匹配、新命名空间照样命中，不用改；`stop-audit.js` 注释、`references/expression.md`、`references/guard-boundaries.md`、本 README 第一章同步改名，`test/guard-verify.js` 的画图技能 fixture 改用新命名空间。`CLICKABLE_PATHS` 开关名不变。golden 重新生成，diff 只有 show-me 的命名空间与「未装 devkit-readable」。
 
 ### 4.41.1 `zh-disambiguate` 删去 spec-analyze 调用路径
 
@@ -1625,7 +1643,7 @@ haiku 在两版措辞间只是把错误从一侧挪到另一侧；sonnet 误拦�
 
 **触发条件**：`tool_name` 是 `Agent`。注意**不匹配旧工具名 `Task`**——旧名环境下的 `tool_input` 可能压根没有 `name` / `model` 字段，强制校验会造成永久性误拦，fail-open 优于误伤。
 
-### 拦什么：13 项结构校验，多条一并列出
+### 拦什么：7 项结构校验，多条一并列出
 
 这类问题往往同时出现好几个（`name` 前缀不符 + `description` 抄 prompt + 超长），`findings` 聚合成一条 reason 一次报清，才能一次改对：
 
@@ -1640,18 +1658,10 @@ haiku 在两版措辞间只是把错误从一侧挪到另一侧；sonnet 误拦�
 
 | 7 | `subagent_type` 含冒号（插件专用 agent）而 `name` 不含它的任一身份词 | **3.12.1 加**。在飞面板只渲染 `name`、**不渲染 `subagent_type`**，于是 `name="sonnet-dbg-open-audit"` + `subagent_type="devkit-task-keeper:debug-keeper"` 这组派发在面板上完全看不出派的是 keeper，用户找不到自己刚被托管的那条队列（2026-08-03 真实事故）。判据是纯子串包含：取冒号后 slug → 拆 ASCII 词 → 滤掉 `GENERIC_IDENTITY_WORDS`（`agent`/`use`/`main`/… 这些不携带身份的通用词）→ 要求 `name` 小写化后含**任意一个**。内建 `Explore`/`Plan`/`general-purpose` 不校验（权限差别不是常驻身份）；slug 的词被黑名单滤空时整条跳过（`foo:use`），fail-open。`autoName()` 同步加了身份词前置，避免自动补出一个 guard 自己不放行的名字 |
 
-| 8 | `subagent_type` 的 slug 是 `debug-keeper` / `chore-keeper` 而 `model` 不等于该 kind 钉死的那一档（`debug`→`opus`、`chore`→`sonnet`） | **3.13.0 加；3.27.0（2026-08-18）用户拍板把单一固定档拆成按 kind 分叉**——`chore-keeper` 降为 `sonnet`（台账登记、归档、收尾是机械杂务，没有需要 opus 的因果链深度），`debug-keeper` 仍是 `opus`。判据是**等值**而不是「不低于」：给 `chore-keeper` 派 `opus` 同样被拦，否则档位只升不降，降档等于没降。三个按 kind 变化的值（`model` / name 身份段 / description 前缀）合并进一张 `KEEPER_SPECS` 表，加一个新 keeper 只改一处。以下是 3.13.0 的原始记录，除「两个 keeper 同档」这一点外逐条仍成立。这两个 keeper 在自己的定义文件里已写 `model: opus`（`devkit-task-keeper/agents/debug-keeper.md:5`），但 `Agent` 工具的 `model` 参数**优先级高于 agent frontmatter**（工具描述原文 "Takes precedence over the agent definition's model frontmatter"），主会话显式传 `sonnet` 就把它顶掉了；而「keeper 固定 opus」这条规则只写在 `tk-debug` / `tk-chore` 两个 SKILL.md 正文里，task-keeper 每轮注入的 TRIAGE 文本（`hooks/lib/keeper_routing.py:73`）压根没提 `model`——主会话没先调那个 skill 就读不到它，只读到本插件的三档标尺「没 `opus` 触发信号就留在 `sonnet`」。2026-08-03 事故：会话 `8477c246` 派出 `{"name":"sonnet-debug-keeper-085","model":"sonnet","subagent_type":"devkit-task-keeper:debug-keeper"}`，前七项 check 全过（前缀与 `model` 一致、含身份词 `keeper`），档位静默落在 `sonnet`。判据是完整锚定正则 `/(^|:)(debug|chore)-keeper$/` + `model` 与 `'opus'` 的等值比较，两个都是确定字段。**这不是 3.0.0 删掉的那条档位判据**——那条扫 prompt 里的「不变量」「根因」猜任务难度，这条只看 `subagent_type` 是不是那两个固定档类型。**白名单式枚举**：第三方 keeper-like agent（`foo:queue-keeper`）不在表内、不牵连，加成员要显式改 `KEEPER_SLUG_PATTERN` 与 `KEEPER_SPECS`，不做"含 keeper 就算"的模糊匹配。假阳性面是「故意降档跑 keeper」，本 guard 不给逃生舱（只能 `AGENT_DISPATCH_GUARD=off`）——用户拍板时明确选 deny 而非 ask，口径是"keeper 降档没有正当理由"；日后若出现真实需求，正确处置是整条降级为 ask，不是加咒语 |
-| 9 | `subagent_type` 的 slug 是 `debug-keeper` / `chore-keeper` 而 `name` 不满足 `^<档位>-<身份段>-[0-9a-z]{4}$`（即 `opus-debugger-xxxx` / `sonnet-chore-xxxx`） | **3.14.0 加，2026-08-04 改判据，3.27.0（2026-08-18）用户拍板换名**——两个前段现在都取自 `KEEPER_SPECS`，不再从 `subagent_type` 的 slug 现推：档位段跟着上一条的分叉走，身份段用表里登记的 `debugger` / `chore`。旧形态 `opus-debug-keeper-5a1b` 里那个 `-keeper` 段对读面板的人零信息量，故去掉；`subagent_type` 本身**不改**（它是 `SubagentStart` matcher 的键、也是 task-keeper 登记表反推 kind 的依据，改它的波及面远大于换一个显示名），所以 slug 与身份段之间需要一张显式映射表。旧形态现在会被 deny，回归用例见 `test/guard-verify.js` 的「换名前的旧形态必须拦」。以下是 3.14.0 的原始记录。与第 7 项不是一回事：第 7 项只防遗忘、随便塞个身份词即可过闸；这条要求 name 落在固定前缀 + 4 位小写字母数字短哈希的形态里，因为唤醒方是**照文档拼名字**而不是照面板抄名字。2026-08-03 事故（会话 `8477c246`）：keeper 被派成 `sonnet-debug-keeper-085`，38 分钟后主会话按 `agents/debug-keeper.md:31` 写的固定名 `debug-keeper` 唤醒，`SendMessage` 返回 `No agent named 'debug-keeper' is reachable.`，随后它直接又派了**第二个** debug-keeper 实例——同一会话里两个实例先后持有 `.keeper/<交付id>/debug/` 的独占写权限，单一写者模式失效。3.14.0 最初的判据是把 name 钉死成逐字相等的固定三段名 `opus-debug-keeper`，但这条本身埋了新坑：同一会话内前一个 keeper 实例结束后，若后来者又派成逐字相同的固定名，`SendMessage` 的 latest-wins 寻址规则会让"占名"本身变得不可靠——旧实例的名字被新实例顶掉，唤醒方无法分辨这次唤到的是哪一个。2026-08-04 改为要求 name 带 4 位短哈希后缀（如 `opus-debug-keeper-4bb6`），逼"名字不可预测"这个事实被强制暴露出来：唤醒方**必须**先读登记文件才能拿到当前有效的 name，机制不会退化成"记得住固定名就不用读"的可选项。登记文件由 `task-keeper` 插件新增的 `PreToolUse(Agent)` hook 写：命中 keeper 类 `subagent_type` 时把本次实际用的 name 落进 `.keeper/<交付id>/.keeper-instance.json`（形如 `{"debug":{"name":"opus-debug-keeper-4bb6","ts":"<ISO8601>"}}`），主会话唤醒前先读它，读不到才首次派发。判据是完整锚定正则 `^opus-<slug>-[0-9a-z]{4}$`，前缀部分仍是确定字段比较，只有后 4 位是形态匹配。**覆盖边界（如实记录，不再写"零误判"）**：假阴性面是"AI 可以随便编 4 个字符而不是真的取哈希"——判据只能校验形态、校验不了随机性，但这是可以接受的：本 guard 真正要防的是"同名撞车导致 `SendMessage` 寻址混乱"，任意 4 位后缀（哪怕是编的）都能防住这一点；防不住的是"AI 故意每次编同一个后缀"，但那属于蓄意绕过纪律，不是本 guard 该拦的范畴。假阳性面是合法的 4 位小写字母数字后缀，无已知误杀。`autoName()` 同步改为对 keeper 补出带哈希的名字（复用与非 keeper 分支相同的 `shortHash()` 输入口径），`allowWithName()` 的提示文案也同步改写——避免又一处「效力与描述各自漂移」 |
-| 10 | `subagent_type` 的 slug 是 `debug-keeper` / `chore-keeper` 而 `description` 正文（strip 掉 `[模型名]` 前缀后）不以 `<kind> 队列` 起头 | 常驻 keeper 的面板描述必须保留 `debug 队列` / `chore 队列` 前缀；判据仅查精确 type 与 description 正文，前缀之后不解释任务语义。 |
-| 11 | 精确 `devkit-task-keeper:debug-fixer-easy` / `medium` / `hard` 的 `model` 不分别等于 `sonnet` / `opus` / `fable` | 第二层 debug fixer 的 Human 明示特例。判据只查本次 input 的精确 `subagent_type` 与 `model`：easy=sonnet、medium=opus、hard=fable；不扫描 prompt 判断任务像不像 fixer。此 `hard=fable` 首用例外不扩展到普通 Agent，普通 Agent 仍须同一任务 `opus` 完整跑至少两轮无进展。 |
-| 12 | 上述精确 fixer 的 `name` 不满足 `^<该 type 的 model>-debug-[0-9a-z]{4}$` | model、type、name 三字段一一绑定：`sonnet-debug-xxxx` / `opus-debug-xxxx` / `fable-debug-xxxx`。中段只能为 `debug`，故第一层的 `debugger` 不会混入第二层。 |
-| 13 | 上述精确 fixer 的 `description` 非全串简体中文任务摘要、超过 15 个 JS code point、带模型标签或以 `debug 队列` / `debugger 队列` 起头 | 允许必要的 `DBG-024` 与常用中文标点，且必须含汉字，故纯英文拒绝；使用 `Array.from(description).length` 按 code point 而非 UTF-16 code unit 计数。对含明确简繁差异的字形，内置 OpenCC `TSCharacters.txt` 的 3203 个「传统源字不属于简体目标字列表」单字表逐 code point 拒绝，例如 `修復登入` 拒绝、`修复登入` 放行；简繁共用字（如 `乾`、`著`）不拒绝。普通 Agent 的 ASCII 或繁体 description 仍走一般规则并放行。 |
+表里 7 项之外，曾有 6 项只校验 `devkit-task-keeper` 的 keeper 与第二层 debug fixer（固定档、带 4 位短哈希的 name、队列前缀与全中文 description），随该插件删除一并移除，见「5.0.0」一节。
 
-**判据精度：不要再写成"零误判"。** 新增的第 11–13 项只取本次 `Agent` input 的精确
-`subagent_type`、`model`、`name`、`description` 与长度：不扫描 prompt，不推断任务身份。第 13 项的
-字符白名单是明确边界：允许汉字、`DBG-数字`、数字及常用中文标点，要求至少一个汉字；故能人工复核
-「为什么英文拒绝、为何 `修DBG-024分类归属` 放行」。第 5 项仍是唯一近似判据：它靠正文开头句式猜测
-角色设定，词表只减不增。
+**判据精度：不要再写成"零误判"。** 各项只取本次 `Agent` input 的字段与长度，不扫描 prompt、
+不推断任务身份。第 5 项是唯一近似判据：它靠正文开头句式猜测角色设定，词表只减不增。
 
 **3.6.0 整条移除的 prompt-prefix-overlap 检查**（原第 6 项，常量 `LEAK_MATCH_MIN = 20`：`description` 正文与 `prompt` 开头逐字重合 ≥20 字符即判抄袭）：移除原因不是"阈值不合适"，而是**判据前提不成立**。合法的 `description` 本来就写任务目标，而本仓派发 prompt 的第一段恰是 `【目标】` 且写的是同一件事，两者开头天然重合——它命中的是"写得规范"，不是"抄了 prompt"。真正要防的提示词泄露由第 5 项承担。
 
@@ -1710,7 +1720,7 @@ haiku 在两版措辞间只是把错误从一侧挪到另一侧；sonnet 误拦�
 
 注意 `description` 那条 hint 现在写的是「只写"这个子代理在做什么"」，**不再出现"不带 `[模型名]` 前缀"的措辞**（`agent-dispatch.js:369`）——3.4.0 起前缀是软放宽的：省略是推荐写法，写了也不拦，但会一并算进第 6 项那 60 字符的预算里。
 
-这道门禁**默认开启且全局生效**：其他插件或 skill 内部派发 subagent 时（如 `devkit-omp` 的强制委派、各类 spec 工作流），若它们不遵守本插件的命名规范，同样会被拦下来。这是**预期行为**——规范要统一才有意义——但如果它挡住了你必须跑的既有工作流：
+这道门禁**默认开启且全局生效**：其他插件或 skill 内部派发 subagent 时（如各类 spec 工作流），若它们不遵守本插件的命名规范，同样会被拦下来。这是**预期行为**——规范要统一才有意义——但如果它挡住了你必须跑的既有工作流：
 
 ```bash
 AGENT_DISPATCH_GUARD=off   # 大小写不敏感，设为 off 即整条门禁放行
@@ -1725,13 +1735,11 @@ AGENT_NAMING_GUARD=off     # 1.11.0 起沿用的旧名，继续有效
 
 ---
 
-## 三、拦截：`bash-guard` 守 `agent-browser` 的启动边界
+## 三、（已删除）`bash-guard` 守 `agent-browser` 的启动边界
 
-`PreToolUse` + matcher `Bash`。3.26.0 起本 guard 只做一件事：查 `agent-browser` 启动类子命令的四护栏。
+3.0.0 由 `block-cd.js` + `agent-browser-launch.js` 合并而成；3.26.0 拆走 cd 那半（见本章末「3.26.0」一节）；剩下的 `agent-browser` 启动四护栏随 `devkit-agent-browser` 插件删除，整个文件连同只服务它的 `hooks/lib/shell-parse.js` 一并删除（用户 2026-12-10 精简拍板，见「5.0.0」一节）。原判据、103 条实测覆盖面与已知不覆盖的写法在 git 历史里：`git log -- plugins/devkit-discipline/hooks/guards/bash-guard.js`。
 
-```text
-[L1-BLOCKER] tool=Bash check=bash-guard finding="agent-browser open 缺鉴权机制;headless 下人类无法中途登录授权" hint="启动前先向用户索取账密/token/cookie 并注入:--headers ... 或 --profile <持久化目录> ...;详见会话开头注入的浏览器自动化规则"
-```
+`Bash` 的 cwd 纪律仍在注入文本六章：写 Bash 一律 `(cd /abs/path && cmd)` / `git -C <path> <cmd>` / 全绝对路径；裸 `cd` 的机械拦截归 `devkit-cd-blocker`。
 
 ### 3.27.0：3.1 补一句「标识符读不出语义时去查它的注释」
 
@@ -1749,76 +1757,11 @@ AGENT_NAMING_GUARD=off     # 1.11.0 起沿用的旧名，继续有效
 
 **动因是两条约束在一条真实路径上顶死**：从 worktree 会话改主仓的常驻产物时，写侧约束要求先 `cd` 到主仓，而 cd 判据把独立 `cd` 判为阻断、它给的两种改法（绝对路径 / 子 shell）**在定义上都不改变会话 cwd**——两条都成立、交集为空。这不是判据 bug，是两条规则的适用范围真的撞上了。合并在一个 hook 里时想关掉 cd，只有两条路：连 `agent-browser` 四护栏一起关，或停掉整个纪律注入插件。拆出来之后，撞上顶死的项目单独停用 `devkit-cd-blocker` 即可，其余约束不受影响。
 
-**代价如实记住**：`Bash` 现在有两道闸（本 guard + `devkit-cd-blocker` 的 `cd-guard.js`），两个插件同装时同一条命令的两类违规**不再一次报清**，AI 可能改完一处才看见另一处。这正是 3.0.0 收敛挂载拓扑要消除的多轮往返——上面那张拓扑表里「一个对象只有一道闸」在 `Bash` 上因此有了例外（3.24.0～4.10.0 期间还有另一个例外 `probe-throttle`，4.11.0 已删）。换到的是可单独停用。
+**代价如实记住**（3.26.0～4.41.1 期间成立；`bash-guard.js` 删除后 `Bash` 上只剩 `devkit-cd-blocker` 一道闸）：`Bash` 当时有两道闸（本 guard + `devkit-cd-blocker` 的 `cd-guard.js`），两个插件同装时同一条命令的两类违规**不再一次报清**，AI 可能改完一处才看见另一处。这正是 3.0.0 收敛挂载拓扑要消除的多轮往返——上面那张拓扑表里「一个对象只有一道闸」在 `Bash` 上因此有了例外（3.24.0～4.10.0 期间还有另一个例外 `probe-throttle`，4.11.0 已删）。换到的是可单独停用。
 
 **纪律与拦截分属两处**：`cwd 干净`这条纪律仍在本插件的注入文本里（六章 `Bash` 条目）——写 Bash 一律 `(cd /abs/path && cmd)` / `git -C <path> <cmd>` / 全绝对路径。停用 `devkit-cd-blocker` 只去掉机械拦截，不去掉纪律。
 
-`test/guard-verify.js` 里留了一条**反向断言**：裸 `cd` 必须已经不被本 guard 拦。少了它，哪天 cd 判据被误合回来就没人发现，两个插件会对同一条命令各拦一次。
-
-### `agent-browser` 判据的真实覆盖面（3.6.0 按 103 条实测 payload 如实改写）
-
-3.6.0 前这里写的是「由 `hooks/lib/shell-parse.js` 逐字符切分后**精确定位**……没有"猜意图"的成分」。2026-07-31 的审计跑了 103 条真实 payload 打真 guard，**"精确"二字被证伪**。如实表述是：
-
-命令名按 basename 匹配（跳过 `VAR=值` 前缀，接受 `npx` / `bunx` / `pnpm dlx` 与 `/usr/local/bin/agent-browser` 这类绝对路径）、子命令取 tail 里第一个位置参数并在已知词表内匹配、鉴权与边界 flag 在**该次调用自己的 tail 内**判定。词表命中与参数存在性确实是确定判定，但"这条命令是不是在调 agent-browser"仍是形态推断。
-
-它是**提醒**，不是**保证**。仍然值得存在的理由不是判据完美，而是拦截文案里给了可照抄的模板（见下方 §3.5.0 那处正向对照）；未覆盖清单列在下面的 Known Limitation 里，别把"没被拦"读成"没问题"。
-
-### 四护栏：`agent-browser` 启动——headless 默认下的监督替代
-
-**沿革**：3.6.0 前本检查强制 `--headed` + `--profile`，起因是 2026-07-20 D-001 verify 事故——AI 用 headless 起 Chrome for Testing 复现前端问题，用户看不到窗口、只看到权限申请弹窗，质疑"你现在是创建了一个 headless 的 chrome 实例吗？"。**3.7.0 应产品要求改为默认 headless**：用户接受 headless 作为常态，但要求用四道新机制替代"看到窗口"提供的监督。
-
-| 护栏 | 判据 | 处置 |
-|------|------|------|
-| ①鉴权前置 | 启动类子命令且 tail/env 无 `--profile`/`--state`/`--headers`/`--restore` 任一持久化鉴权方式 | **阻断**（headless 下人类无法中途授权） |
-| ②实例上限 4 | 启动类子命令时同步 `agent-browser session list`，活动实例 ≥4 | **阻断**（agent-browser 无内置并发上限，须外部节制） |
-| ③登录态复用 | 并入①——缺鉴权判据已覆盖"无 --profile"情形 | 同① |
-| ④安全边界 | tail 无 `--allowed-domains` 且无 `--content-boundaries` | **仅提醒**（不阻断，避免过度拦截纯公开页任务） |
-
-> 完整使用指南（鉴权注入四法、AI Testing profile 创建、snapshot 工作流、反检测）见本市场独立插件 `devkit-agent-browser` 每会话开头注入的「浏览器自动化」规则。本节只讲 guard 判据。
-
-判定顺序（沿用 3.6.0 的逐片段独立判定）：切出顶层片段 → 在片段的**命令名位置**认出 `agent-browser`（跳过 `VAR=值` 前缀，接受 `npx` / `bunx` / `pnpm dlx` 转发，命令名按 basename 比对因而 `/usr/local/bin/agent-browser` 也算）→ tail 里含 `--help` / `-h` / `--version` / `-V` 直接放行 → 取 tail 第一个位置参数当子命令，属于**启动类**才继续 → 四护栏逐一判定（①②阻断、④提醒）。
-
-| 启动类子命令 | 说明 |
-|--------|------|
-| `open` | 打开新页面/新实例 |
-| `connect` | 连接并拉起实例 |
-| `chat` | 仅当后面接了 URL 位置参数才算启动；纯 REPL 模式不拦 |
-
-**探测/后续操作类子命令一律放行**：只读探测（`skills` `doctor` `install` `upgrade`）、生命周期无关（`close` `mcp` `dashboard` `session` `plugin` `auth` `profiles` `confirm` `deny`）、后续操作类（`snapshot` `click` `fill` `type` `screenshot` `eval` `network` `tab` 等一整套）。
-
-正确调用示例（3.7.0：默认 headless，无需 `--headed`）：
-
-```bash
-# 带持久化 profile（满足①③），默认 headless
-agent-browser --profile "/Users/<user>/Library/Application Support/Google/Chrome/Profile 1" open https://example.com
-# token 注入（满足①，origin 作用域）
-agent-browser open https://api.example.com --headers '{"Authorization":"Bearer <token>"}'
-# 环境变量等价
-AGENT_BROWSER_PROFILE=/tmp/ab-profile agent-browser open https://example.com
-# 纯隔离测试场景（临时 profile 满足硬要求）
-agent-browser --profile "$(mktemp -d)" open https://example.com
-# 推荐再带安全边界（满足④，消除提醒）
-agent-browser --profile /p --allowed-domains "example.com" --content-boundaries open https://example.com
-```
-
-#### 护栏②的实现：`session list` 计数
-
-agent-browser **无内置并发上限**（官方已确认），`--session` 只做隔离不做计数。guard 在每次启动类子命令时同步 run `agent-browser session list`，正则数顶层条目（`->` 开头的行），≥4 即拦。CLI 未装 / daemon 未起 / 超时 / 输出无法解析 → 返回 -1 → **放行**（不因工具未装而误拦，沿用"未知即放行"方向）。测试用环境变量 `WD_AB_INSTANCE_COUNT=<整数>` 桩注入确定值。
-
-#### 沿用 3.6.0 的工程改进
-
-3.7.0 未改这些（仍生效，仅记要点）：
-
-- **逐片段独立判定**，不跨片段共用结果——修掉了"口令退化"（`echo --profile /p; agent-browser open https://x` 不再被另一片段的 `--profile` 满足）。
-- **命令名按 basename 匹配**，认 `npx`/`bunx`/`pnpm dlx` 前缀与绝对路径 `/usr/local/bin/agent-browser`。
-- tail 含 `--help`/`-h`/`--version`/`-V` 直接放行；`--profile=""` 视为空值（tokenize 后首字符是 `-`，需再剥一次引号）。
-- 环境变量前缀 `AGENT_BROWSER_PROFILE=<非空值>` 等可替代对应 flag（3.7.0 扩展为 `AGENT_BROWSER_PROFILE`/`HEADERS`/`STATE` 三者任一非空即满足①）。
-
-#### Known Limitation：间接调用与未知子命令一律放行
-
-三类已知不覆盖，写在 `hooks/guards/bash-guard.js:29-34`：
-
-命令替换与变量间接调用——`$(which agent-browser) open https://x.com`、`AB=agent-browser; $AB open https://x.com`，命令名位置上的 token 不字面等于 `agent-browser`，认不出来。**不在词表里的子命令一律放行**——这是有意选择的方向（未知即放行，避免把 CLI 新增的普通子命令误拦），代价是 agent-browser 日后新增启动类子命令时，本判据会**静默失效**、没有任何报错。白名单里的 `read <URL>` 等子命令在 daemon 不存在时会**自行拉起一个 headless 实例**，3.7.0 后这不再是问题（默认就是 headless），但它仍绕过①②④三道护栏。
+`test/guard-verify.js` 里曾留一条**反向断言**：裸 `cd` 必须已经不被本 guard 拦。`bash-guard.js` 删除后本插件不再挂 `Bash`，这条断言随之删除。
 
 ---
 
@@ -1993,38 +1936,17 @@ node ${CLAUDE_PLUGIN_ROOT}/hooks/guards/agent-dispatch.js
    ↓    AGENT_DISPATCH_GUARD=off 或 AGENT_NAMING_GUARD=off → 放行（总开关）
    ↓    tool_name 不是 Agent → 放行（不匹配旧名 Task，避免永久误拦）
    ↓    subagent_type ∈ {fork, statusline-setup, output-style-setup} → 放行
-   ↓  13 项结构校验，聚合所有 finding：
+   ↓  7 项结构校验，聚合所有 finding：
    ↓    model 显式且合法 / name 前缀符 model（分隔符 - 或 _）·满足原生正则
    ↓    description 必填且有正文（不要求 [模型名] 前缀，3.4.0 起软放宽；[haiku] 报错）
    ↓    description 正文非角色设定句 / 原始串 ≤60 字符（前缀也算进去）
    ↓    name 含 subagent_type 冒号后 slug 的身份词（插件专用 agent）
-   ↓    debug/chore-keeper 专项：model 按 kind 钉死（debug=opus / chore=sonnet）、
-   ↓    name 钉「<档位>-<身份段>-4位短哈希」、
-   ↓      description 要求以「<kind> 队列」起头（3.25.0 起，之后接本批摘要）
    ↓    有 finding → deny（model 非法时额外附完整路由表）
    ↓  只缺 name（其余全过）：
    ↓    autoName() = <model>-<description ASCII 词或 subagent_type>-<短哈希 4 位>
    ↓      短哈希输入 = prompt + '|' + description + '|' + slug（3.6.0 补 description）
    ↓    → 输出 updatedInput 补名 + additionalContext 告知，不带 permissionDecision
    ↓  全过 → 放行
-```
-
-**拦截 hook**（`hooks/guards/bash-guard.js`）
-
-```text
-PreToolUse（Bash 工具调用前）
-   ↓
-node ${CLAUDE_PLUGIN_ROOT}/hooks/guards/bash-guard.js
-   ↓  读 stdin 的 tool_input.command（3.26.0 起不再读 cwd —— 那是 cd 判定要的，已拆走）
-   ↓  命令里没有 agent-browser 字样 → 直接 exit 0
-   ↓  逐片段在命令名位置定位 agent-browser（跳 VAR=值；npx/bunx/pnpm dlx；
-   ↓            按 basename 比对）→ tail 含 --help/-h/--version/-V 则跳过
-   ↓    tail 第一个位置参数不属于启动类（open/connect/带 URL 的 chat） → 跳过
-   ↓    护栏①缺鉴权（tail/env 无 --profile/--state/--headers/--restore 任一）→ 记 finding
-   ↓    护栏②实例超限（agent-browser session list 数 ≥4；CLI 不可用则跳过）→ 记 finding
-   ↓    护栏④缺安全边界（无 --allowed-domains/--content-boundaries）→ 仅记 hint，不阻断
-   ↓  有阻断类 finding → exit 2 阻断（stderr 一次输出全部 finding + hint）
-   ↓  无 finding → exit 0 放行
 ```
 
 **事后提醒 hook**（`hooks/guards/write-guard.js`）——注意 exit 2 在 `PostToolUse` 上**不回滚、不停轮**，只把 stderr 喂回给 Claude
@@ -2073,11 +1995,9 @@ node ${CLAUDE_PLUGIN_ROOT}/hooks/guards/write-guard.js
 
 ### 与其他插件的关系
 
-- 与 `devkit-omp` 插件互补：`devkit-omp` 的 `orchestrator-protocol-remind.js` 注入 omp 编排协议（强制委派 omp 子代理），本插件注入通用工作纪律（覆盖 Claude 原生 Agent 工具）——二者可并行启用。
-- 与 `devkit-cd-blocker` 插件：**独立 `cd` 拦截 3.26.0 从本插件迁出到它那里**，动因（两条约束顶死时需要一个开关）与代价（`Bash` 变成两道闸）见第三章末。`hooks/lib/shell-parse.js` 在两个插件里各有一份**物理副本**——插件之间不能 `require` 对方的路径，各自装在独立的 plugin 缓存目录下、路径不可预测且版本可能不同。两份**导出面已经不同**（本插件只留 `splitSegments` / `tokenize` / `stripQuotes`，那边只留 `splitSegments` / `stripSubshells` / `stripHeredocs`），**不要"顺手统一"**；改了共有函数则手动同步，改完两边各跑一次自己的回归套件。
-- cd 检查的完整迁移链路：原本在 `devkit-core`（现已更名 `devkit-tool`）的 `block-cd.js` → 本插件 1.3.0 迁入并在 3.0.0 并进 `bash-guard.js` → 3.26.0 迁出到 `cd-blocker`。`devkit-tool` 自 5.1.0 起不再内置任何 hook。1.3.0 同批删除的 `guard-full-read.js`（大文件全文读取拦截）因与「精确读文件」注入纪律重复，未一并迁入。
+- 与 `devkit-cd-blocker` 插件：**独立 `cd` 拦截 3.26.0 从本插件迁出到它那里**，动因（两条约束顶死时需要一个开关）见第三章末。本插件不再挂 `Bash`，`Bash` 上的机械拦截只有它那一道。
+- cd 检查的完整迁移链路：原本在 `devkit-core`（现已更名 `devkit-tool`）的 `block-cd.js` → 本插件 1.3.0 迁入并在 3.0.0 并进 `bash-guard.js`（已删除）→ 3.26.0 迁出到 `cd-blocker`。`devkit-tool` 自 5.1.0 起不再内置任何 hook。1.3.0 同批删除的 `guard-full-read.js`（大文件全文读取拦截）因与「精确读文件」注入纪律重复，未一并迁入。
 - `write-guard.js` 与另一个插件 `quality-lint` 的 md 200 行检查是同类思路（`PostToolUse` 上挂 Write/Edit、`[L1-BLOCKER]` 输出格式）但各自独立实现——两个插件归属不同、不互相依赖。**关于两者效力等级是否相同，本仓无法核实**：2026-07-31 全盘检索时本机未安装 `quality-lint` 插件本体（只在若干项目里留下 `.quality-lint-state.json` 状态文件），既读不到它的源码也读不到它的 README。若那边的文案写的是"拦截"而实现同样挂在 `PostToolUse`，就与本插件 3.6.0 修掉的是同一类效力虚高，值得那边自己核一次——但这句只是推断，不是本仓验证过的结论。
-- `bash-guard.js` 的 agent-browser 检查管四道护栏（①鉴权 ②实例上限 ④安全边界提醒），不涉及浏览器自动化能力本身；怎么用对见独立插件 `devkit-agent-browser` 每会话开头注入的「浏览器自动化」规则。本插件只在缺鉴权 / 实例超限时硬拦，不管值本身是否合法（如 `--profile` 指向哪个目录走各会话 memory / CLAUDE.md 约定）。
 - 与 output style 类插件（`devkit-style-wenyan` / `devkit-style-plain-talk` / `devkit-style-adhd`）：判据是「换一种语体，这条还成立吗」，成立的归本插件、风格插件只留指针。3.37.0 起问法、回复骨架、名词来源、七章都在本插件，停用任何风格插件不影响它们；风格插件只定语体与四要素用段落还是清单。
 - 钉钉 dws CLI 写授权由 `radnove-core` 插件的 `pre-tool-use-dws-write.sh` 承担（`permissionDecision: "ask"`），本插件不再重复注入。
 
@@ -2089,8 +2009,8 @@ node ${CLAUDE_PLUGIN_ROOT}/hooks/guards/write-guard.js
 plugins/devkit-discipline/
 ├── .claude-plugin/plugin.json          # Claude Code 清单（不含 hooks）
 ├── .codex-plugin/plugin.json           # Codex 清单（不含 hooks）
-├── hooks/hooks.json                    # hook 注册（3 个注入脚本 + 4 个 guard + 2 个回合末审查，共 12 处挂载：
-│                                       #   PreToolUse×3 + PostToolUse×1 + 三个注入时机×1
+├── hooks/hooks.json                    # hook 注册（3 个注入脚本 + 2 个 guard + 2 个回合末审查，共 10 处挂载：
+│                                       #   PreToolUse×1 + PostToolUse×1 + 三个注入时机×1
 │                                       #   + UserPromptSubmit 上多挂一个 dispatch-ledger
 │                                       #   + PreCompact、SessionStart:compact 各挂一个 compact-agent-status
 │                                       #   + Stop 挂 stop-audit 与 stop-fact-audit）
@@ -2116,19 +2036,13 @@ plugins/devkit-discipline/
 │   ├── compact-agent-status.js         # 4.2.0：PreCompact 给摘要、SessionStart:compact 给压缩后
 │   │                                   #   上下文各一张后台子代理状态表（扫整份 JSONL 现算）
 │   ├── lib/
-│   │   ├── shell-parse.js              #   命令切分/分词/剥引号（只服务 bash-guard；3.26.0 起
-│   │   │                               #   stripSubshells/stripHeredocs 随 cd 检查搬去 devkit-cd-blocker
-│   │   │                               #   插件那份副本，这里删掉了无消费者的它们）
 │   │   └── prompt-images.js            #   从 UserPromptSubmit payload 提取图片绝对路径（纯函数，
 │   │                                   #   不回读 transcript —— 那是 3.0.0 删掉的误判根源）
 │   └── guards/
-│       ├── agent-dispatch.js           # PreToolUse:Agent —— 13 项结构校验聚合报错；
+│       ├── agent-dispatch.js           # PreToolUse:Agent —— 7 项结构校验聚合报错；
 │       │                               #   只缺 name 时用 updatedInput 自动补名放行；
 │       │                               #   3.31.0 起 deny 时附带 references/agent-dispatch.md
 │       │                               #   的 SEC:agent-call 原文（读不到则只发 finding）
-│       ├── bash-guard.js               # PreToolUse:Bash —— agent-browser 启动四护栏
-│       │                               #   （①鉴权 ②实例上限 ④安全边界），一次报清；
-│       │                               #   裸 cd 那半 3.26.0 已拆去 devkit-cd-blocker 插件
 │       └── write-guard.js              # PostToolUse:Write|Edit —— 源码 >1000 行 / 本项目内
 │                                       #   CLAUDE.md >200 行；事后提醒，不回滚也不停轮
 ├── references/                         # 3.31.0 新增：从常驻注入下沉的形态模板真源。
@@ -2137,16 +2051,14 @@ plugins/devkit-discipline/
 │   ├── agent-dispatch.md               #   SEC:agent-call（可整体照抄的调用 JSON + 六字段表 +
 │   │                                   #   prompt 四段式）/ SEC:naming（命名规范全文）/
 │   │                                   #   SEC:dispatch（五章展开：类型、档位、5.6 六项实证）
-│   ├── guard-boundaries.md             #   SEC:guards（三道闸各自的判据与误杀面全文）
+│   ├── guard-boundaries.md             #   SEC:guards（各道闸的判据与误杀面全文）
 │   ├── expression.md                   #   3.37.0：SEC:ask（正文提问骨架与范例）/ SEC:reply /
 │   │                                   #   SEC:naming / SEC:coherence；不被 guard 读，靠指路
 │   └── conduct.md                      #   3.37.0：七章完整版 SEC:act / SEC:truth / SEC:subagent；4.3.1 加 SEC:script
 ├── test/
-│   ├── guard-verify.js                 # bash-guard / write-guard / agent-dispatch 回归 157 条
-│   │                                   #   （3.26.0 起 cd 用例在 devkit-cd-blocker 插件，这里只留一条
-│   │                                   #   反向断言：裸 cd 必须已经不被 bash-guard 拦）
+│   ├── guard-verify.js                 # write-guard / agent-dispatch / dispatch-ledger 回归 100 条
 │   ├── compact-agent-status-verify.js  # compact-agent-status 回归 26 条
-│   └── stop-audit-verify.js            # stop-audit 与 stop-fact-audit 回归 270 条（判定模型用桩，只测脚本分支、摘录、四路合并、词条核对、后台事实审查）
+│   └── stop-audit-verify.js            # stop-audit 与 stop-fact-audit 回归 280 条（判定模型用桩，只测脚本分支、摘录、四路合并、词条核对、后台事实审查）
 └── README.md
 ```
 
@@ -2156,15 +2068,15 @@ plugins/devkit-discipline/
 
 3.26.0 移出的代码：`bash-guard.js` 的 `checkCd()` 与五个辅助函数（`parseCdTarget` / `normalizePath` / `realpathOrSelf` / `isNoOpCd` / `isBackgrounded`）、`lib/shell-parse.js` 的 `stripSubshells` / `stripHeredocs`（含 `quoteMaskLine` / `findHeredocDelimiters`）——全部搬到 `devkit-cd-blocker` 插件，本插件删掉的是**随之无消费者**的代码，不是精简。
 
+5.0.0 删除的文件：`guards/bash-guard.js`、`lib/shell-parse.js`、`guards/traditional-simplified-forms.js`、`gitlab-dash.js`，原因见「5.0.0」一节。
+
 ## 自定义
 
 - 增删注入条款 / 切换风格 → 编辑 `hooks/working-discipline.js` 里的 `SECTION_*` 数组，每行是 markdown 一行
 - 调整 subagent 派发门禁 → 编辑 `hooks/guards/agent-dispatch.js`：`MODELS` / `EXEMPT_SUBAGENT_TYPES` / `NAME_PATTERN` / `NAME_MAX` / `NAME_PREFIX_SEPARATORS` / `PROMPT_LEAK_PREFIXES` / `DESC_BODY_MAX` / `ROUTING_TABLE`；自动补名的语义来源、哈希输入与长度预算在 `deriveSlug()` / `shortHash()` / `autoName()`，hint 里回显用户输入前先过 `toAsciiKebab()`；临时整体关闭用 `AGENT_DISPATCH_GUARD=off`（旧名 `AGENT_NAMING_GUARD=off` 同样有效）。**`LEAK_MATCH_MIN` 已在 3.6.0 随 prompt-prefix-overlap 检查整条删除**，不要再去找它
 - 调整 `cd` 判定 → **不在本插件**，去 `plugins/devkit-cd-blocker/hooks/guards/cd-guard.js`（3.26.0 拆出，那边有自己的 README 与回归套件）
-- 调整 agent-browser 启动类与白名单子命令 → 同文件的 `LAUNCH_SUBCOMMANDS` / `ALLOWLIST_SUBCOMMANDS`（两者并成 `ALL_KNOWN_SUBCOMMANDS`）/ `HELP_FLAGS` / `URL_PATTERN` / `ENV_ASSIGN_PATTERN`；四护栏判据在 `AUTH_FLAGS` / `AUTH_ENV_PATTERNS`（①鉴权）、`INSTANCE_LIMIT` / `countActiveInstances()`（②实例上限，测试桩 `WD_AB_INSTANCE_COUNT`）、`hasSafetyBoundary()`（④安全边界）
 - 调整行数阈值 / 源码扩展名 / 排除路径 → 编辑 `hooks/guards/write-guard.js` 里的 `SOURCE_LINE_LIMIT` / `CLAUDE_MD_LINE_LIMIT` / `SOURCE_EXTENSIONS` / `GENERATED_PATH_PATTERN` / `GENERATED_NAME_PATTERN` / `RULES_DIR_PREFIX`（3.6.0 起 CLAUDE.md 的排除判据由旧常量 `EXCLUDED_SEGMENT_PATTERN` 那种"路径任意位置包含"改成了这个"项目内相对路径前缀"，旧常量已不存在）
 - 调整截图路径的提取与条件注入 → 改 `hooks/lib/prompt-images.js` 的 `IMAGE_TAG_PATTERN` / `BARE_IMAGE_PATH_PATTERN`，或 `hooks/working-discipline.js` 的 `buildImageEvidence()`
-- 老版本 GitLab 链接核对 → 主机清单走环境变量 `DEVKIT_GITLAB_LEGACY_HOSTS`；路由白名单、单次最多列出条数在 `hooks/gitlab-dash.js` 的 `ROUTES` / `MAX_ITEMS`
 - 调整派发账本的报数时机 → 编辑 `hooks/dispatch-ledger.js` 里的 `MIN_CALLS` / `NUDGE_AT` / `PROBE_LIMIT` / `MAX_BYTES`
 
 > **判据是硬阻断行为的一部分，AI 不得自行修改。** 按仓库规则 `.claude/rules/project/hook-restraint.md` 第 4 条：发现判据有问题**只报不改**，把可复现的输入与实际输出交给用户拍板。
