@@ -123,3 +123,4 @@ Q26 残余不确定已实测（2026-12-10，Claude Code 2.1.340，隔离 CLAUDE_
 | Q35 | b：故障分诊脚本 `sources.py` 撞 1005 时自动 `cred login ops-prod`（timeout=90）的行为保留 |
 | Q36 | 用户改为：删除 radnove 中与 dws 相关的技能与指令（radnove-core:dws 技能、dws 写操作守卫 hook 全套、注入文本里的 dws 规则）；仍以 dws CLI 为工具的技能保留，指向改到官方 dingtalk-* skill。原 Q36 的 a/b 选项作废 |
 | Q36 修订 | 用户 2026-12-10 看到「删闸后群发、删文档不再强制弹窗」的提醒后答「那不能删除，要想办法把这部分还原回来」：钉钉写操作确认闸（pre-tool-use-dws-write.sh 一套）还原并补认官方新写法，radnove-core 7.1.0；dws 技能与两节会话注入仍删除 |
+| Q37 | 用户 2026-12-10 答「6 处偏保守的归类改吧」。6 处中实为偏保守的 3 处已放宽（radnove-core 7.1.1，ed9cc4b）：aitable +app-get/+app-page-list 按只读放行；带 --dry-run 的 dws 调用不弹框；sheet delete-sheet/delete-dimension 回到 7.1.0 前放行。另 3 处（自己视角操作、add-emoji/set-pin-msg、多维表附件与批量改按建表人判）本来就是放行方向，维持不动 |
