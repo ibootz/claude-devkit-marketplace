@@ -1,0 +1,8 @@
+{
+  "name": "devkit-doc-layout",
+  "version": "1.0.0",
+  "description": "文档组织规范 - SessionStart 注入新建文档放哪、怎么起名的短规则；skill doc-layout 管已有目录迁移、一事目录收尾与合规检查（含只读检查脚本）",
+  "author": {
+    "name": "zhangq"
+  }
+}

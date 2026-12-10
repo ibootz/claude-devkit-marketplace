@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""doc_check.py：按 devkit-doc-org 文档组织规范只读检查目录，不改任何文件。
+"""doc_check.py：按 devkit-doc-layout 文档组织规范只读检查目录，不改任何文件。
 
 用法（Windows 把 python3 换成 python 或 py -3）：
   python3 doc_check.py <路径>... [--unit 目录]... [--shared] [--moved 旧路径]...
@@ -775,7 +775,7 @@ def check_agent_index(udir, top_index, others, subdirs, units, fixed, derived, r
 def main(argv=None):
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
-    ap = argparse.ArgumentParser(description='按 devkit-doc-org 文档组织规范检查目录（只读）')
+    ap = argparse.ArgumentParser(description='按 devkit-doc-layout 文档组织规范检查目录（只读）')
     ap.add_argument('paths', nargs='+', help='要检查的目录或文件')
     ap.add_argument('--unit', action='append', default=[], help='点名一事目录，跑命名、子目录、索引、状态检查；可重复')
     ap.add_argument('--shared', action='store_true', help='多人共享的存放地：本机绝对路径（链接与正文）判不通过')

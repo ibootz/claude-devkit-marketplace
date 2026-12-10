@@ -181,9 +181,9 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 
 AI 写一份简短的 JSON 描述（分层区块、卡片、连线、图例），脚本按固定主题排版并渲染成 SVG，再转出 PNG；排版、配色、圆角、阴影都由主题决定，同一套文档里的图风格一致，也比手写 SVG 省 token。支持九种布局：分层架构图、流程 / 状态图（网格布局，带菱形判断）、时序图、组织架构树、泳道、甘特、ER、四象限，以及没有预制布局时兜底的自由坐标模式（配色仍走主题）；渲染时检查连线穿过卡片、标签重叠、缺图例，转 PNG 时用浏览器实测文字是否溢出卡片。七套主题：Mac 扁平（默认，柔和色块 + 等宽字体 + 卡片底边淡投影）、新野兽派、瑞士 / 包豪斯、伪等轴测、手绘速写笔记（手绘线条与箭头、Excalidraw 同款手写字体）、黑白清线、深色扁平；用户点名其他风格时查风格目录映射到最接近的主题；圆角、阴影、箭头、连线标签的画法照搬 Excalidraw 导出的 SVG。SVG 里嵌着原始 JSON，可提取出来改完重渲。devkit-tool 6.43.0 起 `show-me`、`tech-doc` 等默认调本插件出图，点名 Excalidraw 时才走 devkit-excalidraw-diagram。渲染只需 Python 标准库；转 PNG 依赖 `uv`，首次需下载一次 Chromium；字体（OFL，约 2 MB）随插件内置，转 PNG 时按用到的字嵌进 SVG。1 个 Skill，零 hook。
 
-### 18. devkit-doc-org（文档组织规范）
+### 18. devkit-doc-layout（文档组织规范）
 
-给开发与设计项目里越堆越多的文档定一套统一的放法与起名法：一事一目录、九种文档角色、`NN-` / `YYYYMMDD-` 命名、索引登记、单文件 2 万 / 3.5 万字符上限、过时与收尾处置，git 仓、本地目录、在线文档平台通用。会话开头注入一份短规则，管新建文档放哪、怎么起名；skill `doc-org` 管已有目录迁移（先出迁移表、确认后执行）、一事目录收尾、合规检查，附只读检查脚本 `doc_check.py`。1 个 Skill，1 个 SessionStart hook。详见插件 README。
+给开发与设计项目里越堆越多的文档定一套统一的放法与起名法：一事一目录、九种文档角色、`NN-` / `YYYYMMDD-` 命名、索引登记、单文件 2 万 / 3.5 万字符上限、过时与收尾处置，git 仓、本地目录、在线文档平台通用。会话开头注入一份短规则，管新建文档放哪、怎么起名；skill `doc-layout` 管已有目录迁移（先出迁移表、确认后执行）、一事目录收尾、合规检查，附只读检查脚本 `doc_check.py`。1 个 Skill，1 个 SessionStart hook。详见插件 README。
 
 ## 安装
 
@@ -243,7 +243,7 @@ AI 写一份简短的 JSON 描述（分层区块、卡片、连线、图例）�
 /plugin install devkit-svg-diagram@claude-devkit-marketplace
 
 # 文档组织规范（新建文档放哪、怎么起名；迁移、收尾与检查）
-/plugin install devkit-doc-org@claude-devkit-marketplace
+/plugin install devkit-doc-layout@claude-devkit-marketplace
 ```
 
 ### Codex CLI
@@ -353,7 +353,7 @@ claude-devkit-marketplace/
 │   ├── devkit-svg-diagram/
 │   ├── devkit-ultraverify/
 │   ├── devkit-second-opinion/
-│   └── devkit-doc-org/
+│   └── devkit-doc-layout/
 ├── .githooks/
 │   └── pre-commit             # 提交前强制跑版本四方校验（需 git config core.hooksPath .githooks）
 ├── scripts/

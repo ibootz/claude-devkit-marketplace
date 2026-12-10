@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 6.54.1
+**版本**: 6.54.2
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,14 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 6.54.2：跟随文档规范插件改名
+
+起因：使用者 2026-12-10 嫌 `org` 容易读成「组织 / 机构」，把 `devkit-doc-org` 改名为 `devkit-doc-layout`，它的 skill 从 `doc-org` 改名为 `doc-layout`。
+
+- `skills/tech-doc-lite/SKILL.md`、`skills/tech-doc/references/html.md`：指路的插件名与 skill 名跟着改，行为不变。
 
 ---
 

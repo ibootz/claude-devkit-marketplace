@@ -1,5 +1,5 @@
 {
-  "description": "SessionStart 注入新建文档时放哪、怎么起名的短规则，完整规范与检查脚本在 skill doc-org。",
+  "description": "SessionStart 注入新建文档时放哪、怎么起名的短规则，完整规范与检查脚本在 skill doc-layout。",
   "hooks": {
     "SessionStart": [
       {

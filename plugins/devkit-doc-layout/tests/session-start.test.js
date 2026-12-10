@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // session-start.js 的回归用例：两个宿主都注入同一份短规则；别的事件名静默退出。
-// 跑法：node plugins/devkit-doc-org/tests/session-start.test.js
+// 跑法：node plugins/devkit-doc-layout/tests/session-start.test.js
 
 'use strict'
 

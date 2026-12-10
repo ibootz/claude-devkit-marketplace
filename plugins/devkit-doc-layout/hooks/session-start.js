@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// devkit-doc-org · SessionStart hook（会话级规则注入）
+// devkit-doc-layout · SessionStart hook（会话级规则注入）
 //
 // 【作用】把 context/session-start.md 作为 additionalContext 注入会话
 //   （matcher * 覆盖 compact，auto-compact 后自动重注）。内容是新建文档时放哪、怎么起名的短规则，
-//   两个宿主都注入（不含任何宿主专属工具），完整规范在 skill doc-org。
+//   两个宿主都注入（不含任何宿主专属工具），完整规范在 skill doc-layout。
 //
 // 【失败策略】纯注入，读不到文件就静默退出，绝不阻断会话启动。
 //

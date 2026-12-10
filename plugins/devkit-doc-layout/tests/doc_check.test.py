@@ -4,7 +4,7 @@
 样例在临时目录里现造现删，不落盘进插件：违规样例要是放在插件里，插件自检就过不了。
 最后一组拿检查脚本查本插件自己，要求零 FAIL、零 WARN。
 
-跑法：python3 plugins/devkit-doc-org/tests/doc_check.test.py（Windows 换成 python 或 py -3）
+跑法：python3 plugins/devkit-doc-layout/tests/doc_check.test.py（Windows 换成 python 或 py -3）
 """
 import os
 import subprocess
@@ -14,7 +14,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
-SCRIPT = os.path.join(PLUGIN, 'skills', 'doc-org', 'scripts', 'doc_check.py')
+SCRIPT = os.path.join(PLUGIN, 'skills', 'doc-layout', 'scripts', 'doc_check.py')
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')

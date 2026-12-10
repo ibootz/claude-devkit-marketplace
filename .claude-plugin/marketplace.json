@@ -35,7 +35,8 @@
     "devkit-ruanyf-style": null,
     "devkit-discover-unknowns": null,
     "devkit-token-saver": null,
-    "devkit-spec": null
+    "devkit-spec": null,
+    "devkit-doc-org": "devkit-doc-layout"
   },
   "plugins": [
     {
@@ -43,7 +44,7 @@
       "source": "./plugins/devkit-tool",
       "category": "Development",
       "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、话题可视化、技术文档与简报、新事物认知与为我所用等 17 技能",
-      "version": "6.54.1"
+      "version": "6.54.2"
     },
     {
       "name": "devkit-omp",
@@ -186,11 +187,11 @@
       "version": "0.3.1"
     },
     {
-      "name": "devkit-doc-org",
-      "source": "./plugins/devkit-doc-org",
+      "name": "devkit-doc-layout",
+      "source": "./plugins/devkit-doc-layout",
       "category": "Productivity",
       "description": "文档组织规范：一事一目录、九种角色与命名、体量上限；管迁移、收尾与检查",
-      "version": "0.2.0"
+      "version": "1.0.0"
     },
     {
       "name": "devkit-impeccable",
