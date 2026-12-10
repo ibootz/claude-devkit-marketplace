@@ -93,7 +93,7 @@ DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 
 附页不受字数预算约束，只查内容是否超出页面。
 
-**配图**：4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，调 `devkit-svg-diagram:svg-diagram` 画（mac 主题，与模板同一套配色），JSON、SVG 写进 `$TMPDIR/tech-doc-lite/<名>/figures/`，文件名 `<序号>-<主题>`；幻灯片出图的尺寸与字数要求见 `pages.md`「图页」。3～6 步的直线流程用模板的 `.steps`，不出图。
+**配图**：4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，调 `devkit-readable:svg-diagram` 画（args 以「图型已定：<图型>」开头；mac 主题，与模板同一套配色），JSON、SVG 写进 `$TMPDIR/tech-doc-lite/<名>/figures/`，文件名 `<序号>-<主题>`；幻灯片出图的尺寸与字数要求见 `pages.md`「图页」。3～6 步的直线流程用模板的 `.steps`，不出图。
 
 **完成判据**：提纲里每一页都写成了 `<section class="slide">`；全文没有 `TODO:`。
 

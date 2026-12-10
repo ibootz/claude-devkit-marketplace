@@ -39,7 +39,7 @@
 - 【上下文】
   - 必读：`01-fact-base.md` 全文、`00-sources.md` 的冲突清单、本 skill 的 `references/articles.md` 里本篇篇位那一节。
   - 写作：先调 `devkit-tool:tech-doc`，按它判类型、套骨架、自检；交付格式是 HTML 时另读它的 `references/html.md` 第三、四、七节（标签写法、配图、片段约定），篇间链接写 `<篇号>-<篇位>.html#id`。
-  - 画图：调 `devkit-svg-diagram:svg-diagram` 出图（用户点名 Excalidraw 才调 `devkit-excalidraw-diagram:excalidraw-diagram`），按事实底稿的图规约配色与命名；渲染后 Read PNG 检查，有缺陷就改；核对 PNG 修改时间晚于本次渲染开始，渲染命令不接 `tail`、`head`；跑不通就原位放文本箭头图、标「待补图」与原因。
+  - 画图：调 `devkit-readable:svg-diagram` 出图（用户点名 Excalidraw 才调 `devkit-readable:excalidraw-diagram`；调用时 args 以「图型已定：<图型>」开头），按事实底稿的图规约配色与命名；渲染后 Read PNG 检查，有缺陷就改；核对 PNG 修改时间晚于本次渲染开始，渲染命令不接 `tail`、`head`；跑不通就原位放文本箭头图、标「待补图」与原因。
   - 资料原文的路径，供核对出处时回读。
 - 【约束】
   - 术语与数字以事实底稿为准。发现事实底稿有错或缺，不自行改它，写进回执。

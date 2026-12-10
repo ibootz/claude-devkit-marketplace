@@ -1,6 +1,6 @@
 ---
 name: new-thing-understand
-description: "帮使用者看懂对他来说新的东西——新技术、新理论、新系统，或组织内部的新业务、新架构、新功能。以他给的资料为主、不够时自查一手来源，产出导读、本质、机制、坐标、融会贯通几篇文章，图默认 SVG 图（svg-diagram），交付 md 或单文件 HTML；分速览 / 标准 / 深入三档，最后用一次检验暴露盲区。"
+description: "帮使用者看懂对他来说新的东西——新技术、新理论、新系统，或组织内部的新业务、新架构、新功能。以他给的资料为主、不够时自查一手来源，产出导读、本质、机制、坐标、融会贯通几篇文章，图默认 SVG 图（svg-diagram），默认交付单文件 HTML，也可交 md；分速览 / 标准 / 深入三档，最后用一次检验暴露盲区。"
 when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个新技术 / 接手一个新业务、新系统 / 梳理全景 / 出几篇讲解文章 / 这东西的本质是什么 / 考考我懂没懂。new-thing-leverage 缺认知产物时点名调用。不触发：只要摘要；要接进自己系统（走 new-thing-leverage）；单写一篇文档（走 tech-doc）。"
 ---
 
@@ -55,9 +55,10 @@ when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个
    - 使用者背景：做什么的，在相邻领域已经会什么——分「可借力」「可能误导」两类记下；
    - 一句话目的：他想借这个新事物取得什么进步（**进步陈述**），篇目取舍以这句为准；
    - 关注点：最想先弄清的一两件事；
-   - 落点与档位；
-   - 交付格式：md（默认），或单文件 HTML——各篇直接写 HTML，最后合成一个图片内嵌、双击即开的文件，适合发给不看仓库的人。两种格式的取舍见 `devkit-tool:tech-doc` 第零步。
-2. 无人值守（子代理、headless、使用者不在）时不发问：每项取最保守的默认值，档位取标准，格式取 md，写进 `run-log.md` 标「默认，待确认」。
+   - 落点与档位。
+
+   交付格式不问：默认单文件 HTML——各篇直接写 HTML，最后合成一个图片内嵌、双击即开的文件；使用者本轮点名 md 时交 md。判据同 `devkit-tool:tech-doc` 第零步。
+2. 无人值守（子代理、headless、使用者不在）时不发问：每项取最保守的默认值，档位取标准，格式取单文件 HTML，写进 `run-log.md` 标「默认，待确认」。
 3. 写 `run-log.md`：档位、交付格式、**期望结果**（读完能做到什么）、**怎么算达到**（检验检查点要过什么）、预估时长、开工时刻。把预估一句话告诉使用者。
 4. 新事物是公开的（开源项目、公开标准、公开理论）且档位不是速览时，立即派自查子代理，与第 2 步同时进行。「资料优先」是出处的排序，不是先后顺序。
 
@@ -134,10 +135,10 @@ uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py' assemble \
 
 ## 画图
 
-- 默认 svg-diagram：调 `devkit-svg-diagram:svg-diagram`，产出 `figures/<篇号>-<主题>.png` 与同名 `.svg`、JSON 描述；用户点名 Excalidraw 才调 `devkit-excalidraw-diagram:excalidraw-diagram`，产出 `.excalidraw` 与同名 `.png`。md 文章里用 `![图注](figures/<篇号>-<主题>.png)` 引 PNG；HTML 片段里写 `<img src="figures/<篇号>-<主题>.png" alt="图注">`，合成时 PNG 连同源稿（同名 `.svg` 里的描述或 `.excalidraw`）一起内嵌。状态图、时序图、流程图同样用 svg-diagram，整套产物里没有 mermaid 代码块。
+- 默认 svg-diagram：调 `devkit-readable:svg-diagram`，产出 `figures/<篇号>-<主题>.png` 与同名 `.svg`、JSON 描述；用户点名 Excalidraw 才调 `devkit-readable:excalidraw-diagram`，产出 `.excalidraw` 与同名 `.png`。两个技能调用时 args 以「图型已定：<图型>」开头，图型取自本篇表格里的状态、时序、流程等关系。md 文章里用 `![图注](figures/<篇号>-<主题>.png)` 引 PNG；HTML 片段里写 `<img src="figures/<篇号>-<主题>.png" alt="图注">`，合成时 PNG 连同源稿（同名 `.svg` 里的描述或 `.excalidraw`）一起内嵌。状态图、时序图、流程图同样用 svg-diagram，整套产物里没有 mermaid 代码块。
 - 先表后图：图上每个节点与每条边都能在本篇的表格或正文里找到出处。
 - 渲染后核对 PNG 的修改时间晚于本次渲染开始；渲染命令的输出原样看完，不接 `tail`、`head`。实测渲染会因页面加载超时静默失败，PNG 停在旧版，截断输出会把报错一起截掉。
-- `devkit-svg-diagram` 用不了时按 `show-me` 的「svg-diagram 用不了时」三步走：没装先问用户要不要代装；只是转 PNG 跑不通就用 SVG；都不行才在原位放一个文本箭头图代码块，标「待补图」并写原因。不退到 Excalidraw：它的坐标靠 AI 手算，没有穿线、重叠检查。
+- svg-diagram 用不了时按 `show-me` 的「svg-diagram 用不了时」处理：只是转 PNG 跑不通就用 SVG；都不行才在原位放一个文本箭头图代码块，标「待补图」并写原因。不退到 Excalidraw：它的坐标靠 AI 手算，没有穿线、重叠检查。
 
 ## 参考文件
 

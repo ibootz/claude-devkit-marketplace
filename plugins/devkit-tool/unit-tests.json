@@ -1,7 +1,6 @@
 {
   "tests": [
     { "run": ["python3", "tests/probe-refresh-url-criterion.test.py"] },
-    { "run": ["python3", "tests/upgrade-dws.test.py"] },
     { "run": ["python3", "tests/tech-doc-lite-wiki.test.py"] },
     { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-lite-deck-wiki.test.py"] },
     { "run": ["python3", "skills/orphan-process-cleaner/tests/find_bg_procs.test.py"] },

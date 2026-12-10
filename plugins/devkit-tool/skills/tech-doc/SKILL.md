@@ -1,13 +1,13 @@
 ---
 name: tech-doc
-description: "写给人读的技术文档：先判类型套骨架，按「零上下文读者也读得懂」写正文、按图文分工配图，交付前逐条自检；交付 md（带 figures/）或图片内嵌的单文件 HTML。新写、大改、评审受众含人的文档（方案、调研 / 分析报告、架构说明、README、操作指南、教程、设计文档）前调用。写给 AI 的 skill / CLAUDE.md 走 writing-for-agents；简版、汇报版这类简报走 tech-doc-lite。"
+description: "写给人读的技术文档：先判类型套骨架，按「零上下文读者也读得懂」写正文、按图文分工配图，交付前逐条自检；默认交付图片内嵌的单文件 HTML，也可交 md（带 figures/）。新写、大改、评审受众含人的文档（方案、调研 / 分析报告、架构说明、README、操作指南、教程、设计文档）前调用。写给 AI 的 skill / CLAUDE.md 走 writing-for-agents；简版、汇报版这类简报走 tech-doc-lite。"
 when_to_use: "触发词：写文档 / 出一份报告 / 整理成文档 / 写方案 / 写导读 / 写 README / 改文档 / 这文档看不懂 / 评审这份文档 / 出个 HTML 版 / 写成单个 HTML / 图片打包进文件发给别人。devkit-discipline 判定 md 受众含人时点名调用。"
 ---
 
 # 技术文档（写给人读的 md / 单文件 HTML）
 
 本 skill 管一篇文档的**交付格式、类型、骨架、写法、配图、自检**六件事，按顺序做。
-单张图怎么画、放哪交给 `devkit-tool:show-me`；默认成品图（架构、流程、时序、状态）交给 `devkit-svg-diagram:svg-diagram`，点名要 Excalidraw 才交给 `devkit-excalidraw-diagram`（均已安装时）；写给 AI 的文档归 `writing-for-agents`。
+单张图怎么画、放哪交给 `devkit-readable:show-me`；默认成品图（架构、流程、时序、状态）交给 `devkit-readable:svg-diagram`，点名要 Excalidraw 才交给 `devkit-readable:excalidraw-diagram`（装了 `devkit-readable` 时）；写给 AI 的文档归 `writing-for-agents`。
 
 **读者假定**：懂开发，对本项目零上下文——不知道它做什么、有哪些参与方、内部叫法指什么。不按读者职位或此前提问推高这个假定。
 
@@ -24,7 +24,7 @@ when_to_use: "触发词：写文档 / 出一份报告 / 整理成文档 / 写方
 | **md** | `<名>.md` 加旁边的 `figures/`（图源文件与 PNG） | 进仓库、要 diff、在 GitLab / Typora / 在线文档平台里看 |
 | **单文件 HTML** | 只有一个 `<名>.html`：图片 base64 内嵌、图的源稿（svg-diagram 描述或 `.excalidraw`）藏在文件里、样式内联，离线双击即开 | 发给人看（钉钉、邮件、网盘），对方不用装任何东西 |
 
-**怎么定**：用户本轮说了格式就照办；没说时，在动笔前问一次，与本轮其它要问的问题合在一起，推荐项按上表「适合」一列给。无人值守（子代理、headless）时取 md，不发问。评审、改写已有文档沿用原格式。
+**怎么定**：默认单文件 HTML，不为格式发问，无人值守（子代理、headless）时同样取 HTML。只有三种情况交别的格式：用户本轮点名了格式（md、docx、pdf 等）就照办；文件名或落点本身定了格式（`README.md`、`CHANGELOG.md`，或调用方写死的 `.md` 路径）就照落点；评审、改写已有文档沿用原格式。
 
 **选 HTML 时**，动笔前读 [`references/html.md`](references/html.md)：起稿、标签写法、svg-diagram / Excalidraw 图与手写 SVG 怎么进文件、打包脚本的退出码与警告、改已有 HTML、多篇合成一个文件，都在里面。
 
@@ -95,7 +95,7 @@ when_to_use: "触发词：写文档 / 出一份报告 / 整理成文档 / 写方
 5. 图紧跟着逐块解释它的文字；与要点无关的节点删掉。【有出处，二手】Mayer 就近原则、去冗余原则。
 6. 全篇配图同一风格、同一套按角色配色、同一字体。【判断】
 
-**动笔画第一张图前先调 `devkit-tool:show-me`**，由它定视图、载体与落点：装了 `devkit-svg-diagram` 就出 SVG 图（用户点名 Excalidraw 才出 Excalidraw 图），PNG 放文档旁的 `figures/`。mermaid 只在 show-me 判定走退路时才写进文档，并在回复里一句话说明原因。tech-doc 只管图该不该有、怎么检查，不替 show-me 选画法。
+**动笔画第一张图前先调 `devkit-readable:show-me`**，由它定视图、载体与落点：装了 `devkit-readable` 就出 SVG 图（用户点名 Excalidraw 才出 Excalidraw 图），PNG 放文档旁的 `figures/`。mermaid 只在 show-me 判定走退路时才写进文档，并在回复里一句话说明原因。tech-doc 只管图该不该有、怎么检查，不替 show-me 选画法。
 
 ## 第五步：交付前自检
 
@@ -108,7 +108,7 @@ when_to_use: "触发词：写文档 / 出一份报告 / 整理成文档 / 写方
 - [ ] 该有图的地方有图；每张图有前置图注、不超过 7 个方框、箭头全标注；首图下有图例；全篇风格与配色统一。
 - [ ] 文中没有「上面那条不准」式的追加更正。
 - [ ] md：加粗写成 `**标签：** 正文` 或 `**标签**：正文`。`**标签：**正文`（结束的 `**` 前是全角标点、后面紧跟汉字）按 CommonMark 规则不渲染成粗体。
-- [ ] 文档里的每张图都是调过 `devkit-tool:show-me` 后出的；含 mermaid 时，回复里写明了走退路的原因。
+- [ ] 文档里的每张图都是调过 `devkit-readable:show-me` 后出的；含 mermaid 时，回复里写明了走退路的原因。
 - [ ] 发布到在线文档平台后回读一次：图显示成图而不是源码、粗体生效、没有 `&#42;` `\+` 之类转义残留、图片位置对。
 - [ ] HTML：最后一次改动后跑过 `pack`，退出码 0、警告 0 条（或回复里写明保留理由）；浏览器里看过图都显示、目录能跳；临时 `figures/` 已删，落点只剩一个 `.html`。
 

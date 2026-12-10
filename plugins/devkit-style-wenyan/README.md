@@ -16,7 +16,7 @@
 | 教学讲解 | 开 `explanatory-output-style@claude-plugins-official` |
 | 默认 | 全关 |
 
-`devkit-insight` 是**附加件不是风格**，可以和上面任意一个同时开。
+`devkit-readable` 的洞察框是**附加件不是风格**，可以和上面任意一个同时开（`DEVKIT_INSIGHT=0` 关闭）。
 
 同时开多个**风格**插件不会报错，但两段风格指令会互相打架——一次只开一个。改动后新会话生效。
 

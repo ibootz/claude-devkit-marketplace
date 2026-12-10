@@ -43,7 +43,7 @@ SKILL.md 第一到第三步的规则照用，只是落成 HTML 标签：
 SKILL.md 第四步的六条照用。图注写在图前：`<p class="caption-lead">图 N 说的是：……</p>`。按图的复杂度与用户要求三选一：
 
 **svg-diagram（默认，结构、流程、时序、状态图都用它）**
-1. 调 `devkit-svg-diagram:svg-diagram`，JSON 描述、`.svg` 与渲染出的同名 PNG 都写进第一节的临时 `figures/`，文件名 `<序号>-<主题>`。
+1. 先调 `devkit-readable:diagram-types` 定图型，再调 `devkit-readable:svg-diagram`，JSON 描述、`.svg` 与渲染出的同名 PNG 都写进第一节的临时 `figures/`，文件名 `<序号>-<主题>`。
 2. 正文里引 PNG 的绝对路径：
    ```html
    <figure><img src="/tmp/tech-doc/<名>/figures/01-overview.png" alt="图 1 全景"></figure>
@@ -51,7 +51,7 @@ SKILL.md 第四步的六条照用。图注写在图前：`<p class="caption-lead
 3. 打包时 PNG 转成 base64 写进 `src`，宽于 2000 像素的等比缩到 2000（`--max-width` 可调，0 为不缩）；同名 `.svg` 里内嵌的描述（没有 `.svg` 时取同名 `.json`）自动嵌进文件末尾的 `<script type="application/json" class="diagram-src">`，以后改图从这里取回。也可以直接引 `.svg`：矢量、放大不糊，描述从它自身取。
 
 **Excalidraw（仅用户点名 Excalidraw 或要拖拽编辑的白板图时用）**
-1. 调 `devkit-excalidraw-diagram:excalidraw-diagram`，`.excalidraw` 与渲染出的同名 PNG 都写进第一节的临时 `figures/`，文件名 `<序号>-<主题>`。
+1. 先调 `devkit-readable:diagram-types` 定图型，再调 `devkit-readable:excalidraw-diagram`，`.excalidraw` 与渲染出的同名 PNG 都写进第一节的临时 `figures/`，文件名 `<序号>-<主题>`。
 2. 正文引 PNG，写法同上。
 3. 打包时 PNG 内嵌同上；PNG 旁的同名 `.excalidraw` 自动嵌进文件末尾的 `<script type="application/json" class="excalidraw-src">`，以后改图从这里取回。
 

@@ -59,7 +59,7 @@ commit type 关键字（`feat`/`fix`/`chore`）、英文技术术语（`useMemo`
 文言只管连接这些东西的那几个字。
 
 **这一节管「不译不压」，不管「写成什么形态」**：正文里提到本机文件仍写成可点击链接，
-链接形态归 `devkit-clickable-paths`，章节引用归 `devkit-readable-citations`，此处不另立格式。
+链接形态与章节引用归 `devkit-readable`，此处不另立格式。
 
 ## 回复骨架
 

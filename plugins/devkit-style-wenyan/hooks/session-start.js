@@ -21,7 +21,7 @@
 //
 // 【Codex 宿主（2.2.0）】规则全文「例」一节有一句示范用 `[plugin.json:11](file:///…#11)` 给文件
 //   链接——那是 Claude Code 的可点击形态。Codex 只把 inline code 里的路径渲染成可点击、
-//   不认 file:// 链接（详见 devkit-clickable-paths 的同名注释），照抄示范就点不动。所以
+//   不认 file:// 链接（详见 devkit-readable 的 hooks/clickable-paths.js 同名注释），照抄示范就点不动。所以
 //   宿主是 Codex（PLUGIN_ROOT 非空或入参含 turn_id）时只把这一句换成 inline code 形态，
 //   其余逐字不变；Claude 侧输出由 tests/golden 钉住。
 //
@@ -64,7 +64,7 @@ function resolveEvent(payload) {
   return name === EVENT ? EVENT : null
 }
 
-// Codex 判据：PLUGIN_ROOT 非空或入参含 turn_id（与 devkit-clickable-paths 同一判据）。
+// Codex 判据：PLUGIN_ROOT 非空或入参含 turn_id（与 devkit-readable 的 clickable-paths.js 同一判据）。
 function isCodex(payload) {
   return Boolean(process.env.PLUGIN_ROOT) || Object.prototype.hasOwnProperty.call(payload, 'turn_id')
 }

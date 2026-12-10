@@ -36,7 +36,7 @@ when_to_use: "用户说「切回订阅」「不想用 apikey 了」「改回官�
 | 层 | 排查命令 | 说明 |
 |---|---|---|
 | ① shell 环境 | `env \| grep ANTHROPIC` + 翻 `~/.zshrc` `~/.zshenv` `~/.zprofile` `~/.bash_profile` | 最直观，但**查不到不代表没被污染** |
-| ② settings 文件的 `env` 段 | `grep -rl ANTHROPIC ~/.claude/*.json <项目>/.claude/settings*.json` | 两类都要查：**默认加载的 `~/.claude/settings.json`**（模型切换工具如 `cc-switch` 直接改它），以及非默认文件名（如 `settings.glm.json`，靠 `--settings <file>` 加载）。**两者的 `env` 段都会被注入 `process.env`** |
+| ② settings 文件的 `env` 段 | `grep -rl ANTHROPIC ~/.claude/*.json <项目>/.claude/settings*.json` | 两类都要查：**默认加载的 `~/.claude/settings.json`**（模型切换工具如 `cc-switch` 直接改它），以及非默认文件名（如 `settings.<网关名>.json`，靠 `--settings <file>` 加载）。**两者的 `env` 段都会被注入 `process.env`** |
 | ③ daemon 进程继承 | `ps -eo pid,command \| grep 'claude daemon run'` 拿到 pid 后 `ps eww -o command= -p <pid> \| tr ' ' '\n' \| grep '^ANTHROPIC'` | **最隐蔽也最关键**：daemon 由某个加载过第②层配置的 `claude` 拉起，此后**一切由它承载的后台会话都继承这套变量**，与你当前 shell 干不干净无关 |
 
 第③层的存在导致一个反直觉现象，必须记住：
@@ -234,7 +234,7 @@ daemon 是 `claude daemon run --origin transient`，`ppid=1`，**不受 launchd 
 
 **daemon 按需新建、之后常驻。第一个触发它诞生的进程的环境，就是它此后一直带着的环境。** 推论有二，都反直觉：
 
-- 某次用第三方配置（如 `claude --settings ~/.claude/settings.glm.json`）起过一次 claude → daemon 诞生即带毒 → 此后**所有**后台会话都脏；
+- 某次用第三方配置（如 `claude --settings ~/.claude/settings.<网关名>.json`）起过一次 claude → daemon 诞生即带毒 → 此后**所有**后台会话都脏；
 - 之后再用干净配置起 claude → **daemon 已经在了、不会重建** → 照样脏。
 
 这解释了最常见的困惑："我明明没设任何环境变量，为什么会中毒"——中毒发生在很久以前那一次启动，而 daemon 一直没换过。

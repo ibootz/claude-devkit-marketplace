@@ -1,0 +1,14 @@
+{
+  "name": "devkit-readable",
+  "version": "1.0.0",
+  "description": "AI 输出更易读 - 文件路径写成可点击链接、章节引用要自足、技术判断处附洞察框；画图四技能，出图前要先定图型。开关见 README",
+  "author": {
+    "name": "zhangq"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "可读输出 (readable)",
+    "shortDescription": "可点击路径、自足引用、洞察框与画图技能",
+    "category": "Productivity"
+  }
+}

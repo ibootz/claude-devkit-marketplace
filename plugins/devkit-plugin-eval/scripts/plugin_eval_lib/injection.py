@@ -33,7 +33,7 @@ STATIC_SESSION_ID = 'devkit-plugin-eval-static'
 
 # 估算系数：码位 ≥ U+2E80（中日韩文字与全角标点）每字 1.33 token，其余每字 0.29 token。
 # 两点拟合（Claude Code 2.1.300、claude-opus-5-5 首请求输入 token）：devkit-discipline 4.1.0 装与不装差 6574，
-# 估 6306 + skill 列表约 215，残差 −0.8%；devkit-clickable-paths 一次 UserPromptSubmit 推算约 1370，估 1402，残差 +2.3%。
+# 估 6306 + skill 列表约 215，残差 −0.8%；devkit-clickable-paths（现 devkit-readable）一次 UserPromptSubmit 推算约 1370，估 1402，残差 +2.3%。
 # 两点都是中文为主的文本，窄字符系数基本没被约束；英文为主的文本未验证。只作信息。
 # 原始数据：.scratch/devkit-plugin-eval/calibration-06-resident-tokens.md
 WIDE_CODEPOINT = 0x2E80

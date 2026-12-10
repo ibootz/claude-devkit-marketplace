@@ -184,7 +184,7 @@ SKILL.md 第三步写页时读。每页从下面挑一个页型照抄改字；�
 
 ### 图页：多方关系、时序、甘特
 
-4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，交给 `devkit-svg-diagram:svg-diagram` 画（mac 主题，与本模板同一套配色），再引进来：
+4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，交给 `devkit-readable:svg-diagram` 画（args 以「图型已定：<图型>」开头；mac 主题，与本模板同一套配色），再引进来：
 
 ```html
 <section class="slide" data-sec="方案">

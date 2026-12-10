@@ -1,6 +1,6 @@
 # 文档配图细则
 
-SKILL.md 第四步的展开：选什么图、每张图怎么检查、全篇怎么统一、画完怎么确认。单张图的载体与落点仍按 `devkit-tool:show-me` 第二、三节定。
+SKILL.md 第四步的展开：选什么图、每张图怎么检查、全篇怎么统一、画完怎么确认。单张图的载体与落点仍按 `devkit-readable:show-me` 第二、三节定。
 
 ---
 
@@ -65,8 +65,8 @@ api[订单服务]:::svc -->|推送任务| mq[消息队列]:::plat
 
 ## 四、选载体
 
-- **默认**：按 `show-me` 调 `devkit-svg-diagram:svg-diagram` 出 SVG 图，JSON 描述、`.svg` 与 PNG 放在文档旁的 `figures/` 目录，文档里引 PNG。用户点名 Excalidraw 时改调 `devkit-excalidraw-diagram`，源文件为 `.excalidraw`。PNG 在 GitLab / GitHub、Typora、钉钉等在线文档里都能直接显示。【判断】
-- **`devkit-svg-diagram` 用不了**：按 `show-me` 的「svg-diagram 用不了时」三步走——没装先问用户要不要代装；只是转 PNG 跑不通就用 SVG 交付；都不行才退 mermaid（自动排版），不退 Excalidraw（坐标靠 AI 手算、无检查）。mermaid 源码写进 md；要发布到不渲染 mermaid 的平台时，先导出 PNG 再引用，源文件 `.mmd` 同放 `figures/`。
+- **默认**：先调 `devkit-readable:diagram-types` 定图型，再按 `show-me` 调 `devkit-readable:svg-diagram` 出 SVG 图，JSON 描述、`.svg` 与 PNG 放在文档旁的 `figures/` 目录，文档里引 PNG。用户点名 Excalidraw 时改调 `devkit-readable:excalidraw-diagram`，源文件为 `.excalidraw`。PNG 在 GitLab / GitHub、Typora、钉钉等在线文档里都能直接显示。【判断】
+- **svg-diagram 用不了**：按 `show-me` 的「svg-diagram 用不了时」处理——只是转 PNG 跑不通就用 SVG 交付；都不行才退 mermaid（自动排版），不退 Excalidraw（坐标靠 AI 手算、无检查）。mermaid 源码写进 md；要发布到不渲染 mermaid 的平台时，先导出 PNG 再引用，源文件 `.mmd` 同放 `figures/`。
 - 一次性给人看、看完即弃的视觉讲解才用 HTML。
 - **文档交付格式是单文件 HTML**（SKILL.md 第零步）时，图渲染到临时目录、由 `scripts/html_pack.py` 把 PNG 内嵌进 HTML（图的源稿——svg-diagram 描述或 `.excalidraw`——一并内嵌）；≤5 个方框的简单图可直接手写 `<svg>`；不用 mermaid。细则见 `html.md` 第四节。
 

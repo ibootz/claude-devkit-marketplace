@@ -42,7 +42,7 @@ TEMPLATE = SKILL_DIR / "assets" / "doc-template.html"
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
         ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
 WARN_BYTES = 20 * 1024 * 1024
-# svg-diagram 的描述：顶层恰含其一；SVG 里的内嵌格式与 devkit-svg-diagram 的 render.py 一致
+# svg-diagram 的描述：顶层恰含其一；SVG 里的内嵌格式与 devkit-readable 里 svg-diagram 的 render.py 一致
 DIAGRAM_KEYS = ("zones", "nodes", "participants")
 SPEC_RE = re.compile(r'<metadata id="diagram-spec"><!\[CDATA\[(.*?)\]\]></metadata>', re.S)
 # 两种源稿：script 的 class、img 上记名字的属性、extract 还原的扩展名

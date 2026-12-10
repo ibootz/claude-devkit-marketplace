@@ -13,8 +13,7 @@
 // 【Codex 宿主不注入 session-start.md（6.40.0 加）】那份内容整段讲跨会话通信：`ListAgents` / `SendMessage`、
 //   `CLAUDE_CODE_MESSAGING_SOCKET`、resume 交接——全是 Claude Code 专属工具与机制，Codex
 //   没有对应物，注进去只会让模型去找不存在的工具。判据：环境变量 PLUGIN_ROOT 非空或入参含
-//   turn_id（与 devkit-task-keeper 的 debug_worktree_destroy_guard.py 同一判据；不用
-//   CLAUDE_PLUGIN_ROOT，Codex 也设它）。Claude 侧输出逐字不变，见 hooks/tests/session-start-host.js。
+//   turn_id（不用 CLAUDE_PLUGIN_ROOT，Codex 也设它）。Claude 侧输出逐字不变，见 hooks/tests/session-start-host.js。
 //
 // Trigger: SessionStart（matcher *）
 // Output:  additionalContext → 注入主会话上下文

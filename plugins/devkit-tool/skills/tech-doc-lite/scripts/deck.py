@@ -15,7 +15,7 @@
         有词条时，正文页里一处都没挂的逐页提醒。--pre-wiki 只用于起稿第四步、还没跑过 WIKI build
         的那几轮，此时没词条不判不合格。
     uv run deck.py install-browser
-        首次使用前装 Chromium（playwright 的浏览器缓存与 devkit-svg-diagram 的 to_png.py 共用）。
+        首次使用前装 Chromium（playwright 的浏览器缓存与 devkit-readable 里 svg-diagram 的 to_png.py 共用）。
 
 退出码：0 通过（可能有「提醒」）；1 输入缺失、浏览器没装；2 有「不合格」项，stderr 逐条列出。
 """

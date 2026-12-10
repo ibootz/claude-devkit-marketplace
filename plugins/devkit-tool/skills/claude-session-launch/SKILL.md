@@ -60,24 +60,25 @@ settings 配置文件的，照下一节「指定模型与模型配置文件」�
 
 ### 指定模型与模型配置文件（--settings / --model，已实测）
 
-子会话要走非默认模型（如 GLM 网关）时，用 `--settings` 换配置文件、`--model` 点名。两个模板都
-经 2026-11-04 对照实验实测（macOS）。
+子会话要走非默认模型（如 GLM 等第三方网关）时，用 `--settings` 换配置文件、`--model` 点名。两个模板都
+经 2026-11-04 对照实验实测（macOS，网关为 GLM）。
 
-走 GLM 网关——settings.glm.json 的 env 键写全了定向所需变量：`ANTHROPIC_BASE_URL=http://127.0.0.1:3000`、
-`ANTHROPIC_AUTH_TOKEN`、四个 `ANTHROPIC_DEFAULT_*_MODEL` 全套映射到 `glm-5.3` / `glm-5.3-flash`。
-settings 单独就能把会话定向到 GLM 网关：
+走第三方网关——网关配置文件 `~/.claude/settings.<网关名>.json` 由使用者自备，本 skill 不提供；文件不存在时
+先向用户要路径，不自己编。它的 env 键要写全定向所需变量：`ANTHROPIC_BASE_URL`（网关地址）、
+`ANTHROPIC_AUTH_TOKEN`、四个 `ANTHROPIC_DEFAULT_*_MODEL` 全套映射到网关的模型名（实测时映射到
+`glm-5.3` / `glm-5.3-flash`）。写全后 settings 单独就能把会话定向到该网关：
 
 ```bash
-claude --allow-dangerously-skip-permissions --settings /Users/zhangq/.claude/settings.glm.json --bg -n "<会话名>" "<初始 prompt>"
+claude --allow-dangerously-skip-permissions --settings ~/.claude/settings.<网关名>.json --bg -n "<会话名>" "<初始 prompt>"
 ```
 
-父 shell 没导出 GLM 环境变量时此式单独生效（反向对照实测：glm settings + 清掉全部 GLM 环境变量，
+父 shell 没导出网关环境变量时此式单独生效（反向对照实测：GLM 网关 settings + 清掉全部 GLM 环境变量，
 会话仍走 glm-5.3）；父 shell 已导出同组变量时正好同向，叠加无害。
 
-切回官方 opus——父 shell 带 GLM 环境变量时必须先清（见下面坑 1），再指默认 settings 与模型：
+切回官方 opus——父 shell 带网关环境变量时必须先清（见下面坑 1），再指默认 settings 与模型：
 
 ```bash
-env -u ANTHROPIC_BASE_URL -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_DEFAULT_FABLE_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL -u ANTHROPIC_DEFAULT_SONNET_MODEL -u CLAUDE_CODE_EFFORT_LEVEL claude --allow-dangerously-skip-permissions --settings /Users/zhangq/.claude/settings.json --model claude-opus-5-5 --bg -n "<会话名>" "<初始 prompt>"
+env -u ANTHROPIC_BASE_URL -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_DEFAULT_FABLE_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL -u ANTHROPIC_DEFAULT_SONNET_MODEL -u CLAUDE_CODE_EFFORT_LEVEL claude --allow-dangerously-skip-permissions --settings ~/.claude/settings.json --model claude-opus-5-5 --bg -n "<会话名>" "<初始 prompt>"
 ```
 
 前 6 个变量管网关与模型映射，末个 `CLAUDE_CODE_EFFORT_LEVEL` 是推理强度，一并清掉防继承。
@@ -92,7 +93,7 @@ env -u ANTHROPIC_BASE_URL -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_DEFAULT_FABLE_MOD
 
 起完验证模型真去了目标网关：grep 会话 jsonl 里 `"model"` 的取值分布。jsonl 落在
 `~/.claude/projects/` 下以会话启动目录命名的子目录里（目录绝对路径中的 `/` 全替换成 `-`，如
-`-Users-zhangq-Workspace-mine-claude-devkit-marketplace`），文件名 `<sessionId>.jsonl`（sessionId
+`/Users/alice/work/demo` 对应 `-Users-alice-work-demo`），文件名 `<sessionId>.jsonl`（sessionId
 取 `claude agents --json` 的 `sessionId` 字段）。在启动目录里跑下面这条，取最新一份：
 
 ```bash
@@ -230,8 +231,8 @@ osascript -e 'tell application "iTerm" to tell current window to create tab with
 ### 显式 `cd` 是默认做法，不是可选项（已实测）
 
 **新 tab 的 cwd 继承 iTerm 的默认目录，不是你执行 osascript 时所在的目录。** 实测：从
-`.../demo/.claude/worktrees/elegant-soaring-pancake` 发起，新会话落在
-`/Users/zhangq/Workspace/mine/claude-devkit-marketplace`——另一个 tab 的目录。
+`.../demo/.claude/worktrees/elegant-soaring-pancake` 发起，新会话落在另一个 tab
+所在的仓目录。
 
 **这个错误不报错**：会话正常启动，只是在错的仓里干活。所以 `write text` 的内容一律写成
 `cd /absolute/target/dir && claude --allow-dangerously-skip-permissions -n <名字> ...`，绝对路径，不省；

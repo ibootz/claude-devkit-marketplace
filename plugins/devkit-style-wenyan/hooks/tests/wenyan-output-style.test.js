@@ -157,14 +157,11 @@ const cases = [
     },
   },
   {
-    name: '链接与章节引用只引用 devkit-clickable-paths / devkit-readable-citations，不另立格式',
+    name: '链接与章节引用只引用 devkit-readable，不另立格式',
     run: () => sessionBody(),
     check: (c) => {
-      if (!c.includes('链接形态归 `devkit-clickable-paths`')) return '未把链接形态交给 devkit-clickable-paths'
-      if (!c.includes('章节引用归\n  `devkit-readable-citations`') && !c.includes('章节引用归 `devkit-readable-citations`')) {
-        return '未把章节引用交给 devkit-readable-citations'
-      }
-      if (c.includes('标题锚点')) return '注入里自带了锚点算法，应留给 devkit-readable-citations'
+      if (!c.includes('链接形态与章节引用归 `devkit-readable`')) return '未把链接形态与章节引用交给 devkit-readable'
+      if (c.includes('标题锚点')) return '注入里自带了锚点算法，应留给 devkit-readable'
       return null
     },
   },

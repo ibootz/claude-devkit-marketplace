@@ -4,13 +4,28 @@
 **作者**: zhangq
 **许可证**: MIT
 
-工具技能套件（原 `devkit-core`），当前聚焦 17 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、话题可视化表达与图型选型、技术文档写法与简报、开工前或做到一半时挖未知的头脑风暴、看懂新事物并接进自己的系统、多模型协作与 Claude Code 自身运维辅助工具。
+工具技能套件（原 `devkit-core`），当前聚焦 13 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、技术文档写法与简报、看懂新事物并接进自己的系统、多模型协作与 Claude Code 自身运维辅助工具。
 
 ---
 
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 7.0.0：精简技能，修正失效路径与过时判据
+
+起因：使用者 2026-12-10 精简插件拍板（决定记录在仓根 `.scratch/plugin-slim/decisions.md`）。技能数 17 → 15。
+
+- 删除 `discover-unknowns`（头脑风暴挖未知）与 `session-review-import`（导入他人 NAS 会话记录）两个 skill，README 与两份 `plugin.json` 的技能清单同步。
+- `marketplace-cache-sync`：删掉第六步「升级 dws CLI」及 `scripts/upgrade-dws.py`、`tests/upgrade-dws.test.py`、`unit-tests.json` 对应条目、`references/verification-log.md` 的 dws 一节；description 去掉 dws 触发词，skill 只管 Claude Code 插件市场与缓存。
+- `marketplace-cache-sync` 第四步判断「改了 hook 要不要重启」由两处检测改为三处：新增读 `hooks/hooks.json` 的事件名。原两条判据漏掉 `devkit-discipline` 这类形态——`plugin.json` 没有 `hooks` 字段、脚本名也不含 `session-start`，`SessionStart` / `PreCompact` 只登记在 `hooks/hooks.json` 里。
+- `claude-session-launch`：网关配置文件不再写死本机路径，改为占位 `~/.claude/settings.<网关名>.json`，写明由使用者自备；其余本机用户名路径换成通用示例。`restore-subscription` 里的同一文件名举例一并改成该占位。
+- `tech-doc` 第零步与 `new-thing-understand` 第 1 步的交付格式与 `context/doc-format.md`（2026-12-04 起）对齐：默认单文件 HTML、不为格式发问，无人值守同样取 HTML；只在用户点名格式、文件名或落点定了格式、评审改写已有文档时交别的格式。
+- `show-me` 工作项目录的举例去掉已删除的 `devkit-task-keeper` 条目目录；`hooks/session-start.js` 注释去掉对它的引用。
+- `show-me`（选视图）与 `diagram-types`（定图型）两个 skill 移入新插件 `devkit-readable`，技能数 15 → 13；`tech-doc`、`new-thing-understand` 里的引用改为 `devkit-readable:show-me`、`devkit-readable:svg-diagram`、`devkit-readable:excalidraw-diagram`。下文各版本记录里的旧名保留原样。
+- 配合 `devkit-readable` 的画图闸（每个会话第一次调 `svg-diagram` / `excalidraw-diagram` 前要求先定图型）：`tech-doc-lite`（`SKILL.md`、`references/pages.md`、`references/wiki.md`）、`new-thing-understand`（`SKILL.md`、`references/fact-base.md`）里图型已由本技能流程定好的调用点，写明 args 以「图型已定：<图型>」开头；`tech-doc` 的 `references/figures.md`、`references/html.md` 图型未定，改为先调 `devkit-readable:diagram-types`。未改 description 与版本号。
 
 ---
 
@@ -251,16 +266,14 @@
 ### 协作与辅助
 
 - `claude-session-launch` — 再起一个 Claude Code 会话干活时的两条路与选型判据：`claude --bg`（被 `claude agents` 托管，有 8 位短 id、`attach` / `logs` / `stop`）对上 osascript 弹 iTerm2 tab（普通 TTY 进程，Claude Code 侧零管控入口）。**选型要害是「托管」而不是「顺手」**。默认启动命令带 `--allow-dangerously-skip-permissions`（等同常见别名 `cy`，只让 bypass 可切换、不直接开启）；`-n` 给的名字就是 `claude agents` 面板里显示的名字与 `SendMessage` 寻址键，起会话时就按 `<分片依据>-<任务短语>` 起名。后台会话在 git 仓里会被放进基于主分支的 worktree、干完不自动合回，所以改仓库文件的活要在初始 prompt 末尾追加收尾段（提交 → `ExitWorktree {"action":"keep"}` 回主仓 → 合回主分支 → 推送 → 删 worktree 与临时分支，冲突或被拒即停）。教训一条（6.33.3 起写进 skill）：会话还在 worktree 里时，harness 拒绝一切用 `git -C` 指向主仓的命令，6.33.x 旧模板因此在合回这一步必然失败；`ExitWorktree` 的工具描述要求只在用户要求时调用，所以收尾段里要写明这是授权的主动调用。含四个实测坑：`claude logs <id>` 是满屏 ANSI 的 TTY 快照、不能贴给人也不能喂下游（结构化只走 `claude agents --json`）；判前后台看 `kind`（取值 `background` / `interactive`）而**不是** `type` / `mode`（那两个键根本不存在，拿它们判会静默走错分支），且 8 位 `id` 只有后台会话才有、所以 `attach` / `logs` / `stop` 对前台会话不可用；AppleScript 应用名是 `iTerm` 不是 `iTerm2`（`pgrep -l iTerm2` 查不到进程，不能据此判断 iTerm 没在跑）；osascript 新建 tab 的 cwd 继承 iTerm 默认目录而非发起目录、且**不报错**——所以显式 `cd /abs/path &&` 是默认做法不是可选项。另明确划界：派活给已存在的会话走 `ListAgents` + `SendMessage`，要会话接手本会话上下文（含新起一个来接手）先按本 skill 的「交接：让新会话接手本会话的活」写交接文档（6.34.0 起由 `handoff-to` 并入），本会话内并行干活走 `Agent` 子代理，本地测试服务走 Bash 的 `run_in_background`，三者都不该用起会话代替。
-- `show-me` — 把当前话题画给用户看，而不是用散文搬运形状。6.20.0 借鉴 [humanlayer/skills](https://github.com/humanlayer/skills) 的同名 skill（MIT），译为中文并适配本仓约定。核心是**按「要讲的是什么」选最小够用的那一种视图**：讲逻辑用伪代码、讲运行时控制流用调用树、讲 UI 结构用组件树、讲文件职责用浅文件树、讲交互与数据流用 Mermaid、讲「变了什么」用 diff（且 diff 的形状要跟话题对齐——讲组件改动就 diff 组件树，不要一律 diff 源码）、大半是新写的才贴整块代码。相较上游补了三处本地约定：HTML 产物固定落 `/tmp/show-me-<短描述>.html` 不写进仓库（避免弄脏 `git status` 与误提交）；`open` 只由主会话在 Human 在场时执行，子代理只回绝对路径不抢屏幕（与 `subagent-browser-headless` 同源）；代码块内部路径原样写裸路径、正文提到文件才套 devkit-clickable-paths 链接。6.28.0 起本 skill 只管**怎么画**（视图、载体、落点），**什么时候画**一律由 `devkit-discipline` 4.3.0 每轮注入的「画图」决定（6.29.1 起与回复类型脱钩、按回答内容判：4 个及以上参与方的流转、3 步及以上的跨服务步骤、3 个及以上分支、方案或改动的改前改后、用户同一话题第二次说没看懂），删去了原「什么时候不触发」一节与 description 里的场景式 / 判据式触发，避免两处画图规则互相打架；用户说「画出来」时照样直接调用。同版新增四种视图（带实值的走查、对比表、时间线、复现命令）、载体选择（留作资产的图用 md，HTML 只做一次性视觉讲解）与落点规则（持久事实且有工作项目录时写 `<工作项目录>/diagrams/<主题>.md`，6.53.0 起改为 `figures/`、不自动提交；否则落临时目录并建议沉淀路径，用户同意再挪）。diff 示例由四组减为一组。6.28.1 载体表把对比表、时间线等行 × 列的对照单列为「正文的 markdown 表格」（代码块里用空格对齐列，中英文混排必错位），时间线示例改为表格；Mermaid 一节写明不贴进回复正文，一律写进 md 文件给链接。6.32.0 交互、控制流、状态流转改画 Excalidraw 图：调 `devkit-excalidraw-diagram` 出 `.excalidraw` 加同名 PNG，嵌进 md 等文档时一律引 PNG（落文档旁 `figures/`），工作项目录与临时目录的落点同步改为 `.excalidraw` + `.png`；子代理不出图，只回结构由主会话画；未安装该插件或渲染跑不通时退回 Mermaid。6.38.0 起子代理可以自己出图（实测能加载 skill、渲染、回看），渲染后核对 PNG 修改时间、不截断渲染输出。`tech-doc` 的 `references/figures.md` 默认载体同步改为 Excalidraw PNG。
-- `diagram-types` — 图型选型，6.43.0 新增。按「读者要看到什么」从软件与业务八类、行业十六类图型里挑一种，说清它擅长表达什么、为什么胜过次优候选，不管用什么工具画；`show-me` 要出成品图时点名调用。
-- `tech-doc` — 写给人读的技术文档时的类型、骨架、写法、配图与交付自检，6.30.0 新增，由 2026-10-23 至 10-24 两轮技术文档调研沉淀而来。五步：按读者此刻要什么判类型（Diátaxis 四类加分析报告、设计文档与方案、README 与导读三类）→ 套 `references/doc-types.md` 里对应骨架 → 按「零上下文读者也读得懂」写正文（先全景后细节、术语先教后用、结论分组、断言分强度、更正改回原处）→ 按图文分工配图（图注先行、≤7 个方框、箭头全标注、首图下图例、全篇按角色统一配色，细则在 `references/figures.md`）→ 交付前逐条自检。每条规则标【有出处】【推断】【判断】，来源与原文在 `references/sources.md`。单张图的载体与落点仍归 `show-me`，Excalidraw 成品图归 `devkit-excalidraw-diagram`，写给 AI 的文档归 `writing-for-agents`。触发除 description 外由 `devkit-discipline` 4.5.0 每轮自查第 1 条点名：md 受众判定为人或人机混合时调用。6.41.0 新增第零步「定交付格式」：md（带 `figures/`）或单文件 HTML，两者都是第一公民、互不转换——选 HTML 就直接写 HTML，交付物只有一个 `.html`。HTML 细则在 `references/html.md`：`scripts/html_pack.py`（`uv run`，PEP 723 依赖 beautifulsoup4、pillow）的 `new` 按 `assets/doc-template.html` 起稿，`pack` 把本地 PNG 转 base64 内嵌（宽于 2000 像素等比缩小）、把同名 `.excalidraw` 源稿嵌进 `<script class="excalidraw-src">`、按标题生成目录并做离线自检（mermaid 退出码 2；图片缺失、id 重复退出码 1；本机路径、远程资源、断开的页内链接只警告），`extract` 取回源稿供改图，`assemble` 把多篇正文片段合成一个文件。简单图可直接手写 `<svg>`，颜色值按 `references/figures.md` 的配色表直接写，模板不带图的配色变量。用户没说格式时随本轮其它问题问一次，无人值守取 md。`new-thing-understand`、`new-thing-leverage` 选 HTML 时各篇直接写 HTML 片段，收尾合成 `<新事物名>.html`。
+- `show-me`、`diagram-types` 两个 skill 已移入 `devkit-readable`（见「7.0.0」一节），原说明保存在该插件的 `docs/history/show-me-and-diagram-types.md`。
+- `tech-doc` — 写给人读的技术文档时的类型、骨架、写法、配图与交付自检，6.30.0 新增，由 2026-10-23 至 10-24 两轮技术文档调研沉淀而来。五步：按读者此刻要什么判类型（Diátaxis 四类加分析报告、设计文档与方案、README 与导读三类）→ 套 `references/doc-types.md` 里对应骨架 → 按「零上下文读者也读得懂」写正文（先全景后细节、术语先教后用、结论分组、断言分强度、更正改回原处）→ 按图文分工配图（图注先行、≤7 个方框、箭头全标注、首图下图例、全篇按角色统一配色，细则在 `references/figures.md`）→ 交付前逐条自检。每条规则标【有出处】【推断】【判断】，来源与原文在 `references/sources.md`。单张图的载体与落点仍归 `show-me`（2026-12-10 起在 `devkit-readable`），Excalidraw 成品图归 `devkit-excalidraw-diagram`（同日并入 `devkit-readable`），写给 AI 的文档归 `writing-for-agents`。触发除 description 外由 `devkit-discipline` 4.5.0 每轮自查第 1 条点名：md 受众判定为人或人机混合时调用。6.41.0 新增第零步「定交付格式」：md（带 `figures/`）或单文件 HTML，两者都是第一公民、互不转换——选 HTML 就直接写 HTML，交付物只有一个 `.html`。HTML 细则在 `references/html.md`：`scripts/html_pack.py`（`uv run`，PEP 723 依赖 beautifulsoup4、pillow）的 `new` 按 `assets/doc-template.html` 起稿，`pack` 把本地 PNG 转 base64 内嵌（宽于 2000 像素等比缩小）、把同名 `.excalidraw` 源稿嵌进 `<script class="excalidraw-src">`、按标题生成目录并做离线自检（mermaid 退出码 2；图片缺失、id 重复退出码 1；本机路径、远程资源、断开的页内链接只警告），`extract` 取回源稿供改图，`assemble` 把多篇正文片段合成一个文件。简单图可直接手写 `<svg>`，颜色值按 `references/figures.md` 的配色表直接写，模板不带图的配色变量。用户没说格式时默认单文件 HTML、不为格式发问，无人值守同样取 HTML（与 `context/doc-format.md` 一致；6.41.0 至 6.54.2 是先问一次、无人值守取 md）。`new-thing-understand`、`new-thing-leverage` 选 HTML 时各篇直接写 HTML 片段，收尾合成 `<新事物名>.html`。
 - `tech-doc-lite` — 简报（由整体进入详细的单文件 HTML 幻灯片），6.46.0 新增，6.47.0 起产物统一叫「简报」，6.48.0 起每份都挂词条弹窗，6.49.0 起文件名不再带 `-简报` 后缀。交付单文件 HTML 幻灯片：一页一个结论，决策汇报第二页固定是「一页结论」（建议、理由、要拍板的事），推导与证据留在完整版。六步：定一句话结论与稿型（决策汇报 / 同步讲稿）→ 按稿型排提纲、标题写结论句 → 照 `references/pages.md` 的页型写页（数字卡、卡片、流程、时间线、表格、图）→ `html_pack.py pack` 加 `deck.py check` 查每页预算、溢出与压页脚并截图 → 按 `references/wiki.md` 挂 wiki 式词条弹窗（`scripts/wiki.py`，没词条 `deck.py check` 判不合格）→ 交付时附原文到简报的页码对照。读者要读懂全部论证时仍走 `tech-doc`。
-- `discover-unknowns` — 开工前或做到一半时挖未知的头脑风暴：用户用 `/devkit-tool:discover-unknowns [目标]` 手动调用；6.37.0 起 AI 撞上一组会改变做法、只有用户能答的未知，或还说不清该问什么时，也会自行调用，子代理或无人值守时只列默认答案交回、不发起访谈（此前设了 `disable-model-invocation: true`，只能手动）。需求还模糊时动手前挖**未知**（用户意图与 Claude 手上上下文的差距），四种手法按处境挑：盲点扫描（陌生领域列出没意识到的未知 + 更好的问题清单）、发散（3–4 个风格迥异方向，可视化做成假数据单 HTML）、收敛（一次一问，先问会改架构的问题，每问附默认答案）、参考（先复述语义对齐，再复刻语义不逐行翻译）；收尾出结论摘要。已安装 superpowers 时优先委派 `superpowers:brainstorming`。6.29.0 由已删除的 `devkit-discover-unknowns` 插件并入：原插件的每轮注入 hook `unknowns-radar` 与 `discover-unknowns` / `quiz` 两个 skill 不再提供，原 `brainstorm` skill 改名为本 skill，盲点扫描与参考两个手法并入。源自 Anthropic 博客 [*A field guide to Claude Fable 5: Finding your unknowns*](https://claude.com/blog/a-field-guide-to-claude-fable-finding-your-unknowns)。
 - `new-thing-understand` — 看懂一个新事物：开工一次问齐（资料、使用者背景、进步陈述、落点、档位），资料清点与冲突预检、自查一手来源（四种来源标签），主会话写事实底稿后由子代理并行写导读、本质、机制、坐标、融会贯通并自己画 Excalidraw 图，主会话回看后做一次检验检查点（讲给人听或答机制题，先答后馈，盲区回填）。6.38.0 新增。
 - `new-thing-leverage` — 把看懂的新事物接进使用者自己的系统：先接上认知产物（缺就调 `new-thing-understand` 补最小集），按 10 项模板做萃取访谈，再按目的出纳入、融入方案文章，每篇止于方案级（2～3 条路径、推荐、事前验尸、待对齐清单）。6.38.0 新增。
 - `commit-push` — 提交推送一步做完，不反问「要不要提交推送」：调用即当轮授权。普通仓走 commit → `git pull --rebase` → push（先提交再变基的原因：`git pull --rebase` 拒绝带未暂存变更运行）；worktree 里只提交、`--no-ff` 合回主分支、清理 worktree 与临时分支、不推远端；`.gitmodules` 存在时转介 `cascade-pull` / `cascade-push`；改的是 Claude Code 插件源（仓根有 marketplace.json 且改动在 `plugins/**`）时收尾刷缓存：先升版本号（CLI 判新比 version，不升则 update 恒 no-op）、push 后走两层刷新并提示用户运行 `/reload-plugins`。
 - `orphan-process-cleaner`
-- `marketplace-cache-sync` — 市场源 + 已安装插件缓存两层同步，含缓存清理。6.27.1 起清理阶段以版本目录下 `.in_use/<pid>` 里仍存活的进程为主判据保留在用版本（6.27.0 只看刷新前快照，实测会删掉常驻 `claude agents`、别的项目会话、以及快照前已被 autoUpdate 顶掉的本会话版本共 3 个在用目录），`temp_git_*` 也改由清理阶段收、只收两小时内无改动的（别的会话正在进行的 clone 同样零引用）。6.27.0 起历史版本清理改由 `probe-refresh.py --stage cleanup` 做：两边路径先规范化再求白名单差集（Windows 上 `installPath` 是 `C:\...`、Git Bash `find` 给 `/c/...`，文字比对会把全部在用版本判成可删），并自动剔除本会话正在加载的版本、反向检查非空或缺刷新前快照时拒删；探测器在 Windows 上把清单写进 `%TEMP%`，与 Git Bash 的 `/tmp` 对齐；第二步对比 user scope 落后的项目级记录点名「该项目内实际加载的是旧版」。`commit-push` 的插件收尾同步改为刷全部 scope。6.22.0 起第二步默认连未启用的安装记录一起刷（禁用的插件下次重新启用时不再加载旧版；只刷已启用的加 `--enabled-only`），project scope 跨大版本落后也直接刷、不再停下询问，改为在报告里逐条列出。6.17.0 修正了 url 独立仓源的剪枝判据：原先比 `gitCommitSha`，而 CLI 比的是**远端仓根 `.claude-plugin/plugin.json` 的 `version`**（`gitCommitSha` 从不参与），实测 54 条被判待刷的 url 源记录 54 条回执全是 `already at the latest version`、白付 22.5 分钟；改成一次 HTTP GET 取远端 manifest（不 clone，按 `(url, revision)` 去重后 110 条记录只发 15 个请求、0.8s），同一批数据从 73 条待刷降到 4 条、与真跑一遍的结果 100% 吻合。同时修掉「`source` 钉了 `sha` 却去探 `ref` 的 HEAD」这个结构性误判，并把「候选端点全部 404」与「探测失败」分开——前者是确定答案（仓里没 manifest），跟着 CLI 回落去比 sha。判据两侧共 27 条离线断言在 `tests/probe-refresh-url-criterion.test.py`。6.2.1 起修正了「让新版本生效」的判据：默认 `/reload-plugins` 即可（实测能热载 skill / agent / hook 脚本与新增的 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` 挂载点），**只有** `SessionStart` / `SessionEnd` / `PreCompact` 这类生命周期挂载点变动才必须重启会话——`/reload-plugins` 不重放生命周期事件，否则会出现「每轮注入已是新版指针、它引用的静态主体却从未投放」的割裂状态。6.2.2 起补上 project/local scope 插件的刷新：常规刷新循环默认只处理 `user` scope，只装在项目目录下（`project`/`local` scope）的插件会静默刷新失败且无任何报错提示；新增按 (id, projectPath) 逐条 `cd` 进目标项目再刷新的写法，并记录了 `--scope project` 靠 cwd 隐式定位、cwd 不匹配时静默假成功的陷阱。6.42.0 起附带 `scripts/upgrade-dws.py`：默认只检查 dws CLI 版本，`--apply` 才升级；检查失败回落 `dws version` 缓存，升级后回读版本核实。
+- `marketplace-cache-sync` — 市场源 + 已安装插件缓存两层同步，含缓存清理。6.27.1 起清理阶段以版本目录下 `.in_use/<pid>` 里仍存活的进程为主判据保留在用版本（6.27.0 只看刷新前快照，实测会删掉常驻 `claude agents`、别的项目会话、以及快照前已被 autoUpdate 顶掉的本会话版本共 3 个在用目录），`temp_git_*` 也改由清理阶段收、只收两小时内无改动的（别的会话正在进行的 clone 同样零引用）。6.27.0 起历史版本清理改由 `probe-refresh.py --stage cleanup` 做：两边路径先规范化再求白名单差集（Windows 上 `installPath` 是 `C:\...`、Git Bash `find` 给 `/c/...`，文字比对会把全部在用版本判成可删），并自动剔除本会话正在加载的版本、反向检查非空或缺刷新前快照时拒删；探测器在 Windows 上把清单写进 `%TEMP%`，与 Git Bash 的 `/tmp` 对齐；第二步对比 user scope 落后的项目级记录点名「该项目内实际加载的是旧版」。`commit-push` 的插件收尾同步改为刷全部 scope。6.22.0 起第二步默认连未启用的安装记录一起刷（禁用的插件下次重新启用时不再加载旧版；只刷已启用的加 `--enabled-only`），project scope 跨大版本落后也直接刷、不再停下询问，改为在报告里逐条列出。6.17.0 修正了 url 独立仓源的剪枝判据：原先比 `gitCommitSha`，而 CLI 比的是**远端仓根 `.claude-plugin/plugin.json` 的 `version`**（`gitCommitSha` 从不参与），实测 54 条被判待刷的 url 源记录 54 条回执全是 `already at the latest version`、白付 22.5 分钟；改成一次 HTTP GET 取远端 manifest（不 clone，按 `(url, revision)` 去重后 110 条记录只发 15 个请求、0.8s），同一批数据从 73 条待刷降到 4 条、与真跑一遍的结果 100% 吻合。同时修掉「`source` 钉了 `sha` 却去探 `ref` 的 HEAD」这个结构性误判，并把「候选端点全部 404」与「探测失败」分开——前者是确定答案（仓里没 manifest），跟着 CLI 回落去比 sha。判据两侧共 27 条离线断言在 `tests/probe-refresh-url-criterion.test.py`。6.2.1 起修正了「让新版本生效」的判据：默认 `/reload-plugins` 即可（实测能热载 skill / agent / hook 脚本与新增的 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` 挂载点），**只有** `SessionStart` / `SessionEnd` / `PreCompact` 这类生命周期挂载点变动才必须重启会话——`/reload-plugins` 不重放生命周期事件，否则会出现「每轮注入已是新版指针、它引用的静态主体却从未投放」的割裂状态。6.2.2 起补上 project/local scope 插件的刷新：常规刷新循环默认只处理 `user` scope，只装在项目目录下（`project`/`local` scope）的插件会静默刷新失败且无任何报错提示；新增按 (id, projectPath) 逐条 `cd` 进目标项目再刷新的写法，并记录了 `--scope project` 靠 cwd 隐式定位、cwd 不匹配时静默假成功的陷阱。6.42.0 至 6.54.2 附带过 dws CLI 升级脚本，此后已删除。
 
 - `restore-subscription` — 把因自定义模型配置（第三方 API 中转 / 本地 LLM）而回不到 Claude 订阅鉴权的会话切回订阅。核心是**三层污染源**模型：shell 环境变量 / settings 文件的 `env` 段 / **daemon 进程继承**——第三层最隐蔽，`claude daemon run` 由某个加载过第三方配置的 claude 拉起后常驻，此后一切由它承载的后台会话全部继承，与当前终端干不干净无关。两条实测结论：会话形态可变（交互式会话切进 `claude agents` 视图会转为 `bg` 归 daemon 管，当场中毒，判据是 transcript 里的 `sessionKind` 字段而非进程 env）；换 daemon 可由 AI 全自动完成（前提是 AI 自身进程链干净），换完新起会话默认走订阅。判成败只认 transcript 的实际应答模型，不认 `/login` 是否成功。
 
@@ -298,8 +311,7 @@ plugins/devkit-tool/
 │   ├── codegraph-hint.js   # 纯注入（双挂 UserPromptSubmit + SubagentStart）：已建图仓才输出两行 codegraph 引导
 │   └── tests/codegraph-hint-gating.sh    # gating 回归用例（18 条，判据两侧都覆盖）
 ├── tests/
-│   ├── probe-refresh-url-criterion.test.py  # url 源判据回归（27 条，纯离线不发请求）
-│   └── upgrade-dws.test.py                  # dws 升级判据回归（41 条，纯离线不发请求）
+│   └── probe-refresh-url-criterion.test.py  # url 源判据回归（27 条，纯离线不发请求）
 └── skills/
     ├── cascade-pull/       # 带 submodule 的仓库同步拉取（只处理直接声明的一层）
     │   └── scripts/        # diagnose-sync.sh / sync-to-gitlink.sh / preview-gitlink-bump.sh
@@ -308,14 +320,11 @@ plugins/devkit-tool/
     ├── codegraph-index/
     ├── claude-session-launch/   # 再起一个 Claude Code 会话：--bg 后台 vs osascript 弹 iTerm2 tab
     ├── marketplace-cache-sync/
-    │   ├── scripts/        # probe-refresh.py / upgrade-dws.py
+    │   ├── scripts/        # probe-refresh.py
     │   └── references/     # verification-log.md
     ├── orphan-process-cleaner/
-    ├── show-me/            # 把当前话题画给用户看：选最小够用的一种视图
-    ├── diagram-types/      # 图型选型：出成品图前从各行业图型里挑最贴切的一种
     ├── tech-doc/           # 给人读的技术文档：定格式（md / 单文件 HTML）、判类型、套骨架、写法、配图、交付自检
     ├── tech-doc-lite/      # 简报：单文件 HTML 幻灯片，一页一个结论，逐页预算与溢出检查，每份都挂词条弹窗
-    ├── discover-unknowns/  # 头脑风暴：开工前或做到一半时挖未知（用户手动或 AI 自行调用）
     ├── new-thing-understand/  # 看懂一个新事物：多篇文章 + 检验检查点
     ├── new-thing-leverage/    # 萃取访谈后出纳入、融入方案
     ├── commit-push/        # 提交推送一步做完（worktree 合回 / cascade 转介 / 插件缓存收尾）
