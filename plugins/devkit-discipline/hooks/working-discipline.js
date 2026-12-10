@@ -61,6 +61,8 @@
 //   - dws 钉钉 CLI 写操作授权（原第六章整章）          → 移交 radnove-core 插件的
 //     hooks/pre-tool-use-dws-write.sh（走 permissionDecision: "ask" 强制用户确认），
 //     那边的 user-prompt-submit.sh 每轮红线已有一份语义兜底，此处不再重复注入
+//     （radnove-core 7.0.0（2026-12-10）已删除该闸；钉钉写确认现由官方 dingtalk-shared 的
+//      references/confirmation.md 管，本插件仍不注入）
 //
 // 【2026-07-29（3.0.0）两件事：删掉所有关键词判定的 guard + 按对象收敛挂载拓扑】
 // (1) **靠关键词猜语义的 guard 全部删除**（用户拍板：准确率太低）。删的是
