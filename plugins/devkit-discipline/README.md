@@ -81,7 +81,7 @@
 
 **3.22.0 起这份成本只付给真能派发的子代理**：`Explore` 与 `Plan` 的工具集是 "All tools except Agent, ..."，它们调不出 `Agent`，因此不再收「完整调用形态」与 5.4 两节（省约 3.4k）。判据取 `SubagentStart` payload 的 `agent_type`，字段缺失或值不认识时回落到完整注入——失败方向是多注入，不是少注入。
 
-**外部写操作授权（原 dws 章）已从本插件移出**（2.0.0）：钉钉 dws CLI 的写授权改由 `radnove-core` 插件的 `hooks/pre-tool-use-dws-write.sh` 承担，`PreToolUse` 命中写子命令时输出 `permissionDecision: "ask"`，把「须获用户当次明确许可」这个语义要求变成 harness 强制的确认弹窗——比每轮注入 918 字符的自觉约束强得多。radnove-core 7.0.0（2026-12-10）已删除该闸，钉钉写确认现由官方 `dingtalk-shared` skill 的 `references/confirmation.md` 管，本插件仍不注入。
+**外部写操作授权（原 dws 章）已从本插件移出**（2.0.0）：钉钉 dws CLI 的写授权改由 `radnove-core` 插件的 `hooks/pre-tool-use-dws-write.sh` 承担，`PreToolUse` 命中写子命令时输出 `permissionDecision: "ask"`，把「须获用户当次明确许可」这个语义要求变成 harness 强制的确认弹窗——比每轮注入 918 字符的自觉约束强得多。radnove-core 7.0.0（2026-12-10）曾删除该闸，7.1.0 已还原。
 
 > 完整注入文本见 `hooks/working-discipline.js` 里的 `SECTION_*` 数组。**当前值见下方 3.26.0 那条**，本行这组是 3.6.0 的历史值（3.6.0 guard 审计后）：`SessionStart` 7142 字符、`UserPromptSubmit` 1342（无图轮）、`SubagentStart` 7174。三者各自独立受 hook 输出硬上限 10000 约束。历史值：3.5.0 6886 / 1342 / 6918、3.5.0 改造前 7353 / 1401 / 7345、3.3.1 `SessionStart` 6832 / `UserPromptSubmit` 1163 / `SubagentStart` 6865、3.3.0 6328 / — / 6361、3.2.0 5985 / — / 6018、3.1.0 主会话每轮 6717、3.0.0 每轮 9165。
 >
@@ -1999,7 +1999,7 @@ node ${CLAUDE_PLUGIN_ROOT}/hooks/guards/write-guard.js
 - cd 检查的完整迁移链路：原本在 `devkit-core`（现已更名 `devkit-tool`）的 `block-cd.js` → 本插件 1.3.0 迁入并在 3.0.0 并进 `bash-guard.js`（已删除）→ 3.26.0 迁出到 `cd-blocker`。`devkit-tool` 自 5.1.0 起不再内置任何 hook。1.3.0 同批删除的 `guard-full-read.js`（大文件全文读取拦截）因与「精确读文件」注入纪律重复，未一并迁入。
 - `write-guard.js` 与另一个插件 `quality-lint` 的 md 200 行检查是同类思路（`PostToolUse` 上挂 Write/Edit、`[L1-BLOCKER]` 输出格式）但各自独立实现——两个插件归属不同、不互相依赖。**关于两者效力等级是否相同，本仓无法核实**：2026-07-31 全盘检索时本机未安装 `quality-lint` 插件本体（只在若干项目里留下 `.quality-lint-state.json` 状态文件），既读不到它的源码也读不到它的 README。若那边的文案写的是"拦截"而实现同样挂在 `PostToolUse`，就与本插件 3.6.0 修掉的是同一类效力虚高，值得那边自己核一次——但这句只是推断，不是本仓验证过的结论。
 - 与 output style 类插件（`devkit-style-wenyan` / `devkit-style-plain-talk` / `devkit-style-adhd`）：判据是「换一种语体，这条还成立吗」，成立的归本插件、风格插件只留指针。3.37.0 起问法、回复骨架、名词来源、七章都在本插件，停用任何风格插件不影响它们；风格插件只定语体与四要素用段落还是清单。
-- 钉钉 dws CLI 写授权原由 `radnove-core` 插件的 `pre-tool-use-dws-write.sh` 承担（`permissionDecision: "ask"`）；radnove-core 7.0.0（2026-12-10）已删除该闸，现由官方 `dingtalk-shared` skill 的确认协议管。本插件不再重复注入。
+- 钉钉 dws CLI 写授权由 `radnove-core` 插件的 `pre-tool-use-dws-write.sh` 承担（`permissionDecision: "ask"`），本插件不再重复注入。
 
 ---
 
