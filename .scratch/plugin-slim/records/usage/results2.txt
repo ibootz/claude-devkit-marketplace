@@ -1,0 +1,102 @@
+# 窗口：2026-10-29T09:00:02Z .. 2026-12-10T02:01:51Z；纳入会话 591，真实提问 5355
+  mtime 在窗口内的顶层会话文件 741；其中被排除的无头(sdk-cli)等 150（含窗口内无任何 P/T 事件的）
+
+## 1. skill 调用（主会话：Skill 工具 / 用户斜杠；子代理：sub_skills.json）与调用后同回合下游动作
+  devkit-complexity-first:complexity-first       Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-discipline:zh-disambiguate              Skill工具   0  斜杠   0（meta 0） 子代理   1  会话   0  末次 -  
+  devkit-doc-layout:doc-layout                   Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-excalidraw-diagram:excalidraw-diagram   Skill工具   9  斜杠   0（meta 0） 子代理  13  会话   9  末次 2026-11-25  同回合写 .excalidraw 3/9（33.3%）
+  devkit-omp:ompi                                Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-plugin-eval:handle-pending              Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-plugin-eval:run-eval                    Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-second-opinion:second-opinion           Skill工具   2  斜杠   1（meta 0） 子代理   0  会话   2  末次 2026-12-09  同回合跑 second_opinion.py 3/3（100.0%）
+  devkit-svg-diagram:svg-diagram                 Skill工具  18  斜杠   0（meta 0） 子代理   5  会话  17  末次 2026-12-08  同回合跑 render.py / to_png.py / outline.py 11/18（61.1%）
+  devkit-task-keeper:tk-board                    Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-task-keeper:tk-chore                    Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-task-keeper:tk-debug                    Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-task-keeper:tk-decisions                Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-task-keeper:tk-worktree                 Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:bucket-audit                       Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:cascade-pull                       Skill工具   9  斜杠  13（meta 0） 子代理   0  会话  22  末次 2026-12-09  同回合跑 git pull / submodule 16/22（72.7%）
+  devkit-tool:cascade-push                       Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:claude-session-launch              Skill工具   9  斜杠  17（meta 0） 子代理   0  会话  21  末次 2026-12-07  同回合跑 claude --bg / -n / osascript 17/26（65.4%）
+  devkit-tool:codegraph-index                    Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:commit-push                        Skill工具  33  斜杠   8（meta 0） 子代理   0  会话  40  末次 2026-12-08  同回合出现 git push 28/41（68.3%）
+  devkit-tool:diagram-types                      Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:discover-unknowns                  Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:marketplace-cache-sync             Skill工具  12  斜杠  22（meta 0） 子代理   0  会话  34  末次 2026-12-09  同回合跑 claude plugin / marketplace 命令 32/34（94.1%）
+  devkit-tool:new-thing-leverage                 Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:new-thing-understand               Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:orphan-process-cleaner             Skill工具   1  斜杠   0（meta 0） 子代理   0  会话   1  末次 2026-10-30  同回合跑 ps/lsof 1/1（100.0%）
+  devkit-tool:restore-subscription               Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:session-review-import              Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-tool:show-me                            Skill工具  40  斜杠   0（meta 0） 子代理   3  会话  36  末次 2026-12-08  同回合写出 .svg/.html/.png/.md 或跑 svg 渲染 23/40（57.5%）
+  devkit-tool:tech-doc                           Skill工具  53  斜杠   4（meta 0） 子代理  16  会话  53  末次 2026-12-09  同回合写出 .md/.html 或跑 html_pack 47/57（82.5%）
+  devkit-tool:tech-doc-lite                      Skill工具   4  斜杠   1（meta 0） 子代理   0  会话   5  末次 2026-12-08  同回合写出 .html 或跑 deck.py 5/5（100.0%）
+  devkit-ultraverify:ultraverify                 Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-worktree-flow:worktree-boundary         Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  devkit-worktree-flow:worktree-flow             Skill工具   0  斜杠   0（meta 0） 子代理   0  会话   0  末次 -  
+  脚本被直接跑但同会话没加载对应 skill： {'second-opinion': {'bash_calls': 47, 'no_skill_calls': 38, 'sessions': 6, 'sessions_no_skill': 4}, 'svg-diagram': {'bash_calls': 177, 'no_skill_calls': 102, 'sessions': 20, 'sessions_no_skill': 9}, 'tech-doc': {'bash_calls': 82, 'no_skill_calls': 39, 'sessions': 22, 'sessions_no_skill': 11}, 'tech-doc-lite': {'bash_calls': 114, 'no_skill_calls': 49, 'sessions': 10, 'sessions_no_skill': 5}, 'doc-org': {'bash_calls': 59, 'no_skill_calls': 59, 'sessions': 4, 'sessions_no_skill': 4}}
+  清单里「带说明」最后出现日： {'devkit-discipline:zh-disambiguate': '2026-12-10', 'devkit-excalidraw-diagram:excalidraw-diagram': '2026-11-25', 'devkit-second-opinion:second-opinion': '2026-12-10', 'devkit-svg-diagram:svg-diagram': '2026-12-10', 'devkit-tool:codegraph-index': '2026-12-10', 'devkit-ultraverify:ultraverify': '2026-12-10', 'devkit-complexity-first:complexity-first': '2026-10-30'}
+
+## 2. stop-audit 各路打回（Stop hook feedback 里的路标题；一条反馈可含多路）与打回后行为
+  stop_hook_summary 里出现 stop-audit 的判定次数 12003（含每次 Stop，含后台叫醒后的 Stop，不等于回合数）；含任一路标题的打回消息 1894
+  出处审查                       打回  404  同回合内又被同一路打回  42  涉及会话 175  首末 2026-10-29..2026-12-09  打回后本回合有新回复文字 401/404（99.3%）；又调了工具 383/404（94.8%）；含只读检索 379/404（93.8%）
+  链接审查                       打回  690  同回合内又被同一路打回  94  涉及会话 153  首末 2026-11-23..2026-12-10  打回后本回合有新回复文字 687/690（99.6%）；又调了工具 594/690（86.1%）；含只读检索 594/690（86.1%）；重写后可点链接增加或未链接路径减少 672/687（97.8%）
+  释义审查                       打回  953  同回合内又被同一路打回 206  涉及会话 205  首末 2026-11-23..2026-12-10  打回后本回合有新回复文字 951/953（99.8%）；又调了工具 786/953（82.5%）；含只读检索 784/953（82.3%）；重写后「AI 理解/未找到出处/「」」括注数增加 856/951（90.0%）
+  卡点审查                       打回 1050  同回合内又被同一路打回 297  涉及会话 188  首末 2026-11-23..2026-12-10  打回后本回合有新回复文字 1048/1050（99.8%）；又调了工具 944/1050（89.9%）；含只读检索 944/1050（89.9%）；重写后「AI 理解/未找到出处/「」」括注数增加 976/1048（93.1%）
+  链接核对(term-links,机械)        打回  433  同回合内又被同一路打回  45  涉及会话 121  首末 2026-11-23..2026-12-10  打回后本回合有新回复文字 431/433（99.5%）；又调了工具 316/433（73.0%）；含只读检索 315/433（72.7%）；重写后可点链接增加或未链接路径减少 414/431（96.1%）
+  GitLab 链接核对(机械)            打回    8  同回合内又被同一路打回   0  涉及会话   8  首末 2026-12-02..2026-12-08  打回后本回合有新回复文字 8/8（100.0%）；又调了工具 7/8（87.5%）；含只读检索 7/8（87.5%）；重写后可点链接增加或未链接路径减少 8/8（100.0%）
+  裸值审查                       打回  177  同回合内又被同一路打回  25  涉及会话  44  首末 2026-12-04..2026-12-10  打回后本回合有新回复文字 177/177（100.0%）；又调了工具 157/177（88.7%）；含只读检索 154/177（87.0%）
+  词条核对(wiki-check,机械)        打回   12  同回合内又被同一路打回   0  涉及会话   9  首末 2026-11-23..2026-12-07  打回后本回合有新回复文字 12/12（100.0%）；又调了工具 12/12（100.0%）；含只读检索 12/12（100.0%）
+  出处审查两类： {'无据定论(没附出处)': 244, '能查没查': 160}
+
+## 3. stop-fact-audit 后台事实审查（asyncRewake 叫醒；记录里三种落点：user 消息 u / queued_command 附件 q / queue-operation 入队 o，按「会话+被审回复开头引文」去重，优先 u>q>o）
+  原始落点计数： {'o': 340, 'q': 61, 'u': 279} ；去重后叫醒事件： {'发现问题': 153, '失败': 87, '超时': 101} ；按审查模型： {'gemini-4-neon': {'发现问题': 128, '_first': '2026-11-24', '_last': '2026-12-03', '失败': 68, '超时': 21}, 'claude-sonnet-5-5': {'发现问题': 7, '_first': '2026-12-04', '_last': '2026-12-10', '失败': 10, '超时': 2}, 'gpt-6.2-sol': {'发现问题': 8, '_first': '2026-11-24', '_last': '2026-11-25', '失败': 9, '超时': 3}, '旧格式(无模型标)': {'超时': 72, '_first': '2026-11-23', '_last': '2026-11-25', '发现问题': 8}, 'gemini-4-carbon': {'发现问题': 2, '_first': '2026-11-25', '_last': '2026-11-25', '超时': 3}}
+  问题条目类型： {'事实错误': 173, '范围不足': 14, '漏答': 6} ；日期范围 ('2026-11-23', '2026-12-10')
+  发现问题的叫醒之后（u 来源取到下个真实提问；q/o 来源取其后 40 个事件）： {'有后续回复文字': '149/153（97.4%）', '后续回复以「更正」开头': '121/153（79.1%）', '叫醒后又调了工具': '128/153（83.7%）', '叫醒后读/查(Read,Grep,Glob,Bash)': '128/153（83.7%）'}
+  stop_hook_summary 里出现 stop-fact-audit 的次数 5265（只能当「跑过」的下限，不等于叫醒数）
+
+## 4. write-guard 三项检查
+  提醒次数（按检查项）： {'源码行数': 10}
+  提醒后 5 次调用内：再改同一文件 6/10（60.0%）；写了别的新文件 4/10（40.0%）；其中新文件与原文件同目录同扩展名（拆分迹象，上限口径）3/10（30.0%）
+  mermaid 机会：写/改 md 且内容含 ```mermaid 的次数 12，其中此前同会话调过 show-me 0；write-guard 触发 mermaid 提醒 0 次
+
+## 5. insight 出框率按周
+  W44: 回合 681，出框回合 7/681（1.0%）
+  W45: 回合 1497，出框回合 66/1497（4.4%）
+  W46: 回合 909，出框回合 41/909（4.5%）
+  W47: 回合 580，出框回合 82/580（14.1%）
+  W48: 回合 621，出框回合 54/621（8.7%）
+  W49: 回合 675，出框回合 58/675（8.6%）
+  W50: 回合 392，出框回合 23/392（5.9%）
+
+## 6. codegraph-hint 注入明细
+  注入 16 次；会话 2 个 cwd；日期 ['2026-10-29', '2026-11-19', '2026-11-20']；cwd {'/Users/zhangq/Workspace/xx/domain/sp/xxstar-ai-spsd-work': 7, '/Users/zhangq/Workspace/xx/domain/sp': 9}
+  主会话 Bash 里出现 codegraph 字样的调用 6：[('/Users/zhangq/.claude/projects/-Users-zhangq-Workspace-mine-claude-devkit-marketplace/aba6509d-59c4-447d-9481-9b0a2aabf1ad.jsonl', 'mkdir -p /Users/zhangq/.claude/jobs/aba6509d/tmp; cat > /Users/zhangq/.claude/jo'), ('/Users/zhangq/.claude/projects/-Users-zhangq-Workspace-mine-claude-devkit-marketplace/aba6509d-59c4-447d-9481-9b0a2aabf1ad.jsonl', 'cat >> /Users/zhangq/Workspace/mine/claude-devkit-marketplace/.scratch/plugin-ef'), ('/Users/zhangq/.claude/projects/-Users-zhangq-Workspace-mine-claude-devkit-marketplace/aba6509d-59c4-447d-9481-9b0a2aabf1ad.jsonl', 'R=/Users/zhangq/Workspace/mine/claude-devkit-marketplace; for s in effort-report'), ('/Users/zhangq/.claude/projects/-Users-zhangq-Workspace-mine-claude-devkit-marketplace/aba6509d-59c4-447d-9481-9b0a2aabf1ad.jsonl', "echo '- [插件效果审计 11-12 重跑](plugin-effect-audit-recheck-2026-11-12.md) — codegraph")]
+
+## 7. complexity-first / zh-disambiguate：时机出现次数（机械代理）与调用
+  complexity-first：本会话此前没读写过的源码文件被 Write（≈新建新文件）153 次，涉及回合 76、会话 46（排除 /tmp 与 .scratch）；npm/pip install 命令 15；Skill 调用 0；清单中带说明的最后日期 2026-10-30
+  zh-disambiguate：Write/Edit 写入 ≥800 字的 .md 1234 次（不分中英，上限口径）；Skill 调用 0；清单带说明最后日期 2026-12-10
+
+## 8. devkit-agent-browser：会话开头注入后 agent-browser 命令的使用
+  有注入的会话 465，其中用了 agent-browser 命令的 39/465（8.4%）（命令共 651 条）；无注入却用了的会话 3；有注入且 open 过的会话 25，首次 open 前已跑 `skills get core` 17/25（68.0%）；子代理里 agent-browser 命令 650 条
+
+## 9. ultraverify 关键词触发
+  keyword-trigger 注入 8 次；同回合调了 ultraverify skill 0/8（0.0%）；同回合派发了子代理 0/8（0.0%）
+
+## 10. doc-org 会话级注入与 doc_check.py
+  注入 84 次（会话 31），首末 2026-12-08..2026-12-10；Bash 跑 doc_check.py 59 次
+
+## 11. clickable-paths 总占比（全部文字块，不分注入版本）
+  路径提及 46258：可点链接 40593/46258（87.8%）；inline code 路径 5466/46258（11.8%）；裸绝对路径 31；裸 path:行号 158；整条套反引号链接 10
+  11-23 之前（链接审查/链接核对 Stop 路上线前）：路径提及 8408，可点链接 5313/8408（63.2%），inline code 路径 3014/8408（35.8%）
+  11-23 起：路径提及 37850，可点链接 35280/37850（93.2%），inline code 路径 2452/37850（6.5%）
+  首稿 11-23 之前（不含被 Stop 打回后的重写）：路径提及 6952，可点链接 4239/6952（61.0%），inline code 路径 2640/6952（38.0%）
+  首稿 11-23 起（不含被 Stop 打回后的重写）：路径提及 9651，可点链接 8376/9651（86.8%），inline code 路径 1238/9651（12.8%）
+
+## 12. 未启用插件在会话记录里的痕迹（skill 清单 / 注入 / Skill 调用）
+  devkit-omp:ompi: 会话清单事件里出现 0 次；Skill 调用 0；斜杠 0
+  devkit-task-keeper:tk-board: 会话清单事件里出现 0 次；Skill 调用 0；斜杠 0
+  devkit-worktree-flow:worktree-flow: 会话清单事件里出现 0 次；Skill 调用 0；斜杠 0
+  devkit-plugin-eval:run-eval: 会话清单事件里出现 0 次；Skill 调用 0；斜杠 0

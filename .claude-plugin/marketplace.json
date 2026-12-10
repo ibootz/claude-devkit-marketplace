@@ -13,21 +13,21 @@
     "adhd-output-style": "devkit-style-adhd",
     "plain-talk-output-style": "devkit-style-plain-talk",
     "wenyan-output-style": "devkit-style-wenyan",
-    "insight-addon": "devkit-insight",
-    "ruanyf-document-style-guide": "devkit-ruanyf-style",
+    "insight-addon": "devkit-readable",
+    "ruanyf-document-style-guide": null,
     "working-discipline": "devkit-discipline",
-    "agent-browser": "devkit-agent-browser",
+    "agent-browser": null,
     "cd-blocker": "devkit-cd-blocker",
-    "clickable-paths": "devkit-clickable-paths",
-    "complexity-first": "devkit-complexity-first",
-    "discover-unknowns": "devkit-discover-unknowns",
-    "omp": "devkit-omp",
+    "clickable-paths": "devkit-readable",
+    "complexity-first": null,
+    "discover-unknowns": null,
+    "omp": null,
     "portable-shell": "devkit-portable-shell",
-    "readable-citations": "devkit-readable-citations",
+    "readable-citations": "devkit-readable",
     "session-auto-title": "devkit-session-auto-title",
-    "task-keeper": "devkit-task-keeper",
-    "token-saver": "devkit-token-saver",
-    "worktree-flow": "devkit-worktree-flow",
+    "task-keeper": null,
+    "token-saver": null,
+    "worktree-flow": null,
     "heal": null,
     "find-skills": null,
     "content-research-writer": null,
@@ -36,36 +36,33 @@
     "devkit-discover-unknowns": null,
     "devkit-token-saver": null,
     "devkit-spec": null,
-    "devkit-doc-org": "devkit-doc-layout"
+    "devkit-doc-org": "devkit-doc-layout",
+    "devkit-omp": null,
+    "devkit-complexity-first": null,
+    "devkit-worktree-flow": null,
+    "devkit-agent-browser": null,
+    "devkit-task-keeper": null,
+    "devkit-ultraverify": "devkit-second-opinion",
+    "devkit-clickable-paths": "devkit-readable",
+    "devkit-readable-citations": "devkit-readable",
+    "devkit-insight": "devkit-readable",
+    "devkit-svg-diagram": "devkit-readable",
+    "devkit-excalidraw-diagram": "devkit-readable"
   },
   "plugins": [
     {
       "name": "devkit-tool",
       "source": "./plugins/devkit-tool",
       "category": "Development",
-      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、话题可视化、技术文档与简报、新事物认知与为我所用等 17 技能",
-      "version": "6.54.2"
-    },
-    {
-      "name": "devkit-omp",
-      "source": "./plugins/devkit-omp",
-      "category": "Development",
-      "description": "Oh my pi (omp) CLI 集成 - 在 CC/Codex 里用 omp 做编码、审查、搜索",
-      "version": "3.2.0"
+      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、技术文档与简报、新事物认知与为我所用等 13 技能",
+      "version": "7.0.0"
     },
     {
       "name": "devkit-discipline",
       "source": "./plugins/devkit-discipline",
       "category": "Productivity",
-      "description": "AI 工作纪律 - 语义规则分三层注入 + 3 道硬拦 1 道事后提醒 + 回合末出处审查，附中文消歧 skill",
-      "version": "4.41.1"
-    },
-    {
-      "name": "devkit-agent-browser",
-      "source": "./plugins/devkit-agent-browser",
-      "category": "Productivity",
-      "description": "浏览器自动化最佳实践 - agent-browser（Vercel）网页操作/抓取/表单/截图，默认 headless 四护栏，细节见 README",
-      "version": "2.2.0"
+      "description": "AI 工作纪律 - 语义规则分三层注入 + 1 道硬拦 1 道事后提醒 + 回合末出处审查，附中文消歧 skill",
+      "version": "5.0.0"
     },
     {
       "name": "devkit-portable-shell",
@@ -75,116 +72,60 @@
       "version": "2.1.0"
     },
     {
-      "name": "devkit-task-keeper",
-      "source": "./plugins/devkit-task-keeper",
-      "category": "Productivity",
-      "description": "多实例 keeper 并行托管 debug/杂务两队列：一 bug 一实例，原子认领 + 合并锁 + 登记前查重、转出互链",
-      "version": "5.2.1"
-    },
-    {
       "name": "devkit-style-plain-talk",
       "source": "./plugins/devkit-style-plain-talk",
       "category": "Productivity",
       "description": "说人话输出风格 - 一语中的、几句话讲明白、能表格不成段，启停即切换",
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "name": "devkit-style-adhd",
       "source": "./plugins/devkit-style-adhd",
       "category": "Productivity",
       "description": "ADHD 友好输出风格 - 首行给动作、多步编号、每轮重述进度。复刻自 i-have-adhd",
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "name": "devkit-style-wenyan",
       "source": "./plugins/devkit-style-wenyan",
       "category": "Productivity",
       "description": "文言极简输出风格 - 文言语法压缩、字形简体，代码与告警原样，启停即切换",
-      "version": "2.2.0"
+      "version": "2.2.1"
     },
     {
-      "name": "devkit-insight",
-      "source": "./plugins/devkit-insight",
+      "name": "devkit-readable",
+      "source": "./plugins/devkit-readable",
       "category": "Productivity",
-      "description": "教学洞察附加件 - 技术判断处给 ★ Insight 框，可与任意输出风格叠加",
-      "version": "2.1.0"
+      "description": "AI 输出更易读 - 可点击路径、自足引用、洞察框；画图四技能，出图前先定图型",
+      "version": "1.0.0"
     },
     {
       "name": "devkit-session-auto-title",
       "source": "./plugins/devkit-session-auto-title",
       "category": "Productivity",
       "description": "会话标题跟随话题 - 轮数或工作量到阈值即后台重算，补内建只命名一次的缺口",
-      "version": "2.1.0"
-    },
-    {
-      "name": "devkit-clickable-paths",
-      "source": "./plugins/devkit-clickable-paths",
-      "category": "Productivity",
-      "description": "文件路径可点击 - 链接整条裸露不套反引号，对话正文按宿主切形态，落盘 md 恒用 vscode:；Windows 启动查超链接",
-      "version": "2.5.0"
-    },
-    {
-      "name": "devkit-worktree-flow",
-      "source": "./plugins/devkit-worktree-flow",
-      "category": "Development",
-      "description": "主分支保护 + worktree 隔离边界 - 默认走 worktree，进入后写哪份/怎么退，撞闸怎么自救",
-      "version": "2.2.1"
+      "version": "2.1.1"
     },
     {
       "name": "devkit-cd-blocker",
       "source": "./plugins/devkit-cd-blocker",
       "category": "Development",
       "description": "独立 cd 拦截 - 裸 cd 污染会话 cwd 时硬拦并给改法模板，可按项目单独停用",
-      "version": "2.1.0"
-    },
-    {
-      "name": "devkit-readable-citations",
-      "source": "./plugins/devkit-readable-citations",
-      "category": "Productivity",
-      "description": "引用别处章节要免跳可读 - 带标题原文与20字提要，对话正文按宿主切形态、落盘走相对路径",
-      "version": "2.2.0"
-    },
-    {
-      "name": "devkit-complexity-first",
-      "source": "./plugins/devkit-complexity-first",
-      "category": "Productivity",
-      "description": "复杂度优先 - 动手新增前先证明必要性：搜已有代码/标准库/平台原生，再写最小实现（1 技能）",
-      "version": "2.0.0"
+      "version": "2.1.1"
     },
     {
       "name": "devkit-plugin-eval",
       "source": "./plugins/devkit-plugin-eval",
       "category": "Development",
       "description": "插件评测 - 离线对照装与不装、新旧版的差，会话复盘与发版闸门，待审页人工裁定",
-      "version": "0.5.3"
-    },
-    {
-      "name": "devkit-excalidraw-diagram",
-      "source": "./plugins/devkit-excalidraw-diagram",
-      "category": "Productivity",
-      "description": "Excalidraw 图解 - 生成可编辑的 .excalidraw 图，渲染 PNG 回看修版（移植自 coleam00）",
-      "version": "1.10.0"
-    },
-    {
-      "name": "devkit-svg-diagram",
-      "source": "./plugins/devkit-svg-diagram",
-      "category": "Productivity",
-      "description": "SVG 图解 - JSON 描述按固定主题渲染 SVG 与 PNG，九种布局、七套主题，默认 Mac 扁平",
-      "version": "1.3.0"
-    },
-    {
-      "name": "devkit-ultraverify",
-      "source": "./plugins/devkit-ultraverify",
-      "category": "Development",
-      "description": "结论交付前的证伪内环：盲问派独立证伪者、比对判红，提示写 ultraverify 即开",
-      "version": "0.4.0"
+      "version": "0.5.4"
     },
     {
       "name": "devkit-second-opinion",
       "source": "./plugins/devkit-second-opinion",
       "category": "Development",
-      "description": "旁审：请 codex / agy / omp / claude 等第三方 CLI 只读审议、挑刺、决策或并行分析当前对话",
-      "version": "0.3.1"
+      "description": "旁审与证伪：请 codex / agy / omp / claude 等第三方 CLI 只读审议、挑刺、决策或并行分析；证伪模式派独立证伪者盲答",
+      "version": "0.4.0"
     },
     {
       "name": "devkit-doc-layout",

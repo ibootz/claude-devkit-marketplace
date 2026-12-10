@@ -1,0 +1,864 @@
+{
+ "base": {
+  "sessions": 591,
+  "prompts": 5355,
+  "tools": 72619,
+  "agents": 1760
+ },
+ "inject": {
+  "discipline/working-discipline:UPS": {
+   "n": 12383,
+   "chars": 44209521,
+   "avg": 3570,
+   "sessions": 562
+  },
+  "clickable-paths/clickable-paths": {
+   "n": 8232,
+   "chars": 14387803,
+   "avg": 1747,
+   "sessions": 486
+  },
+  "discipline/working-discipline:SS": {
+   "n": 2237,
+   "chars": 11570710,
+   "avg": 5172,
+   "sessions": 543
+  },
+  "readable-citations/readable-citations": {
+   "n": 8231,
+   "chars": 10223152,
+   "avg": 1242,
+   "sessions": 486
+  },
+  "agent-browser/session-start": {
+   "n": 1787,
+   "chars": 2327184,
+   "avg": 1302,
+   "sessions": 465
+  },
+  "tool/session-start": {
+   "n": 2160,
+   "chars": 1901603,
+   "avg": 880,
+   "sessions": 540
+  },
+  "discipline/dispatch-ledger": {
+   "n": 11634,
+   "chars": 1823202,
+   "avg": 156,
+   "sessions": 393
+  },
+  "discipline/compact-agent-status": {
+   "n": 1487,
+   "chars": 1595056,
+   "avg": 1072,
+   "sessions": 156
+  },
+  "portable-shell/session-start": {
+   "n": 1772,
+   "chars": 1483164,
+   "avg": 837,
+   "sessions": 465
+  },
+  "insight/session-start": {
+   "n": 2140,
+   "chars": 856000,
+   "avg": 400,
+   "sessions": 540
+  },
+  "doc-org/session-start": {
+   "n": 84,
+   "chars": 95052,
+   "avg": 1131,
+   "sessions": 31
+  },
+  "discipline/agent-dispatch:autofill": {
+   "n": 177,
+   "chars": 48144,
+   "avg": 272,
+   "sessions": 52
+  },
+  "discipline/probe-throttle": {
+   "n": 392,
+   "chars": 44368,
+   "avg": 113,
+   "sessions": 5
+  },
+  "token-saver/session": {
+   "n": 75,
+   "chars": 13200,
+   "avg": 176,
+   "sessions": 8
+  },
+  "tool/codegraph-hint": {
+   "n": 16,
+   "chars": 3856,
+   "avg": 241,
+   "sessions": 2
+  },
+  "ultraverify/keyword-trigger": {
+   "n": 8,
+   "chars": 1608,
+   "avg": 201,
+   "sessions": 6
+  },
+  "token-saver/read-notice": {
+   "n": 12,
+   "chars": 1242,
+   "avg": 103,
+   "sessions": 4
+  }
+ },
+ "cd-guard": {
+  "n": 1126,
+  "sessions": 407,
+  "repeat_sessions": 211,
+  "max_per_session": 58,
+  "next": {
+   "改写后再发（不以 cd 开头）": 1034,
+   "原样重发": 12,
+   "仍以 cd 开头（换了参数）": 35,
+   "改用其它工具（Read）": 12,
+   "改用其它工具（Skill）": 4,
+   "改用其它工具（Write）": 15,
+   "回合结束、没再调用": 3,
+   "改用其它工具（ToolSearch）": 3,
+   "改用其它工具（Edit）": 4,
+   "改用其它工具（Grep）": 3,
+   "改用其它工具（Agent）": 1
+  },
+  "segments": {
+   "其它": 1113,
+   "cd 进 worktree": 9,
+   "cd 到会话 cwd 本身": 2
+  },
+  "bash_total": 56158
+ },
+ "bash-guard": {
+  "n": 33,
+  "sessions": 21,
+  "repeat_sessions": 9,
+  "max_per_session": 3,
+  "next": {
+   "改写后再发": 33
+  }
+ },
+ "agent-dispatch": {
+  "n": 92,
+  "sessions": 31,
+  "repeat_sessions": 15,
+  "max_per_session": 16,
+  "next": {
+   "改字段后再派": 86,
+   "改用其它工具（Edit）": 1,
+   "改用其它工具（ToolSearch）": 2,
+   "改用其它工具（Write）": 1,
+   "改用其它工具（Bash）": 2
+  },
+  "autofill_after": [
+   411,
+   544
+  ],
+  "autofill_before": [
+   1115,
+   1216
+  ]
+ },
+ "write-guard": {
+  "n": 10,
+  "sessions": 9,
+  "same": 6,
+  "newfile": 3,
+  "none": 1,
+  "exts": {
+   ".py": 4,
+   ".java": 4,
+   ".js": 1,
+   ".vue": 1
+  },
+  "pairs": 10,
+  "repeat_pairs": 0,
+  "repeat_hits": 0
+ },
+ "portable-shell-lint": {
+  "n": 4,
+  "sessions": 3,
+  "same": 0,
+  "newfile": 2,
+  "none": 2,
+  "exts": {
+   ".sh": 4
+  }
+ },
+ "hook_errors": {},
+ "hook_error_kinds": {},
+ "stop-audit": {
+  "judgments": 12003,
+  "by_kind": {
+   "command": 12003
+  },
+  "blocks": 404,
+  "block_kinds": {
+   "无据定论": 152,
+   "能查没查": 252
+  },
+  "blocks_then_tool": 383,
+  "blocks_then_probe": 379,
+  "dur": {
+   "prompt": {
+    "n": 0,
+    "med": 0,
+    "p90": 0
+   },
+   "command": {
+    "n": 10109,
+    "med": 3.765,
+    "p90": 6.516
+   }
+  }
+ },
+ "clickable": {
+  "v18": {
+   "link": 34413,
+   "link_bt": 10,
+   "bare_abs": 17,
+   "code_path": 4445,
+   "bare_rel": 130,
+   "texts": 10986,
+   "texts_with_path": 4263,
+   "mentions": 39015
+  },
+  "none": {
+   "link": 5012,
+   "link_bt": 0,
+   "bare_abs": 8,
+   "code_path": 905,
+   "bare_rel": 24,
+   "texts": 4300,
+   "texts_with_path": 1435,
+   "mentions": 5949
+  }
+ },
+ "clickable_weekly": {
+  "44": {
+   "link": 349,
+   "link_bt": 0,
+   "bare_abs": 0,
+   "code_path": 294,
+   "bare_rel": 1
+  },
+  "45": {
+   "link": 1408,
+   "link_bt": 0,
+   "bare_abs": 3,
+   "code_path": 1252,
+   "bare_rel": 40
+  },
+  "46": {
+   "link": 1056,
+   "link_bt": 0,
+   "bare_abs": 1,
+   "code_path": 535,
+   "bare_rel": 5
+  },
+  "47": {
+   "link": 2219,
+   "link_bt": 1,
+   "bare_abs": 12,
+   "code_path": 872,
+   "bare_rel": 13
+  },
+  "48": {
+   "link": 16326,
+   "link_bt": 8,
+   "bare_abs": 1,
+   "code_path": 766,
+   "bare_rel": 44
+  },
+  "49": {
+   "link": 10878,
+   "link_bt": 1,
+   "bare_abs": 6,
+   "code_path": 935,
+   "bare_rel": 39
+  },
+  "50": {
+   "link": 7189,
+   "link_bt": 0,
+   "bare_abs": 2,
+   "code_path": 696,
+   "bare_rel": 12
+  }
+ },
+ "insight": {
+  "turns": 5355,
+  "turns_with_box": 331,
+  "boxes": 459,
+  "write_turns": 1024,
+  "write_turns_with_box": 173,
+  "sessions_with_box": 162,
+  "zero_tool_turns": [
+   0,
+   586
+  ]
+ },
+ "citations": {
+  "md": {
+   "writes": 3217,
+   "sect": 162,
+   "md_anchor": 44,
+   "md_link": 1156,
+   "link": 804,
+   "link_bt": 6,
+   "bare_abs": 616
+  },
+  "text": {
+   "sect": 188,
+   "md_anchor": 177,
+   "md_link": 433
+  }
+ },
+ "token-saver": {
+  "n": 12,
+  "sessions": 4,
+  "again_full": 2,
+  "again_ol": 0,
+  "ol_rate": {
+   "true": [
+    10,
+    51
+   ],
+   "false": [
+    1172,
+    2887
+   ]
+  }
+ },
+ "codegraph": {
+  "hint_turns": 6,
+  "cg_turns": 0,
+  "cg_calls": 0,
+  "grep_turns": 0,
+  "grep_calls": 0,
+  "all_cg": 0,
+  "fake": 6
+ },
+ "tool-session-start": {
+  "迁入前": {
+   "sessions_with_sendmessage": 0,
+   "first_sm_after_listagents": 0,
+   "sendmessage_calls": 0
+  },
+  "迁入后": {
+   "sessions_with_sendmessage": 71,
+   "first_sm_after_listagents": 24,
+   "sendmessage_calls": 219
+  }
+ },
+ "agent-browser-session-start": {
+  "迁入前": {
+   "calls": {},
+   "first_open_after_core": 0,
+   "sessions_opened": 0
+  },
+  "迁入后": {
+   "calls": {
+    "agent-browser": 658,
+    "playwright 脚本/CLI": 22,
+    "browser-harness": 13,
+    "mcp 浏览器工具": 1
+   },
+   "first_open_after_core": 17,
+   "sessions_opened": 25
+  }
+ },
+ "portable-shell-session-start": {
+  "迁入前": {
+   "writes": 0,
+   "sh_writes": 0,
+   "examples": []
+  },
+  "迁入后": {
+   "writes": 2068,
+   "sh_writes": 135,
+   "examples": [
+    "/tmp/refresh_plugins.sh",
+    "/tmp/sync_submodules_latest.sh",
+    "/tmp/sync_submodules_latest.sh",
+    "/tmp/check_sub_urls.sh",
+    "/Users/zhangq/.claude/jobs/d31f767f/tmp/wait-prod.sh",
+    "/Users/zhangq/.claude/jobs/d31f767f/tmp/wait-tf.sh"
+   ]
+  }
+ },
+ "worktree-cwd-recovery": {
+  "removes": 92,
+  "cwd_lost_after": 7
+ },
+ "discipline_baseline": {
+  "parallel_msgs": 8710,
+  "tool_msgs": 61001,
+  "agent": {
+   "total": 1760,
+   "model": 1701,
+   "name": 1526
+  }
+ },
+ "ledger_buckets": {
+  "na": [
+   20,
+   2485
+  ],
+  "20+": [
+   75,
+   986
+  ],
+  "0-5": [
+   311,
+   447
+  ],
+  "6-19": [
+   167,
+   657
+  ]
+ },
+ "compact-agent-status": {
+  "compactions": 1676,
+  "compactions_after": 1676,
+  "tables": 1487,
+  "with_done": 1487,
+  "with_running": 20
+ },
+ "skills": {
+  "devkit-complexity-first:complexity-first": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "0": 533,
+    "1": 8,
+    "2": 4
+   }
+  },
+  "devkit-discipline:zh-disambiguate": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 1,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "2": 400,
+    "0": 32,
+    "1": 113
+   }
+  },
+  "devkit-doc-layout:doc-layout": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-excalidraw-diagram:excalidraw-diagram": {
+   "tool": 9,
+   "slash": 0,
+   "usage": 27,
+   "usage_short": 0,
+   "first": "2026-10-29",
+   "last": "2026-11-25",
+   "listing": {
+    "2": 254,
+    "0": 283,
+    "1": 8
+   }
+  },
+  "devkit-omp:ompi": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-plugin-eval:handle-pending": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-plugin-eval:run-eval": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-second-opinion:second-opinion": {
+   "tool": 2,
+   "slash": 1,
+   "usage": 3,
+   "usage_short": 0,
+   "first": "2026-12-04",
+   "last": "2026-12-09",
+   "listing": {
+    "2": 104,
+    "0": 27,
+    "1": 1
+   }
+  },
+  "devkit-svg-diagram:svg-diagram": {
+   "tool": 18,
+   "slash": 0,
+   "usage": 19,
+   "usage_short": 0,
+   "first": "2026-11-23",
+   "last": "2026-12-08",
+   "listing": {
+    "2": 226,
+    "0": 10
+   }
+  },
+  "devkit-task-keeper:tk-board": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-task-keeper:tk-chore": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-task-keeper:tk-debug": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-task-keeper:tk-decisions": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-task-keeper:tk-worktree": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-tool:bucket-audit": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 1,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 119,
+    "0": 32,
+    "2": 394
+   }
+  },
+  "devkit-tool:cascade-pull": {
+   "tool": 9,
+   "slash": 13,
+   "usage": 60,
+   "usage_short": 0,
+   "first": "2026-11-02",
+   "last": "2026-12-09",
+   "listing": {
+    "2": 514,
+    "0": 31
+   }
+  },
+  "devkit-tool:cascade-push": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 20,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "2": 512,
+    "0": 31,
+    "1": 2
+   }
+  },
+  "devkit-tool:claude-session-launch": {
+   "tool": 9,
+   "slash": 17,
+   "usage": 42,
+   "usage_short": 0,
+   "first": "2026-11-02",
+   "last": "2026-12-07",
+   "listing": {
+    "2": 514,
+    "0": 30,
+    "1": 1
+   }
+  },
+  "devkit-tool:codegraph-index": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 1,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 120,
+    "0": 32,
+    "2": 393
+   }
+  },
+  "devkit-tool:commit-push": {
+   "tool": 33,
+   "slash": 8,
+   "usage": 98,
+   "usage_short": 0,
+   "first": "2026-11-05",
+   "last": "2026-12-08",
+   "listing": {
+    "2": 513,
+    "0": 32
+   }
+  },
+  "devkit-tool:diagram-types": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "2": 229,
+    "1": 26,
+    "0": 10
+   }
+  },
+  "devkit-tool:discover-unknowns": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 61,
+    "0": 26,
+    "2": 335
+   }
+  },
+  "devkit-tool:marketplace-cache-sync": {
+   "tool": 12,
+   "slash": 22,
+   "usage": 161,
+   "usage_short": 1,
+   "first": "2026-10-30",
+   "last": "2026-12-09",
+   "listing": {
+    "2": 516,
+    "0": 29
+   }
+  },
+  "devkit-tool:new-thing-leverage": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 62,
+    "0": 26,
+    "2": 334
+   }
+  },
+  "devkit-tool:new-thing-understand": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 62,
+    "0": 25,
+    "2": 335
+   }
+  },
+  "devkit-tool:orphan-process-cleaner": {
+   "tool": 1,
+   "slash": 0,
+   "usage": 2,
+   "usage_short": 0,
+   "first": "2026-10-30",
+   "last": "2026-10-30",
+   "listing": {
+    "2": 414,
+    "0": 30,
+    "1": 101
+   }
+  },
+  "devkit-tool:restore-subscription": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 1,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 120,
+    "0": 31,
+    "2": 394
+   }
+  },
+  "devkit-tool:session-review-import": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 111,
+    "0": 35,
+    "2": 377
+   }
+  },
+  "devkit-tool:show-me": {
+   "tool": 40,
+   "slash": 0,
+   "usage": 56,
+   "usage_short": 0,
+   "first": "2026-10-29",
+   "last": "2026-12-08",
+   "listing": {
+    "2": 513,
+    "0": 29,
+    "1": 3
+   }
+  },
+  "devkit-tool:tech-doc": {
+   "tool": 53,
+   "slash": 4,
+   "usage": 81,
+   "usage_short": 0,
+   "first": "2026-10-29",
+   "last": "2026-12-09",
+   "listing": {
+    "2": 513,
+    "0": 30,
+    "1": 2
+   }
+  },
+  "devkit-tool:tech-doc-lite": {
+   "tool": 4,
+   "slash": 1,
+   "usage": 5,
+   "usage_short": 0,
+   "first": "2026-12-01",
+   "last": "2026-12-08",
+   "listing": {
+    "2": 132,
+    "0": 17,
+    "1": 5
+   }
+  },
+  "devkit-ultraverify:ultraverify": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {
+    "1": 66,
+    "0": 92,
+    "2": 276
+   }
+  },
+  "devkit-worktree-flow:worktree-boundary": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  },
+  "devkit-worktree-flow:worktree-flow": {
+   "tool": 0,
+   "slash": 0,
+   "usage": 0,
+   "usage_short": 0,
+   "first": null,
+   "last": null,
+   "listing": {}
+  }
+ },
+ "accumulate": {
+  "sessions": 562,
+  "median": 25950.5,
+  "p90": 171872,
+  "max": 8899147
+ },
+ "citations2": {
+  "md": {
+   "sect": 162,
+   "titled": 86,
+   "md_link": 1156,
+   "md_anchor": 44
+  },
+  "text": {
+   "sect": 188,
+   "titled": 124,
+   "md_link": 433,
+   "md_anchor": 177
+  }
+ },
+ "ab_skill": [
+  0,
+  25
+ ],
+ "sh_delivered": {
+  "10-13 前": {
+   "writes": 0,
+   "n": 0,
+   "ex": []
+  },
+  "10-13 起": {
+   "writes": 2068,
+   "n": 0,
+   "ex": []
+  }
+ }
+}

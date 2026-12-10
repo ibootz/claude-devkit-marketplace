@@ -1,0 +1,745 @@
+{
+ "base": {
+  "files_in_window": 741,
+  "sessions": 591,
+  "first": "2026-10-29T09:00:02.220Z",
+  "last": "2026-12-10T02:01:51.594Z"
+ },
+ "skills": {
+  "devkit-complexity-first:complexity-first": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-discipline:zh-disambiguate": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 1,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-doc-layout:doc-layout": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-excalidraw-diagram:excalidraw-diagram": {
+   "tool": 9,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 13,
+   "sessions": 9,
+   "last": "2026-11-25",
+   "eff_n": 9,
+   "eff": 3,
+   "effect_def": "同回合写 .excalidraw"
+  },
+  "devkit-omp:ompi": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-plugin-eval:handle-pending": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-plugin-eval:run-eval": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-second-opinion:second-opinion": {
+   "tool": 2,
+   "slash": 1,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 2,
+   "last": "2026-12-09",
+   "eff_n": 3,
+   "eff": 3,
+   "effect_def": "同回合跑 second_opinion.py"
+  },
+  "devkit-svg-diagram:svg-diagram": {
+   "tool": 18,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 5,
+   "sessions": 17,
+   "last": "2026-12-08",
+   "eff_n": 18,
+   "eff": 11,
+   "effect_def": "同回合跑 render.py / to_png.py / outline.py"
+  },
+  "devkit-task-keeper:tk-board": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-task-keeper:tk-chore": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-task-keeper:tk-debug": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-task-keeper:tk-decisions": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-task-keeper:tk-worktree": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:bucket-audit": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:cascade-pull": {
+   "tool": 9,
+   "slash": 13,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 22,
+   "last": "2026-12-09",
+   "eff_n": 22,
+   "eff": 16,
+   "effect_def": "同回合跑 git pull / submodule"
+  },
+  "devkit-tool:cascade-push": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": "同回合跑 git push"
+  },
+  "devkit-tool:claude-session-launch": {
+   "tool": 9,
+   "slash": 17,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 21,
+   "last": "2026-12-07",
+   "eff_n": 26,
+   "eff": 17,
+   "effect_def": "同回合跑 claude --bg / -n / osascript"
+  },
+  "devkit-tool:codegraph-index": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:commit-push": {
+   "tool": 33,
+   "slash": 8,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 40,
+   "last": "2026-12-08",
+   "eff_n": 41,
+   "eff": 28,
+   "effect_def": "同回合出现 git push"
+  },
+  "devkit-tool:diagram-types": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:discover-unknowns": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:marketplace-cache-sync": {
+   "tool": 12,
+   "slash": 22,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 34,
+   "last": "2026-12-09",
+   "eff_n": 34,
+   "eff": 32,
+   "effect_def": "同回合跑 claude plugin / marketplace 命令"
+  },
+  "devkit-tool:new-thing-leverage": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:new-thing-understand": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:orphan-process-cleaner": {
+   "tool": 1,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 1,
+   "last": "2026-10-30",
+   "eff_n": 1,
+   "eff": 1,
+   "effect_def": "同回合跑 ps/lsof"
+  },
+  "devkit-tool:restore-subscription": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:session-review-import": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-tool:show-me": {
+   "tool": 40,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 3,
+   "sessions": 36,
+   "last": "2026-12-08",
+   "eff_n": 40,
+   "eff": 23,
+   "effect_def": "同回合写出 .svg/.html/.png/.md 或跑 svg 渲染"
+  },
+  "devkit-tool:tech-doc": {
+   "tool": 53,
+   "slash": 4,
+   "slash_meta": 0,
+   "sub": 16,
+   "sessions": 53,
+   "last": "2026-12-09",
+   "eff_n": 57,
+   "eff": 47,
+   "effect_def": "同回合写出 .md/.html 或跑 html_pack"
+  },
+  "devkit-tool:tech-doc-lite": {
+   "tool": 4,
+   "slash": 1,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 5,
+   "last": "2026-12-08",
+   "eff_n": 5,
+   "eff": 5,
+   "effect_def": "同回合写出 .html 或跑 deck.py"
+  },
+  "devkit-ultraverify:ultraverify": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": "同回合派发子代理（盲问）"
+  },
+  "devkit-worktree-flow:worktree-boundary": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  },
+  "devkit-worktree-flow:worktree-flow": {
+   "tool": 0,
+   "slash": 0,
+   "slash_meta": 0,
+   "sub": 0,
+   "sessions": 0,
+   "last": null,
+   "eff_n": 0,
+   "eff": 0,
+   "effect_def": null
+  }
+ },
+ "bypass": {
+  "second-opinion": {
+   "bash_calls": 47,
+   "no_skill_calls": 38,
+   "sessions": 6,
+   "sessions_no_skill": 4
+  },
+  "svg-diagram": {
+   "bash_calls": 177,
+   "no_skill_calls": 102,
+   "sessions": 20,
+   "sessions_no_skill": 9
+  },
+  "tech-doc": {
+   "bash_calls": 82,
+   "no_skill_calls": 39,
+   "sessions": 22,
+   "sessions_no_skill": 11
+  },
+  "tech-doc-lite": {
+   "bash_calls": 114,
+   "no_skill_calls": 49,
+   "sessions": 10,
+   "sessions_no_skill": 5
+  },
+  "doc-org": {
+   "bash_calls": 59,
+   "no_skill_calls": 59,
+   "sessions": 4,
+   "sessions_no_skill": 4
+  }
+ },
+ "listing_last": {
+  "devkit-discipline:zh-disambiguate": "2026-12-10",
+  "devkit-excalidraw-diagram:excalidraw-diagram": "2026-11-25",
+  "devkit-tool:cascade-pull": "2026-12-10",
+  "devkit-tool:cascade-push": "2026-12-10",
+  "devkit-tool:claude-session-launch": "2026-12-10",
+  "devkit-tool:commit-push": "2026-12-10",
+  "devkit-tool:marketplace-cache-sync": "2026-12-10",
+  "devkit-tool:orphan-process-cleaner": "2026-12-10",
+  "devkit-tool:show-me": "2026-12-10",
+  "devkit-tool:tech-doc": "2026-12-10",
+  "devkit-second-opinion:second-opinion": "2026-12-10",
+  "devkit-svg-diagram:svg-diagram": "2026-12-10",
+  "devkit-tool:bucket-audit": "2026-12-10",
+  "devkit-tool:codegraph-index": "2026-12-10",
+  "devkit-tool:diagram-types": "2026-12-10",
+  "devkit-tool:discover-unknowns": "2026-12-10",
+  "devkit-tool:new-thing-leverage": "2026-12-10",
+  "devkit-tool:new-thing-understand": "2026-12-10",
+  "devkit-tool:restore-subscription": "2026-12-10",
+  "devkit-tool:session-review-import": "2026-12-10",
+  "devkit-tool:tech-doc-lite": "2026-12-10",
+  "devkit-ultraverify:ultraverify": "2026-12-10",
+  "devkit-complexity-first:complexity-first": "2026-10-30"
+ },
+ "stop_audit": {
+  "judgments": 12003,
+  "feedback_msgs": 1894,
+  "routes": {
+   "出处审查": {
+    "n": 404,
+    "sessions": 175,
+    "rewrote": 401,
+    "tools": 383,
+    "probe": 379,
+    "link_up": 0,
+    "link_cmp": 0,
+    "gloss_up": 0,
+    "gloss_cmp": 0,
+    "first": "2026-10-29",
+    "last": "2026-12-09"
+   },
+   "链接审查": {
+    "n": 690,
+    "sessions": 153,
+    "rewrote": 687,
+    "tools": 594,
+    "probe": 594,
+    "link_up": 672,
+    "link_cmp": 687,
+    "gloss_up": 0,
+    "gloss_cmp": 0,
+    "first": "2026-11-23",
+    "last": "2026-12-10"
+   },
+   "释义审查": {
+    "n": 953,
+    "sessions": 205,
+    "rewrote": 951,
+    "tools": 786,
+    "probe": 784,
+    "link_up": 0,
+    "link_cmp": 0,
+    "gloss_up": 856,
+    "gloss_cmp": 951,
+    "first": "2026-11-23",
+    "last": "2026-12-10"
+   },
+   "卡点审查": {
+    "n": 1050,
+    "sessions": 188,
+    "rewrote": 1048,
+    "tools": 944,
+    "probe": 944,
+    "link_up": 0,
+    "link_cmp": 0,
+    "gloss_up": 976,
+    "gloss_cmp": 1048,
+    "first": "2026-11-23",
+    "last": "2026-12-10"
+   },
+   "链接核对(term-links,机械)": {
+    "n": 433,
+    "sessions": 121,
+    "rewrote": 431,
+    "tools": 316,
+    "probe": 315,
+    "link_up": 414,
+    "link_cmp": 431,
+    "gloss_up": 0,
+    "gloss_cmp": 0,
+    "first": "2026-11-23",
+    "last": "2026-12-10"
+   },
+   "GitLab 链接核对(机械)": {
+    "n": 8,
+    "sessions": 8,
+    "rewrote": 8,
+    "tools": 7,
+    "probe": 7,
+    "link_up": 8,
+    "link_cmp": 8,
+    "gloss_up": 0,
+    "gloss_cmp": 0,
+    "first": "2026-12-02",
+    "last": "2026-12-08"
+   },
+   "裸值审查": {
+    "n": 177,
+    "sessions": 44,
+    "rewrote": 177,
+    "tools": 157,
+    "probe": 154,
+    "link_up": 0,
+    "link_cmp": 0,
+    "gloss_up": 0,
+    "gloss_cmp": 0,
+    "first": "2026-12-04",
+    "last": "2026-12-10"
+   },
+   "词条核对(wiki-check,机械)": {
+    "n": 12,
+    "sessions": 9,
+    "rewrote": 12,
+    "tools": 12,
+    "probe": 12,
+    "link_up": 0,
+    "link_cmp": 0,
+    "gloss_up": 0,
+    "gloss_cmp": 0,
+    "first": "2026-11-23",
+    "last": "2026-12-07"
+   }
+  },
+  "prov_kinds": {
+   "无据定论(没附出处)": 244,
+   "能查没查": 160
+  }
+ },
+ "fact_audit": {
+  "src": {
+   "o": 340,
+   "q": 61,
+   "u": 279
+  },
+  "wake": {
+   "发现问题": 153,
+   "失败": 87,
+   "超时": 101
+  },
+  "by_model": {
+   "gemini-4-neon": {
+    "发现问题": 128,
+    "_first": "2026-11-24",
+    "_last": "2026-12-03",
+    "失败": 68,
+    "超时": 21
+   },
+   "claude-sonnet-5-5": {
+    "发现问题": 7,
+    "_first": "2026-12-04",
+    "_last": "2026-12-10",
+    "失败": 10,
+    "超时": 2
+   },
+   "gpt-6.2-sol": {
+    "发现问题": 8,
+    "_first": "2026-11-24",
+    "_last": "2026-11-25",
+    "失败": 9,
+    "超时": 3
+   },
+   "旧格式(无模型标)": {
+    "超时": 72,
+    "_first": "2026-11-23",
+    "_last": "2026-11-25",
+    "发现问题": 8
+   },
+   "gemini-4-carbon": {
+    "发现问题": 2,
+    "_first": "2026-11-25",
+    "_last": "2026-11-25",
+    "超时": 3
+   }
+  },
+  "kinds": {
+   "事实错误": 173,
+   "范围不足": 14,
+   "漏答": 6
+  },
+  "next": {
+   "有后续回复文字": 149,
+   "后续回复以「更正」开头": 121,
+   "叫醒后又调了工具": 128,
+   "叫醒后读/查(Read,Grep,Glob,Bash)": 128
+  }
+ },
+ "write_guard": {
+  "kinds": {
+   "源码行数": 10
+  },
+  "n": 10,
+  "same": 6,
+  "newf": 4,
+  "samedir": 3,
+  "mermaid_chances": [
+   12,
+   0
+  ]
+ },
+ "insight_weekly": {
+  "47": [
+   580,
+   82,
+   854,
+   39
+  ],
+  "50": [
+   392,
+   23,
+   376,
+   14
+  ],
+  "49": [
+   675,
+   58,
+   675,
+   24
+  ],
+  "45": [
+   1497,
+   66,
+   1423,
+   46
+  ],
+  "46": [
+   909,
+   41,
+   457,
+   21
+  ],
+  "48": [
+   621,
+   54,
+   422,
+   27
+  ],
+  "44": [
+   681,
+   7,
+   794,
+   2
+  ]
+ },
+ "codegraph": {
+  "injections": 16,
+  "dates": [
+   "2026-10-29",
+   "2026-11-19",
+   "2026-11-20"
+  ],
+  "cwd": {
+   "/Users/zhangq/Workspace/xx/domain/sp/xxstar-ai-spsd-work": 7,
+   "/Users/zhangq/Workspace/xx/domain/sp": 9
+  },
+  "bash_mentions": 6
+ },
+ "timing": {
+  "new_src_files": 153,
+  "new_src_turns": 76,
+  "new_src_sessions": 46,
+  "md_writes_ge800": 1234
+ },
+ "agent_browser": {
+  "inj_sessions": 465,
+  "used": 39,
+  "opened": 25,
+  "core_first": 17,
+  "no_inj_used": 3,
+  "sub_cmds": 650
+ },
+ "ultraverify": {
+  "inj": 8,
+  "skill": 0,
+  "agent": 0
+ },
+ "doc_org": {
+  "inj": 84,
+  "doc_check": 59
+ },
+ "clickable_split": {
+  "11-23 之前（链接审查/链接核对 Stop 路上线前）": {
+   "link": 5313,
+   "link_bt": 1,
+   "bare_abs": 18,
+   "code_path": 3014,
+   "bare_rel": 62
+  },
+  "11-23 起": {
+   "link": 35280,
+   "link_bt": 9,
+   "bare_abs": 13,
+   "code_path": 2452,
+   "bare_rel": 96
+  }
+ },
+ "clickable_first_draft": {
+  "首稿 11-23 之前": {
+   "link": 4239,
+   "link_bt": 1,
+   "bare_abs": 17,
+   "code_path": 2640,
+   "bare_rel": 55
+  },
+  "首稿 11-23 起": {
+   "link": 8376,
+   "link_bt": 4,
+   "bare_abs": 4,
+   "code_path": 1238,
+   "bare_rel": 29
+  }
+ },
+ "clickable_total": {
+  "link": 40593,
+  "link_bt": 10,
+  "bare_abs": 31,
+  "code_path": 5466,
+  "bare_rel": 158
+ }
+}

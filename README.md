@@ -4,17 +4,27 @@ Claude Code / Codex 插件市场，提供精选的开发工具集与生产力插
 
 ## 概述
 
-本市场包含 **23 个插件**（以 Claude Code 市场清单为准；Codex 清单 22 个，远程源插件 `devkit-impeccable` 不登记），覆盖核心开发、技能生态、多模型协作、AI 工作纪律、浏览器自动化、协作方法论、输出风格、插件评测等场景。下面的编号清单有 18 节——`devkit-clickable-paths`、`devkit-plugin-eval`、`devkit-ultraverify`、`devkit-second-opinion`、`devkit-impeccable` 至今只登记在市场清单里，没有单独的介绍段落。
+本市场包含 **13 个插件**（以 Claude Code 市场清单为准；Codex 清单 12 个，远程源插件 `devkit-impeccable` 不登记），覆盖工具技能、AI 工作纪律、可读输出与画图、多模型旁审、输出风格、文档组织、插件评测等场景。下面的编号清单有 12 节，对应本仓 `plugins/` 下的 12 个插件；`devkit-impeccable` 是外部源，只登记在市场清单里。
 
 原 `devkit-git`、`devkit-dev`、`devkit-issue` 已从市场移除，不再作为独立插件提供；规范驱动开发插件 `devkit-spec` 于 2026-12-10 移除。
+
+2026-12-10 精简（拍板记录在 `.scratch/plugin-slim/decisions.md`）：
+- **删除**：`devkit-omp`、`devkit-task-keeper`、`devkit-worktree-flow`、`devkit-agent-browser`、`devkit-complexity-first`。
+- **并入 `devkit-second-opinion`**：`devkit-ultraverify`，成为它的证伪模式。
+- **并入新插件 `devkit-readable`**：`devkit-clickable-paths`、`devkit-readable-citations`、`devkit-insight`、`devkit-svg-diagram`、`devkit-excalidraw-diagram`，以及 `devkit-tool` 的 `show-me`、`diagram-types` 两个技能。
+- 旧插件名都登记在 `.claude-plugin/marketplace.json` 的 `renames` 里：并入的跳转到新插件，删除的记 `null`。
 
 ## 可用插件
 
 ### 1. devkit-tool
 
-工具技能集（原 `devkit-core`），覆盖会话起法与交接、提交推送、submodule 同步、多模型协作与 Claude Code 自身运维辅助工具。
+工具技能集（原 `devkit-core`），覆盖会话起法与交接、提交推送、submodule 同步、技术文档与简报、新事物认知，以及 Claude Code 自身运维辅助工具。13 个技能。
 
 **Skills**:
+- `commit-push` - 提交推送一步做完：先 rebase 再推；在 worktree 里只提交、合回主分支并清理临时分支
+- `claude-session-launch` - 再起一个 Claude Code 会话干活，或把本会话上下文交接给新会话（后台 `claude --bg` 或 iTerm2 新 tab）
+- `restore-subscription` - 把因第三方 API 中转或本地模型配置回不到订阅鉴权的会话切回订阅，保住对话历史
+- `bucket-audit` - 统计报告里「占用大头」的分类桶，在据它做裁剪或优化决策前先实证核实桶名的定性
 - `codegraph-index` - codegraph 代码知识图谱建图决策与使用
 - `orphan-process-cleaner` - 查找并清理 Claude Code 拉起的后台进程（逃逸 / 长驻两类，macOS 与 Linux）
 - `marketplace-cache-sync` - 插件市场拉取 + 全部已安装插件缓存刷新（含未启用）
@@ -22,24 +32,14 @@ Claude Code / Codex 插件市场，提供精选的开发工具集与生产力插
 - `cascade-push` - 嵌套 submodule 由内向外逐层提交推送（递归全嵌套树）
 - `tech-doc` - 写给人读的技术文档：判类型、套骨架、生手读得懂的写法、图文分工配图、交付自检；6.30.0 新增
 - `tech-doc-lite` - 简报：单文件 HTML 幻灯片，一页一个结论，逐页字数预算与溢出检查；6.46.0 新增
-- `diagram-types` - 图型选型：从软件与业务、各行业数百种图型里挑最贴切的一种，说清各图型擅长表达什么；6.43.0 新增
-- `discover-unknowns` - 开工前或做到一半时挖未知的头脑风暴：用户手动调用（`/devkit-tool:discover-unknowns`），6.37.0 起 AI 撞上一组会改变做法、只有用户能答的未知时也会自行调用；盲点扫描、多方向原型发散、一次一问收敛、参考复刻语义；6.29.0 由已删除的 devkit-discover-unknowns 并入
 - `new-thing-understand` - 看懂一个新事物：多角度专业文章（导读、本质、机制、坐标、融会贯通）+ 检验检查点，分速览 / 标准 / 深入三档；6.38.0 新增
 - `new-thing-leverage` - 萃取访谈后出纳入、融入方案，把新事物接进自己的系统；6.38.0 新增
 
-### 2. devkit-omp (Oh My Pi)
+2026-12-10 删除了 `discover-unknowns` 与 `session-review-import`；`show-me`、`diagram-types` 移到 `devkit-readable`（见第 7 节）。
 
-CLI 工具集成，在 Claude Code/Codex 中调用 omp 实现编码、审查、搜索等任务。
+### 2. devkit-discipline
 
-**Skills**:
-- `using-omp` - OMP 基础使用
-- `omp-search` - 代码搜索
-- `omp-review` - 代码审查
-- `omp-subagent` - 子代理任务
-
-### 3. devkit-discipline
-
-AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`SubagentStart` 注入子代理、`PreToolUse` 硬拦截缺鉴权或实例超限的 `agent-browser` 启动、派发 `Agent` 的结构字段不合规、串行只读检索过线；`Stop` 挂 prompt 型回合末出处审查（4.7.0 起，sonnet 判定，结论说死却没出处、或标了未核实却当场能查（4.8.0 起），就打回补一次并要求完整重写）。附一个按需 skill `zh-disambiguate`（中文消歧审计，3.35.0 起），零命令，适合作为全局基线长期开启。（3.26.0 起「污染 cwd 的独立 `cd`」拆给下面第 13 个插件 `devkit-cd-blocker`。）
+AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`SubagentStart` 注入子代理；唯一一道硬拦是 `PreToolUse` 拦派发 `Agent` 时结构字段（`name` / `description` / `model`）不合规；`PostToolUse` 对超长源码与超长 `CLAUDE.md` 给一次事后提醒；`Stop` 挂 prompt 型回合末出处审查（4.7.0 起，sonnet 判定，结论说死却没出处、或标了未核实却当场能查（4.8.0 起），就打回补一次并要求完整重写）。附一个按需 skill `zh-disambiguate`（中文消歧审计，3.35.0 起），零命令，适合作为全局基线长期开启。（3.26.0 起「污染 cwd 的独立 `cd`」拆给下面第 9 个插件 `devkit-cd-blocker`。）
 
 - 上下文纪律：精确读取、子代理优先、bash 输出限流、macOS 中文路径防漏检（NFC/NFD）
 - 子代理协作：在飞≤16 动态上限、嵌套≤2 软约束、team 模式下 teammate 不能派下级、共享骨架文件
@@ -48,7 +48,7 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 - Agent 工具派发：subagent_type × model 三档路由表（sonnet/opus/fable，**无 haiku 档**）、显式 model 指定、`Explore`/`Plan` 按 `agent_type` 跳过派发规范
 - 外部写操作授权：dws 钉钉 CLI 默认只读，写操作须逐批出示清单获用户当次许可
 
-### 4. devkit-portable-shell（跨平台 shell lint）
+### 3. devkit-portable-shell（跨平台 shell lint）
 
 强制 AI 生成的 shell 脚本同时兼容 Linux 与 macOS。一个 `PostToolUse` hook（matcher `Write|Edit|MultiEdit`），零 skill、零命令。
 
@@ -58,27 +58,7 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 - 关闭：`PORTABLE_SHELL_LINT=off`
 - Codex 侧：hook 能被识别（见下方「Codex CLI」），但 Codex 写文件的工具名与 `Write|Edit|MultiEdit` 不同，lint 是否命中未实测
 
-### 5. devkit-agent-browser（浏览器自动化最佳实践）
-
-基于 [Vercel agent-browser](https://github.com/vercel-labs/agent-browser)（headless 浏览器自动化 CLI，Rust + CDP 直连 Chrome-for-Testing）的使用指令。**默认 headless 运行**，用四道机制替代"看到浏览器窗口"的监督。零 Skill，2 个 hook：SessionStart 注入使用规则（鉴权盘点、实例上限、安全参数），SessionEnd 清理残留实例；硬护栏由 `devkit-discipline` 的 `bash-guard` 承担（避免两插件抢同一道 Bash 闸）。
-
-- **鉴权前置**：首次 open 目标站点前先盘点本机已有的 profile、`auth list`、凭据 CLI 与项目免登入口，全空才向用户索取账密/token/cookie 并注入（`--headers` / `--profile` / `--state` / `auth save`）；headless 下人类无法中途登录授权
-- **实例上限 4**：全局最多 4 个并发实例（agent-browser 无内置并发上限，guard 查 `session list` 强制）
-- **登录态复用**：持久化 `--profile`，跨会话不重登；推荐独立 AI Testing profile 防抢 SingletonLock
-- **snapshot + 标注截图**：headless 下靠 `snapshot -i`（拿 `@eN` refs）+ `screenshot --annotate` 回看每步，不靠肉眼盯窗口
-- **安全边界**：headless 必带 `--allowed-domains`（限域 + 禁 WebRTC）、`--content-boundaries`（防 prompt 注入）、`--max-output`（防上下文洪泛）
-
-### 6. devkit-task-keeper（常驻 keeper 托管任务队列）
-
-主会话只做「分类分派 + 需要人拍板时集中问一次」，debug 队列与杂务队列由常驻 keeper 子代理在独立上下文跑全流程。4 个 Skill（`tk-debug` / `tk-chore` / `tk-decisions` / `tk-worktree`）+ 2 个 Agent（debug-keeper / chore-keeper）+ 6 个 hook。
-
-- **产物统一 `.keeper/`**：整树 gitignore，keeper 冷启动自动写入项目 `.gitignore` 并回读验证，工作区永远干净
-- **自动归档**：done ≥10 条或最早 done 超 14 天即归档到 `archive/auto-<日期>/`，编号不回收
-- **决策打包 HITL**：subagent 拿不到 AskUserQuestion，keeper 写 `.keeper/decisions/` 信箱、主会话攒批一次问完
-- **外部工单适配器**：三层发现（项目配置 → skill 探测 → 如实报未回写），公司系统能力接线不进插件本体
-- 源自 radnove-core（云学堂内部插件）debug-triage 体系的通用化搬迁，与 radnove-core ≤4.5.1 不可同装，详见插件 README
-
-### 7. devkit-style-plain-talk（说人话输出风格）
+### 4. devkit-style-plain-talk（说人话输出风格）
 
 可切换的输出风格插件：一个 SessionStart 注入 hook，要求 AI 一语中的、几句话讲明白、能表格就表格、不专业化/不掉书袋/不自造词（新词一律取自权威来源）。零 skill、零命令。
 
@@ -86,7 +66,7 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 - 第 10 条承接拍板材料：四要素（起源 / 差距 / 影响范围 / 带行号的现场证据）在本风格下用完整段落承载，详尽优先于简短
 - 切换方式：`/plugin` 里启停本插件即可换风格（原生 output style 机制已废弃，官方 explanatory 风格同为插件实现）
 
-### 8. devkit-style-adhd（ADHD 友好输出风格）
+### 5. devkit-style-adhd（ADHD 友好输出风格）
 
 复刻自 [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd)（MIT）的可切换风格插件：首行给可执行动作、多步骤编号、每轮重述进度、给具体时间估算、错误用陈述句。规则原文逐字保留在 `style/upstream-rules.md`。
 
@@ -94,7 +74,7 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 - 与上游差异二：追加 `style/project-overrides.md`，解决上游 Rule 9（列表封顶 5 条）与 devkit-discipline 拍板四要素的冲突——四要素约束的是信息不是形状，本风格用「推荐项在前 + 选项排序 + 每项一行代价」承载
 - 注入约 8500 字符，低于 hook 输出上限（10000）
 
-### 9. devkit-style-wenyan（文言极简输出风格）
+### 6. devkit-style-wenyan（文言极简输出风格）
 
 取自 caveman 插件 `wenyan-ultra` 档位的可切换风格插件：以文言语法压缩对话回复，**字形一律简体**；代码、命令、报错、行号原样不动；安全告警与不可逆操作确认逐段退回白话。
 
@@ -102,14 +82,17 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 - 与上游差异二：上游 `wenyan-ultra` 只有 1 行档位定义 + 2 个例句，这里补齐成 8 条压缩法 + 4 条禁忌（含**禁伪古**，防「回调」写成「反召之术」）+ 产出物边界（commit message、md 文档、子代理 prompt 一律白话）
 - 唯一结构差异：**两层注入**——SessionStart 注规则全文（2912 字符），UserPromptSubmit 每轮注 102 字符短锚。文言与模型默认语体正面对抗，只放 SessionStart 会在长对话里漂回白话
 
-### 10. devkit-insight（教学洞察附加件）
+### 7. devkit-readable（可读输出与画图）
 
-**不是风格，是附加件**：只加一条「何时给 ★ Insight 框」的规则，不规定句子长短和段落形态，因此可与 plain-talk / adhd 等任意风格插件**同时开启**。
+让 AI 的输出更容易读：提到的文件点得动、引用别处章节不用跳转也读得懂、该画图时画对图型。2026-12-10 由 `devkit-clickable-paths`、`devkit-readable-citations`、`devkit-insight`、`devkit-svg-diagram`、`devkit-excalidraw-diagram` 五个插件，加上 `devkit-tool` 的 `show-me`、`diagram-types` 两个技能合并而来。4 个 Skill，4 个 hook 脚本。
 
-- 与官方 explanatory-output-style 的区别：后者是一整套风格（含「可超出通常长度限制」的授权），跟简短类风格互斥；本插件把「给洞察」单独摘出来
-- 触发条件比官方更严：要求本轮真做了非平凡技术判断，且门道是**本代码库特有**的。官方原文写的是 `always provide`，在问答轮次会塞出无意义的洞察框
+- **文件链接与章节引用**（每轮与每个子代理启动时注入）：对话正文里提到本机文件就写成可点击链接，链接形态按宿主自动选；引用别处章节要带标题原文、20 字提要与引用关系；落盘 md 一律写相对路径。开关 `CLICKABLE_PATHS=off`、`READABLE_CITATIONS=off`
+- **洞察框**（会话开始时注入）：本轮真做了非平凡技术判断、且门道是本代码库特有的，多给一个 ★ Insight 框；不规定句长与段落形态，可与任意文风插件同开。开关 `DEVKIT_INSIGHT=0`
+- **四个画图技能**：`show-me` 挑最小够用的视图并定落点；`diagram-types` 从数百种图型里挑最贴切的一种；`svg-diagram` 是默认出图工具（JSON 描述按主题渲染成 SVG 与 PNG，九种布局、七套主题）；`excalidraw-diagram` 在点名 Excalidraw 或要可拖拽白板时出 `.excalidraw` 图
+- **画图闸**：调 `svg-diagram` / `excalidraw-diagram` 前，本会话没调过 `diagram-types`、且 `args` 不以「图型已定：」开头时拦下。开关 `DEVKIT_DIAGRAM_GATE=off`
+- `skills/excalidraw-diagram` 移植自上游 MIT 项目；各部分合并前的设计记录在插件的 `docs/history/`。开关、依赖与安装步骤见 [插件 README](plugins/devkit-readable/README.md)
 
-### 11. devkit-session-auto-title（会话标题跟随话题）
+### 8. devkit-session-auto-title（会话标题跟随话题）
 
 补 Claude Code 内建自动命名的缺口：内建的 `ai-title` **只在第一条真人 prompt 时生成一次**，之后有两道短路挡着（已有标题就跳过 + resume 进程的闸门初值为 true），话题漂移后永不更新，且没有任何 settings key 能打开重算。本插件用 `UserPromptSubmit` hook 接管，第 2 轮起后台生成、之后每 10 轮重算。
 
@@ -119,24 +102,7 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 - 三个约束：会永久接管标题（内建从此不工作）、必须挂 `UserPromptSubmit`（挂 `SessionStart` 只改内存不落盘）、agent-team 模式下不生效
 - 成本约 1e-4 美元/次，50 轮会话约 5-6 次
 
-### 12. devkit-worktree-flow（主分支保护）
-
-`main` / `master` 默认不直接落笔：`Write` / `Edit` / `MultiEdit` / `NotebookEdit` 与 `git commit`
-无 Human 本轮授权时由 `PreToolUse` 拒绝。默认走「`EnterWorktree` 开临时分支 → 在里面改并提交 →
-`git merge --no-ff` 合回 → `worktree remove` + `branch -d` 清理」，临时分支不 push remote。
-
-- **可申请本轮直写**：首次撞闸后，主会话用固定 `AskUserQuestion` 卡片展示实际仓、分支、目标与
-  影响；Human 选择“批准本轮”后，本轮所有 `main` / `master` 写入放行，下一条用户消息或回合结束
-  自动恢复。子代理不能提问，须回主会话申请
-- **不用 `permissionDecision: "ask"`**：本机 `bypassPermissions` 下该档实测不弹框而直接放行；
-  改由 `PostToolUse(AskUserQuestion)` 精确读取结构化 `tool_response.answers`，自由文本、备注、AFK、
-  未知结构皆 fail-closed
-- **`WORKTREE_GUARD=off` 仍保留**：它是独立全局关闭开关，不是 Human 本轮授权，AI 不得自行启用
-- **Bash 侧只认 `git commit`**：`sed -i`、重定向、heredoc 等仍属已知漏报，靠注入纪律约束
-- **既有豁免不变**：非 git 目录、detached HEAD、配置的目录、合流进行中
-- 两组回归覆盖守卫与授权状态：`main-branch-guard.test.js`、`round-approval.test.js`
-
-### 13. devkit-cd-blocker（独立 cd 拦截）
+### 9. devkit-cd-blocker（独立 cd 拦截）
 
 顶层片段以裸 `cd` 开头、目标不是 no-op 时 `PreToolUse` **硬拦**，finding 里回灌可照抄的两个
 改法（`(cd /abs/path && cmd)` 子 shell、`git -C <path> <cmd>`）。Bash 工具的 cwd 在多次调用
@@ -144,7 +110,7 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 
 - **为什么独立成插件**：1.0.0 从 `working-discipline` 3.25.0 拆出。这条约束会与写侧约束顶死
   ——从 worktree 会话改主仓常驻产物时，写侧要求先 `cd` 到主仓，而它给的两种改法在定义上都
-  不改变会话 cwd。合并在一个 hook 里时想关掉 cd 就得连 `agent-browser` 四护栏一起关；拆出来
+  不改变会话 cwd。合并在一个 hook 里时想关掉 cd 就得连当时的 `agent-browser` 护栏一起关；拆出来
   之后按项目停用即可。代价是 `Bash` 变成两道闸，两类违规不再一次报清
 - **放行**：子 shell、命令替换、字符串内的 `cd`、heredoc 正文、`&` 后台化片段、no-op cd
   （含符号链接等价与 APFS 大小写等价）
@@ -153,35 +119,17 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 - 逃生阀 `CD_GUARD=off`（单次）；35 条回归用例两侧都覆盖：
   `node plugins/devkit-cd-blocker/tests/cd-guard.test.js`
 
-### 14. devkit-readable-citations（自足引用）
+### 10. devkit-second-opinion（旁审与证伪）
 
-把「见 X 文档 §5.2」这类引用改造成读者不点也读得懂的形态：编号后带**标题原文**（编号会漂、
-标题可搜）、括注 **20 字提要**（当场判断值不值得点）、**写明引用关系**（前置条件 / 反例 /
-详细版 / 相反做法）、被引结论只有一句时**直接内联**。纯注入，不拦截任何调用。
+**旁审**：把当前对话或一个问题交给宿主以外的 CLI 只读作答，再把意见带回本对话逐条表态。Claude Code 下请 `codex` / `agy` / `omp`，Codex 下请 `agy` / `claude` / `omp`；各家并发、原文落盘、互相看不到对方的输出。按用户的说法分审议、挑刺、决策、并行分析、自由指令五种模式；决策与并行分析只给中立陈述，不给对话，以免旁审方顺着主模型的推理走。
 
-- **链接按落点分两轨**：对话正文用 `file:///绝对路径#行号`（iTerm2 cmd+click 直达编辑器）；
-  落盘 md 用相对路径 + 标题锚点（文档 commit 后在别人机器与 GitLab 网页上仍可跳，绝对路径
-  在那里是死链且不报错）
-- **双挂 `UserPromptSubmit` + `SubagentStart`**：落盘文档大量由子代理写，而
-  `UserPromptSubmit` 只触达主会话，只挂它会漏掉产出文档的主力且毫无报错
-- **与 `devkit-clickable-paths` 互补不重叠**：那个管「提到文件时的路径」且明文排除落盘 md，
-  这个管「引用 md 文档的章节」
-- 逃生阀 `READABLE_CITATIONS=off`；7 条回归用例：
-  `node plugins/devkit-readable-citations/hooks/tests/readable-citations.test.js`
+**证伪模式**（2026-12-10 由 `devkit-ultraverify` 并入）：一个结论交出去之前，拆成关键断言，改写成不带答案的「盲问」，交给看不到原稿证据的证伪者从源头独立推一遍；推出来不一样就改稿，两轮还证不实就交给人拍板。证伪者默认是宿主自己派的同模型子代理，也可指定 agy 或 codex。1 个 Skill，零 hook。详见 [插件 README](plugins/devkit-second-opinion/README.md)。
 
-### 15. devkit-complexity-first（复杂度优先）
+### 11. devkit-plugin-eval（插件评测）
 
-动手新增之前先证明必要性的按需决策 skill：按「必要性 → 仓库已有代码/抽象/配置 → 标准库 → 平台原生 → 已有依赖 → 最小新增实现」的顺序穷尽复用路径，命中即停；全不成立才写最小新增，且安全、权限、错误处理、数据完整性、无障碍五类边界逐次保留。需求存在规格空白时要求澄清，不替用户定义业务行为。每次建议输出五项决策记录（方案比较、选择、放弃理由、不可删边界、验证）。1 个 Skill，零 hook、零命令——纯按需，不开就完全不在场。
+用官方 `claude plugin eval` 跑离线对照：装与不装、这一版与上一版各差多少；另读本机会话记录统计插件实际的触发与拦截，发版前判这一版能不能发，待审页由人裁定。2 个 Skill（`run-eval`、`handle-pending`），零 hook。详见 [插件 README](plugins/devkit-plugin-eval/README.md)。
 
-### 16. devkit-excalidraw-diagram（Excalidraw 图解）
-
-移植自 [coleam00/excalidraw-diagram-skill](https://github.com/coleam00/excalidraw-diagram-skill)：把概念、架构、流程画成可编辑的 `.excalidraw` 文件——按概念选扇出、汇聚、时间线等视觉模式，技术图嵌真实代码与数据片段——再用 Playwright 渲染成 PNG 回看、迭代修版。直接触发只在点名要 Excalidraw 或可编辑白板图时，泛泛的「画个图」先走 `devkit-tool:show-me`；show-me 6.32.0～6.42.x 画交互、流程、状态图时默认转调本插件；6.43.0 起默认改调 `devkit-svg-diagram`，只在点名 Excalidraw 或未装 svg-diagram 时才转调本插件。1.2.0 起可从 libraries.excalidraw.com 公共素材库搜索、下载图标并插进图里，素材存本机，不随插件分发；1.3.0 起附一份带出处的作图准则（准确、排版、配色、字体、箭头），色板换成 Excalidraw 取色器自带的颜色。1.4.0 起风格从手绘、干净两种扩到四种（加圆体、等宽），并附 69 张各类技术图的参考图库，画指定类型的图时先查对应样例；1.5.0 起默认风格由手绘改为圆体；1.6.0 起改已有的图时在原文件上定点修改、重渲染到原路径；1.7.0 起加「柔和色块」风格；1.8.0 起默认风格改为「Mac 扁平」（等宽字体 + 柔和色块 + 卡片柔和投影，「柔和色块」并入它），除新野兽派外各风格统一用 Mac 色板，加「新野兽派」风格，参考图库改为可直接编辑的 SVG。依赖 `uv`，首次需下载一次 Chromium。1 个 Skill，零 hook。上游未附 LICENSE，版权归原作者，不在本仓 MIT 范围内；相对上游的改动与安装步骤见插件 README。
-
-### 17. devkit-svg-diagram（SVG 图解，默认出图）
-
-AI 写一份简短的 JSON 描述（分层区块、卡片、连线、图例），脚本按固定主题排版并渲染成 SVG，再转出 PNG；排版、配色、圆角、阴影都由主题决定，同一套文档里的图风格一致，也比手写 SVG 省 token。支持九种布局：分层架构图、流程 / 状态图（网格布局，带菱形判断）、时序图、组织架构树、泳道、甘特、ER、四象限，以及没有预制布局时兜底的自由坐标模式（配色仍走主题）；渲染时检查连线穿过卡片、标签重叠、缺图例，转 PNG 时用浏览器实测文字是否溢出卡片。七套主题：Mac 扁平（默认，柔和色块 + 等宽字体 + 卡片底边淡投影）、新野兽派、瑞士 / 包豪斯、伪等轴测、手绘速写笔记（手绘线条与箭头、Excalidraw 同款手写字体）、黑白清线、深色扁平；用户点名其他风格时查风格目录映射到最接近的主题；圆角、阴影、箭头、连线标签的画法照搬 Excalidraw 导出的 SVG。SVG 里嵌着原始 JSON，可提取出来改完重渲。devkit-tool 6.43.0 起 `show-me`、`tech-doc` 等默认调本插件出图，点名 Excalidraw 时才走 devkit-excalidraw-diagram。渲染只需 Python 标准库；转 PNG 依赖 `uv`，首次需下载一次 Chromium；字体（OFL，约 2 MB）随插件内置，转 PNG 时按用到的字嵌进 SVG。1 个 Skill，零 hook。
-
-### 18. devkit-doc-layout（文档组织规范）
+### 12. devkit-doc-layout（文档组织规范）
 
 给开发与设计项目里越堆越多的文档定一套统一的放法与起名法：一事一目录、九种文档角色、`NN-` / `YYYYMMDD-` 命名、索引登记、单文件 2 万 / 3.5 万字符上限、过时与收尾处置，git 仓、本地目录、在线文档平台通用。会话开头注入一份短规则，管新建文档放哪、怎么起名；skill `doc-layout` 管已有目录迁移（先出迁移表、确认后执行）、一事目录收尾、合规检查，附只读检查脚本 `doc_check.py`。1 个 Skill，1 个 SessionStart hook。详见插件 README。
 
@@ -203,17 +151,11 @@ AI 写一份简短的 JSON 描述（分层区块、卡片、连线、图例）�
 # 工具技能集
 /plugin install devkit-tool@claude-devkit-marketplace
 
-# OMP 工具集成
-/plugin install devkit-omp@claude-devkit-marketplace
-
 # AI 工作纪律（推荐全局开启）
 /plugin install devkit-discipline@claude-devkit-marketplace
 
 # 跨平台 shell lint（生成脚本兼容 Linux 与 macOS）
 /plugin install devkit-portable-shell@claude-devkit-marketplace
-
-# 常驻 keeper 托管 debug/杂务队列
-/plugin install devkit-task-keeper@claude-devkit-marketplace
 
 # 说人话输出风格（可切换）
 /plugin install devkit-style-plain-talk@claude-devkit-marketplace
@@ -224,23 +166,20 @@ AI 写一份简短的 JSON 描述（分层区块、卡片、连线、图例）�
 # 文言极简输出风格（可切换，三个风格插件只开一个）
 /plugin install devkit-style-wenyan@claude-devkit-marketplace
 
-# 教学洞察附加件（可与任意风格叠加）
-/plugin install devkit-insight@claude-devkit-marketplace
+# 可读输出与画图（可点击路径、自足引用、洞察框、四个画图技能）
+/plugin install devkit-readable@claude-devkit-marketplace
 
 # 会话标题自动跟随话题
 /plugin install devkit-session-auto-title@claude-devkit-marketplace
 
-# 主分支保护（默认走 worktree，Human 可批准本轮直写）
-/plugin install devkit-worktree-flow@claude-devkit-marketplace
+# 独立 cd 拦截
+/plugin install devkit-cd-blocker@claude-devkit-marketplace
 
-# 复杂度优先（按需决策：先复用再新增）
-/plugin install devkit-complexity-first@claude-devkit-marketplace
+# 旁审与证伪（请别的 CLI 审议、挑刺、决策；证伪模式独立复核结论）
+/plugin install devkit-second-opinion@claude-devkit-marketplace
 
-# Excalidraw 图解（生成可编辑 .excalidraw 图并渲染自检）
-/plugin install devkit-excalidraw-diagram@claude-devkit-marketplace
-
-# SVG 图解（默认出图：JSON 描述按固定主题渲染 SVG + PNG）
-/plugin install devkit-svg-diagram@claude-devkit-marketplace
+# 插件评测
+/plugin install devkit-plugin-eval@claude-devkit-marketplace
 
 # 文档组织规范（新建文档放哪、怎么起名；迁移、收尾与检查）
 /plugin install devkit-doc-layout@claude-devkit-marketplace
@@ -272,8 +211,8 @@ codex plugin add <插件名>@claude-devkit-marketplace
 
 - **hook 从哪里读**：每个插件的 `hooks/hooks.json`。插件清单（`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`）里不写 hooks。
 - **不加载插件的 `agents/`**：Codex 不支持插件子代理，`SubagentStart` 的 matcher 按 Codex 自己的 agent 类型匹配，插件 agent 名不会命中。
-- **没有确认弹框**：Codex 的 `PreToolUse` 只认 `deny` / `allow`。`devkit-task-keeper` 里原本弹框确认的那道闸（对 DBG worktree 强制删除）在 Codex 下改为直接拦截，用户在当轮同意后，AI 在命令最前面加 `DEVKIT_CONFIRMED=1 ` 重跑即放行。
-- 各 hook 的 matcher（如 `Write|Edit`、`AskUserQuestion`）在 Codex 下能否命中，取决于 Codex 的工具名，大部分未实测。
+- **没有确认弹框**：Codex 的 `PreToolUse` 只认 `deny` / `allow`，Claude Code 下弹框确认（`ask`）的闸在 Codex 下只能改成直接拦截或放行。
+- 各 hook 的 matcher（如 `Write|Edit`、`Agent`、`Skill`）在 Codex 下能否命中，取决于 Codex 的工具名，大部分未实测。
 
 #### 旧安装脚本 `install-codex.js`（不再推荐）
 
@@ -333,26 +272,16 @@ claude-devkit-marketplace/
 │   └── marketplace.json       # Codex 市场配置文件（codex plugin marketplace add 读这一份）
 ├── plugins/
 │   ├── devkit-tool/
-│   ├── devkit-omp/
 │   ├── devkit-discipline/
 │   ├── devkit-portable-shell/
-│   ├── devkit-agent-browser/
-│   ├── devkit-task-keeper/
 │   ├── devkit-style-plain-talk/
 │   ├── devkit-style-adhd/
 │   ├── devkit-style-wenyan/
-│   ├── devkit-insight/
+│   ├── devkit-readable/
 │   ├── devkit-session-auto-title/
-│   ├── devkit-clickable-paths/
-│   ├── devkit-worktree-flow/
 │   ├── devkit-cd-blocker/
-│   ├── devkit-readable-citations/
-│   ├── devkit-complexity-first/
-│   ├── devkit-plugin-eval/
-│   ├── devkit-excalidraw-diagram/
-│   ├── devkit-svg-diagram/
-│   ├── devkit-ultraverify/
 │   ├── devkit-second-opinion/
+│   ├── devkit-plugin-eval/
 │   └── devkit-doc-layout/
 ├── .githooks/
 │   └── pre-commit             # 提交前强制跑版本四方校验（需 git config core.hooksPath .githooks）

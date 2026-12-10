@@ -1,0 +1,147 @@
+# 口径：会话 591，真实用户提问 5355，主会话工具调用 72619，其中 Agent 派发 1760
+
+## 1. 注入开销（主会话记录里的 hook_additional_context，按正文指纹归属）
+discipline/working-discipline:UPS                  次数  12383  总字数  44209521  平均  3570 字/次  覆盖会话 562
+clickable-paths/clickable-paths                    次数   8232  总字数  14387803  平均  1747 字/次  覆盖会话 486
+discipline/working-discipline:SS                   次数   2237  总字数  11570710  平均  5172 字/次  覆盖会话 543
+readable-citations/readable-citations              次数   8231  总字数  10223152  平均  1242 字/次  覆盖会话 486
+agent-browser/session-start                        次数   1787  总字数   2327184  平均  1302 字/次  覆盖会话 465
+tool/session-start                                 次数   2160  总字数   1901603  平均   880 字/次  覆盖会话 540
+discipline/dispatch-ledger                         次数  11634  总字数   1823202  平均   156 字/次  覆盖会话 393
+discipline/compact-agent-status                    次数   1487  总字数   1595056  平均  1072 字/次  覆盖会话 156
+portable-shell/session-start                       次数   1772  总字数   1483164  平均   837 字/次  覆盖会话 465
+insight/session-start                              次数   2140  总字数    856000  平均   400 字/次  覆盖会话 540
+doc-org/session-start                              次数     84  总字数     95052  平均  1131 字/次  覆盖会话 31
+discipline/agent-dispatch:autofill                 次数    177  总字数     48144  平均   272 字/次  覆盖会话 52
+discipline/probe-throttle                          次数    392  总字数     44368  平均   113 字/次  覆盖会话 5
+token-saver/session                                次数     75  总字数     13200  平均   176 字/次  覆盖会话 8
+tool/codegraph-hint                                次数     16  总字数      3856  平均   241 字/次  覆盖会话 2
+ultraverify/keyword-trigger                        次数      8  总字数      1608  平均   201 字/次  覆盖会话 6
+token-saver/read-notice                            次数     12  总字数      1242  平均   103 字/次  覆盖会话 4
+
+## 2. 拦截类 hook：拦下后的下一步（同一回合内、拦截后的第一次工具调用）
+cd-guard: 拦截 1126 次，涉及会话 407，同一会话被拦 ≥2 次的会话 211，单会话最多 58
+  下一步： {'改写后再发（不以 cd 开头）': 1034, '仍以 cd 开头（换了参数）': 35, '改用其它工具（Write）': 15, '原样重发': 12, '改用其它工具（Read）': 12, '改用其它工具（Skill）': 4, '改用其它工具（Edit）': 4, '回合结束、没再调用': 3, '改用其它工具（ToolSearch）': 3, '改用其它工具（Grep）': 3, '改用其它工具（Agent）': 1}
+bash-guard（agent-browser 护栏）: 拦截 33 次，涉及会话 21，同一会话被拦 ≥2 次的会话 9，单会话最多 3
+  下一步： {'改写后再发': 33}
+agent-dispatch（结构字段拦截）: 拦截 92 次，涉及会话 31，同一会话被拦 ≥2 次的会话 15，单会话最多 16
+  下一步： {'改字段后再派': 86, '改用其它工具（ToolSearch）': 2, '改用其它工具（Bash）': 2, '改用其它工具（Edit）': 1, '改用其它工具（Write）': 1}
+  cd-guard 被拦片段分类： {'其它': 1113, 'cd 进 worktree': 9, 'cd 到会话 cwd 本身': 2}
+  全部会话 Bash 调用 56158，其中被 cd-guard 拦 1126（每百次 Bash 2.01 次）
+
+## 3. PostToolUse 事后提醒：提醒后同一回合 5 次调用内是否动了同一文件
+write-guard（discipline）: 提醒 10 次，涉及会话 9；5 次调用内再改同一文件 6/10（60.0%），写了别的新文件 3/10（30.0%），都没有 1/10（10.0%）
+  被提醒文件扩展名： {'.py': 4, '.java': 4, '.js': 1, '.vue': 1}
+portable-shell-lint: 提醒 4 次，涉及会话 3；5 次调用内再改同一文件 0/4（0.0%），写了别的新文件 2/4（50.0%），都没有 2/4（50.0%）
+  被提醒文件扩展名： {'.sh': 4}
+  write-guard：被提醒的（会话, 文件）对 10 个，其中同一文件在同一会话被提醒 ≥2 次的 0 个，这些对共占提醒 0 次
+
+## 4. devkit hook 自身报错（hook_non_blocking_error / hook_cancelled），按插件与脚本
+  原因分类： {}
+
+## 5. stop-audit（回合末出处审查）线上数据
+判定次数（stop_hook_summary 里出现本 hook）12003： {'command': 12003} 日期 2026-10-29 .. 2026-12-10
+  command 型耗时：n=10109 中位 3.8s p90 6.5s 最长 151.0s ≥30s 227 次
+打回 404 次（Stop hook feedback 含「回合末出处审查」），占判定 404/12003（3.4%）
+  打回类型： {'无据定论': 152, '能查没查': 252}
+  打回后本回合又调了工具的 383/404（94.8%），其中含只读检索（Read/Grep/Glob/Bash）的 379/404（93.8%）
+
+## 6. clickable-paths：主会话回复文字里提到本机文件的写法（按该回合注入的版本分组）
+  注入版本=v18: 文字块 10986，含路径的 4263；路径提及 39015：可点链接 34413/39015（88.2%），整条套反引号的链接 10/39015（0.0%），裸绝对路径 17/39015（0.0%），inline code 路径 4445/39015（11.4%），裸 path:行号 130/39015（0.3%）
+  注入版本=none: 文字块 4300，含路径的 1435；路径提及 5949：可点链接 5012/5949（84.2%），整条套反引号的链接 0/5949（0.0%），裸绝对路径 8/5949（0.1%），inline code 路径 905/5949（15.2%），裸 path:行号 24/5949（0.4%）
+  按 ISO 周：可点链接 / 套反引号链接 / 全部路径提及
+    W44: 349/0/644  可点占比 54%  套反引号占链接 0.0%
+    W45: 1408/0/2703  可点占比 52%  套反引号占链接 0.0%
+    W46: 1056/0/1597  可点占比 66%  套反引号占链接 0.0%
+    W47: 2219/1/3117  可点占比 71%  套反引号占链接 0.0%
+    W48: 16326/8/17145  可点占比 95%  套反引号占链接 0.0%
+    W49: 10878/1/11859  可点占比 92%  套反引号占链接 0.0%
+    W50: 7189/0/7899  可点占比 91%  套反引号占链接 0.0%
+
+## 7. insight：★ Insight 框出现次数
+回合 5355，出现 ★ Insight 的回合 331/5355（6.2%），框总数 459；有 Write/Edit 的回合 1024，其中出现框的 173/1024（16.9%）
+  会话层面：出现过框的会话 162/591（27.4%）
+
+## 8. readable-citations：落盘 md 与回复里的章节引用写法
+  写 md（Write/Edit 到 *.md）3217 次：指向 md 的相对/本地链接 1156，其中带 #锚点 44/1156（3.8%）；裸「§数字」出现 162 次；file:/vscode: 链接 804
+  回复文字：指向 md 的链接 433，带 #锚点 177/433（40.9%）；「§数字」188 次
+
+## 9. token-saver：整读 >100KB 文件的提醒之后
+提醒 12 次，涉及会话 4；同一会话内之后又整读同一文件 2/12（16.7%），之后带 offset/limit 读同一文件 0/12（0.0%）
+  每会话提醒次数中位 3.0、最多 5；（会话, 文件）对 10，同一文件被提醒 ≥2 次的 1
+  Read 带 offset/limit 的比例：被提醒过的会话 10/51（19.6%），没被提醒过的会话 1172/2887（40.6%）（选择偏差：前者本来就在读大文件）
+
+## 10. codegraph-hint：收到提示的回合里是否用了 codegraph
+收到提示的回合 6：用了 codegraph 的回合 0（调用 0 次）；用了 Grep/Glob 的回合 0（调用 0 次）
+  全部主会话里 codegraph 子命令调用 0 次
+  按会话起始 cwd 在今天的磁盘上复查：提示回合里 cwd 找不到真图谱（只命中 ~/.codegraph 或目录已删）的 6/6（100.0%）
+       4  /Users/zhangq/Workspace/xx/domain/sp/xxstar-ai-spsd-work  → None
+       2  /Users/zhangq/Workspace/xx/domain/sp  → None
+
+## 11. 10-13 由用户级 CLAUDE.md 迁入的三段会话级注入：迁入前后对比（比较的是投放位置，规则内容前后都在）
+  跨会话通信 迁入前: 用过 SendMessage 的会话 0，首次 SendMessage 前已调过 ListAgents 的 0/0
+  跨会话通信 迁入后: 用过 SendMessage 的会话 71，首次 SendMessage 前已调过 ListAgents 的 24/71（33.8%）
+  浏览器 迁入前: {}；首次 open 前已跑 skills get core 的会话 0/0
+  浏览器 迁入后: {'agent-browser': 658, 'playwright 脚本/CLI': 22, 'browser-harness': 13, 'mcp 浏览器工具': 1}；首次 open 前已跑 skills get core 的会话 17/25（68.0%）
+  跨平台脚本 迁入前: Write 0 次，其中写 .sh/.bash 0/0；例 []
+  跨平台脚本 迁入后: Write 2068 次，其中写 .sh/.bash 135/2068（6.5%）；例 ['/tmp/refresh_plugins.sh', '/tmp/sync_submodules_latest.sh', '/tmp/sync_submodules_latest.sh', '/tmp/check_sub_urls.sh']
+
+## 12. worktree-cwd-recovery：git worktree remove 之后 cwd 是否丢失
+  全部: 含 git worktree remove 的 Bash 92 次，之后 3 次 Bash 内出现 cwd 丢失类报错 7/92（7.6%）
+
+## 13. 每轮纪律注入与派发账本：没有对照组，只给开销与几项可机械核对的行为基线
+  含工具调用的助手消息 61001，其中一条消息并发 ≥2 个工具调用的 8710/61001（14.3%）
+  Agent 派发 1760：显式给 model 1701/1760（96.6%），给 name 1526/1760（86.7%）
+  账本显示的「自上次派发以来检索次数」分桶 → 本回合派发了 Agent 的回合占比： {'0-5': '311/447（69.6%）', '20+': '75/986（7.6%）', '6-19': '167/657（25.4%）', 'na': '20/2485（0.8%）'}
+  agent-dispatch 自动补名：会话内第一次补名提示之后的派发自带 name 411/544（75.6%）；同会话首次提示之前（含从未提示的会话）1115/1216（91.7%）
+
+## 14. compact-agent-status：压缩后注入的后台子代理状态表
+  压缩边界 1676 次（10-19 上线后 1676）；注入状态表 1487 次，表里含「已完成」项 1487，含「进行中」项 20
+
+## 15. skill 调用：Skill 工具调用 + 用户斜杠命令 + skill 清单可见性
+  devkit-complexity-first:complexity-first      Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 2026-10-29 起的会话清单：带说明 4 / 只有名字 8 / 不在 533（共 545）
+  devkit-discipline:zh-disambiguate             Skill工具   0  斜杠   0  skillUsage 1(+短名 0)  首末 -..-  上架 2026-10-29 起的会话清单：带说明 400 / 只有名字 113 / 不在 32（共 545）
+  devkit-doc-layout:doc-layout                  Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-excalidraw-diagram:excalidraw-diagram  Skill工具   9  斜杠   0  skillUsage 27(+短名 0)  首末 2026-10-29..2026-11-25  上架 2026-10-29 起的会话清单：带说明 254 / 只有名字 8 / 不在 283（共 545）
+  devkit-omp:ompi                               Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-plugin-eval:handle-pending             Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-plugin-eval:run-eval                   Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-second-opinion:second-opinion          Skill工具   2  斜杠   1  skillUsage 3(+短名 0)  首末 2026-12-04..2026-12-09  上架 2026-12-01 起的会话清单：带说明 104 / 只有名字 1 / 不在 27（共 132）
+  devkit-svg-diagram:svg-diagram                Skill工具  18  斜杠   0  skillUsage 19(+短名 0)  首末 2026-11-23..2026-12-08  上架 2026-11-25 起的会话清单：带说明 226 / 只有名字 0 / 不在 10（共 236）
+  devkit-task-keeper:tk-board                   Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-task-keeper:tk-chore                   Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-task-keeper:tk-debug                   Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-task-keeper:tk-decisions               Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-task-keeper:tk-worktree                Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-tool:bucket-audit                      Skill工具   0  斜杠   0  skillUsage 1(+短名 0)  首末 -..-  上架 2026-10-29 起的会话清单：带说明 394 / 只有名字 119 / 不在 32（共 545）
+  devkit-tool:cascade-pull                      Skill工具   9  斜杠  13  skillUsage 60(+短名 0)  首末 2026-11-02..2026-12-09  上架 2026-10-29 起的会话清单：带说明 514 / 只有名字 0 / 不在 31（共 545）
+  devkit-tool:cascade-push                      Skill工具   0  斜杠   0  skillUsage 20(+短名 0)  首末 -..-  上架 2026-10-29 起的会话清单：带说明 512 / 只有名字 2 / 不在 31（共 545）
+  devkit-tool:claude-session-launch             Skill工具   9  斜杠  17  skillUsage 42(+短名 0)  首末 2026-11-02..2026-12-07  上架 2026-10-29 起的会话清单：带说明 514 / 只有名字 1 / 不在 30（共 545）
+  devkit-tool:codegraph-index                   Skill工具   0  斜杠   0  skillUsage 1(+短名 0)  首末 -..-  上架 2026-10-29 起的会话清单：带说明 393 / 只有名字 120 / 不在 32（共 545）
+  devkit-tool:commit-push                       Skill工具  33  斜杠   8  skillUsage 98(+短名 0)  首末 2026-11-05..2026-12-08  上架 2026-10-29 起的会话清单：带说明 513 / 只有名字 0 / 不在 32（共 545）
+  devkit-tool:diagram-types                     Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 2026-11-23 起的会话清单：带说明 229 / 只有名字 26 / 不在 10（共 265）
+  devkit-tool:discover-unknowns                 Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 2026-11-09 起的会话清单：带说明 335 / 只有名字 61 / 不在 26（共 422）
+  devkit-tool:marketplace-cache-sync            Skill工具  12  斜杠  22  skillUsage 161(+短名 1)  首末 2026-10-30..2026-12-09  上架 2026-10-29 起的会话清单：带说明 516 / 只有名字 0 / 不在 29（共 545）
+  devkit-tool:new-thing-leverage                Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 2026-11-09 起的会话清单：带说明 334 / 只有名字 62 / 不在 26（共 422）
+  devkit-tool:new-thing-understand              Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 2026-11-09 起的会话清单：带说明 335 / 只有名字 62 / 不在 25（共 422）
+  devkit-tool:orphan-process-cleaner            Skill工具   1  斜杠   0  skillUsage 2(+短名 0)  首末 2026-10-30..2026-10-30  上架 2026-10-29 起的会话清单：带说明 414 / 只有名字 101 / 不在 30（共 545）
+  devkit-tool:restore-subscription              Skill工具   0  斜杠   0  skillUsage 1(+短名 0)  首末 -..-  上架 2026-10-29 起的会话清单：带说明 394 / 只有名字 120 / 不在 31（共 545）
+  devkit-tool:session-review-import             Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 2026-11-02 起的会话清单：带说明 377 / 只有名字 111 / 不在 35（共 523）
+  devkit-tool:show-me                           Skill工具  40  斜杠   0  skillUsage 56(+短名 0)  首末 2026-10-29..2026-12-08  上架 2026-10-29 起的会话清单：带说明 513 / 只有名字 3 / 不在 29（共 545）
+  devkit-tool:tech-doc                          Skill工具  53  斜杠   4  skillUsage 81(+短名 0)  首末 2026-10-29..2026-12-09  上架 2026-10-29 起的会话清单：带说明 513 / 只有名字 2 / 不在 30（共 545）
+  devkit-tool:tech-doc-lite                     Skill工具   4  斜杠   1  skillUsage 5(+短名 0)  首末 2026-12-01..2026-12-08  上架 2026-11-30 起的会话清单：带说明 132 / 只有名字 5 / 不在 17（共 154）
+  devkit-ultraverify:ultraverify                Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 2026-11-06 起的会话清单：带说明 276 / 只有名字 66 / 不在 92（共 434）
+  devkit-worktree-flow:worktree-boundary        Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+  devkit-worktree-flow:worktree-flow            Skill工具   0  斜杠   0  skillUsage 0(+短名 0)  首末 -..-  上架 - 起的会话清单：带说明 0 / 只有名字 0 / 不在 0（共 0）
+
+## 16. 补充指标
+  devkit 每轮注入（纪律每轮要点 + 可点击路径 + 自足引用 + 派发账本 + codegraph）在单会话内累积字数：会话 562，中位 25950，p90 171872，最多 8899147
+  每轮注入合计：平均每次 UserPromptSubmit 约 6715 字（四项平均值相加）
+  insight：本回合零工具调用（纯问答）的回合 586，其中出了框 0/586（0.0%）（规则要求纯问答不给）
+  自足引用（落盘 md）：「§数字」162 处，紧跟标题文字的 86/162（53.1%）；相对 md 链接 1156，带 #锚点 44/1156（3.8%）
+  自足引用（回复文字）：「§数字」188 处，紧跟标题文字的 124/188（66.0%）；相对 md 链接 433，带 #锚点 177/433（40.9%）
+  agent-browser：跑过 agent-browser open/goto/navigate 的会话 25，其中加载过 agent-browser skill 的 0/25（0.0%）
+  handoff-to：用过 SendMessage 的会话 71，其中加载过 handoff-to 的 0/71（0.0%）
+  跨平台脚本 10-13 前：Write 0 次，交付位置的 .sh/.bash 0：[]
+  跨平台脚本 10-13 起：Write 2068 次，交付位置的 .sh/.bash 0：[]
+  write-guard 被提醒的文件（文件名, 日期）→ 次数： {('aks_providers.py', '2026-11-17'): 1, ('render.py', '2026-11-26'): 1, ('working-discipline.js', '2026-12-08'): 1, ('tianhe-sso-harvest.py', '2026-12-08'): 1, ('UserGroupService.java', '2026-12-09'): 1, ('XpdCopyWorker.java', '2026-11-05'): 1, ('XpdResultAppService.java', '2026-12-02'): 1, ('IdpActionPlanComponent.java', '2026-10-30'): 1, ('fillinplan.vue', '2026-10-30'): 1, ('autolib.py', '2026-12-01'): 1}

@@ -1,6 +1,6 @@
 # 插件命名：一律 `devkit-` 前缀
 
-本仓每个插件的名字都是 `devkit-<kebab-case 名>`，如 `devkit-tool`、`devkit-omp`。名字登记在
+本仓每个插件的名字都是 `devkit-<kebab-case 名>`，如 `devkit-tool`、`devkit-readable`。名字登记在
 五处，五处必须逐字一致：
 
 1. 目录名 `plugins/<name>/`
@@ -39,17 +39,17 @@
 下面这些长得像插件名、实际是独立的契约，改插件名时**原样保留**（2026-10-13 用户拍板）。改了要
 跨仓同步、迁移用户侧已有文件或 shell 配置，收益为零：
 
-- 项目级配置文件名，如 `.claude/task-keeper.local.md`——radnove 仓的 `keeper-local-config.sh`
-  写死了这个文件名，已有项目里也存着这个文件。
-- hook 内部的来源标记，如 worktree-flow 的 `APPROVAL_SOURCE = 'worktree-flow'`。
-- 用户在 shell 里设置的环境变量开关，如 `TOKEN_SAVER`、`CLICKABLE_PATHS`、`OMP_PROTOCOL_ENABLED`。
+- 项目级配置文件名（`.claude/<旧名>.local.md` 一类）——别的仓的 hook 可能写死了这个文件名，已有项目里
+  也存着这个文件。
+- hook 内部的来源标记（如 `APPROVAL_SOURCE = '<旧名>'`）。
+- 用户在 shell 里设置的环境变量开关，如 `CLICKABLE_PATHS`、`DEVKIT_STOP_AUDIT`。
 - 脚本与测试的文件名，如 `hooks/working-discipline.js`、`hooks/readable-citations.js`——它们登记在
   hooks.json / plugin.json 的 command 里，改文件名是另一项改动。
-- 写进用户仓或被字节比对的输出串：guard 输出的 `check=worktree-flow`（SKILL.md 的触发短语绑定它）、
-  task-keeper 写进 `index.md` frontmatter 的 `generated_by="task-keeper hook"`、task-keeper 维护的
-  `.gitignore` 块注释（逐字写死，改一个字会让所有已有仓出现假 diff 或冲突）。
+- 写进用户仓或被字节比对的输出串：guard 输出的 `check=<名>`（SKILL.md 的触发短语可能绑定它）、
+  hook 写进用户仓文件的 frontmatter 标记与 `.gitignore` 块注释（逐字写死，改一个字会让所有已有仓
+  出现假 diff 或冲突）。
 - `.codex-plugin/plugin.json` 的 `displayName`：展示标签，不是插件 id。
 
 批量替换旧名时只替换四种形态：`旧名:<skill>`、`plugins/旧名`、`旧名@claude-devkit-marketplace`、
-缓存路径里的 `/旧名/`。裸词替换会误伤同名 CLI、子代理名与上面这些标识（`omp`、`agent-browser`、
-`heal` 最容易出事）。
+缓存路径里的 `/旧名/`。裸词替换会误伤同名 CLI、子代理名与上面这些标识（同名 CLI 如 `agent-browser`、`codex`
+最容易出事）。

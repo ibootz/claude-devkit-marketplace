@@ -16,10 +16,10 @@
 | 环节 | skill | 管什么 |
 |---|---|---|
 | 判断该不该画 | devkit-discipline 每轮注入的「画图」规则 | 命中就调 show-me |
-| 选视图、载体、落点 | `devkit-tool:show-me` | 用伪代码、表格还是成品图，图放在哪 |
-| 选图型 | `devkit-tool:diagram-types` | 选哪种专业图 |
-| 渲染成品图 | `devkit-svg-diagram:svg-diagram` | JSON 描述 → `render.py` → SVG/PNG，固定主题 |
-| 点名才用 | `devkit-excalidraw-diagram` | 可拖拽改的 `.excalidraw` 白板图 |
+| 选视图、载体、落点 | `devkit-readable:show-me` | 用伪代码、表格还是成品图，图放在哪 |
+| 选图型 | `devkit-readable:diagram-types` | 选哪种专业图 |
+| 渲染成品图 | `devkit-readable:svg-diagram` | JSON 描述 → `render.py` → SVG/PNG，固定主题 |
+| 点名才用 | `devkit-readable:excalidraw-diagram` | 可拖拽改的 `.excalidraw` 白板图 |
 
 规范里大部分内容和上面这些 skill 重叠：24 类图型在标题层面与 diagram-types 的 software.md、cross-domain.md 对得上（条目层面没逐条比）。真正新增的只有风格目录和拓扑分类两样。
 
@@ -27,7 +27,7 @@
 
 **Q1-a 风格默认不变。**
 默认仍用 `mac`，用户点名才换别的。
-S01–S20 风格目录写进 [`svg-diagram/references/styles.md`](../../plugins/devkit-svg-diagram/skills/svg-diagram/references/styles.md)，只在用户点名某种风格、或问有哪些风格时查。
+S01–S20 风格目录写进 [`svg-diagram/references/styles.md`](../../plugins/devkit-readable/skills/svg-diagram/references/styles.md)，只在用户点名某种风格、或问有哪些风格时查。
 不做按图型自动选风格。
 
 **Q2-a 只新增两套主题。**
@@ -61,3 +61,10 @@ S01 做不到让十个 role 彼此可区分时就放弃这套。role 是卡片�
 - **未核实**：规范的 24 类图型与 diagram-types 只在标题层面对过。要确认有没有漏掉的图型，得逐条比对两边的条目。
 
 **重开条件**：用户要求自动选风格；或者有三种以上点名风格因为缺渐变、滤镜、纹理画不出来，那时再考虑扩展渲染器能力。
+
+---
+
+## 2026-12-10 更新
+
+上文的决定不变，只是这些 skill 换了所在插件。2026-12-10 插件精简时，`show-me`、`diagram-types` 两个 skill 从 `devkit-tool` 移出，`devkit-svg-diagram`、`devkit-excalidraw-diagram` 两个插件整体并入新插件 `devkit-readable`；「背景」表里的 skill 名与「决定」里的风格目录链接已按新位置改写，其余文字保持 2026-11-22 原样。
+同批还给 `svg-diagram` / `excalidraw-diagram` 加了一道画图闸：本会话没调过 `diagram-types` 时，出图调用会被拦下，详见 `plugins/devkit-readable/README.md` 的「画图闸」一节。

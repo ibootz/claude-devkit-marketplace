@@ -1,0 +1,87 @@
+{
+ "files": 1791,
+ "tool_calls": 69407,
+ "skill": {
+  "ai-arch-source-sync": 1,
+  "radnove-core:dws": 12,
+  "dingtalk-drive": 4,
+  "dingtalk-doc": 4,
+  "cctx-dev-apaas:use": 3,
+  "devkit-excalidraw-diagram:excalidraw-diagram": 13,
+  "cskl-dev-devops:findlogs": 21,
+  "devkit-svg-diagram:svg-diagram": 5,
+  "mattpocock-skills:writing-for-agents": 15,
+  "skill-creator:skill-creator": 14,
+  "plugin-dev:skill-development": 7,
+  "devkit-tool:tech-doc": 17,
+  "dingtalk-shared": 1,
+  "plugin-dev:hook-development": 6,
+  "plugin-dev:plugin-structure": 4,
+  "dws": 1,
+  "devkit-tool:show-me": 3,
+  "tech-support:langfuse-trace": 3,
+  "dingtalk-misc": 2,
+  "radnove-core:yxt-fe-local-dev": 3,
+  "cctx-dev-xxv2-base:use": 1,
+  "radnove-cred:cred": 8,
+  "cctx-dev-gpb:i18n-submit": 1,
+  "radnove-core:fe-online-version": 3,
+  "cskl-dev-devops:devops-deploy-fe-com": 2,
+  "radnove-core:apaas-plane-vs-target": 1,
+  "cskl-dev-devops:dbops": 7,
+  "devkit-agent-browser:agent-browser": 1,
+  "radnove-ops:ops-private-deploy": 1,
+  "cskl-dev-devops:ymcas": 3,
+  "radnove-ops:dbops-web": 1,
+  "radnove-ops:ops-mq": 2,
+  "tech-support:wedata-dlc-troubleshoot": 1,
+  "dingtalk-chat": 1,
+  "radnove-core:log-query-selection": 1,
+  "dc:qualify": 2,
+  "sdlc:design": 1,
+  "cctx-dev-yxt-design-system:use": 1,
+  "dingtalk-wiki": 2,
+  "dingtalk-aisearch": 1,
+  "mattpocock-skills:research": 1,
+  "devkit-discipline:zh-disambiguate": 1
+ },
+ "agent_browser_cmds": 652,
+ "codegraph_cmds": 7,
+ "codegraph_list": [
+  [
+   "2026-10-29",
+   "-Users-zhangq-Workspace-xx-domain-sp",
+   "pace/xx/domain/sp/xxstar-ai-aatd-work/src/aatdapi; (cd $R && codegraph callers submitCurrentSkill 2>&1 | head -15; echo ----; codegraph ca"
+  ],
+  [
+   "2026-10-29",
+   "-Users-zhangq-Workspace-xx-domain-sp",
+   "killPromptSurveyId callAiBox4flowVarUpdate; do echo \"== $s\"; codegraph callers $s 2>&1 | head -8; done)"
+  ],
+  [
+   "2026-10-29",
+   "-Users-zhangq-Workspace-xx-domain-sp",
+   "i-spbk-work/src/sptalentbkapi 2>/dev/null; which codegraph; (codegraph callers AiPositionStandardDmsClient 2>&1 | head -8); (codegraph cal"
+  ],
+  [
+   "2026-10-29",
+   "-Users-zhangq-Workspace-xx-domain-sp",
+   "/xxstar-ai-spbk-work/src/sptalentbkapi && which codegraph && codegraph callers AiPositionStandardDmsClient 2>&1 | head -8; codegraph calle"
+  ],
+  [
+   "2026-10-29",
+   "-Users-zhangq-Workspace-xx-domain-sp",
+   "ildGenParam` 内 `insert/update/delete/save/remove` grep 为空；未跑 codegraph impact | 无（建议补一次 codegraph 复核） |\n| 5.6 取数不依赖登录态 | 过 | `buildGenPar"
+  ],
+  [
+   "2026-10-29",
+   "-Users-zhangq-Workspace-xx-domain-sp",
+   "ry` | 本机以 `enabled=true` 启动后确认，超出本次只读范围 |\n| 5.5 取数无副作用 | 补一次 codegraph impact |\n| 6.3 凭据轮换分组归属 | 对照 `acd9e099e95fc351c.output` 的 G1–G10 |"
+  ],
+  [
+   "2026-10-29",
+   "-Users-zhangq-Workspace-xx-domain-sp",
+   "ph; ls -d $R/.codegraph 2>&1 | head -2; (cd $R && timeout 60 codegraph callers AiTaskGptComponent 2>&1 | head -15)"
+  ]
+ ]
+}

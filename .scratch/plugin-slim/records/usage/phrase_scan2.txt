@@ -1,0 +1,67 @@
+discover-unknowns: 措辞命中回合 1，其中同回合加载了该 skill 0
+    漏例 ('2026-11-06', 'Q1-a  顺带把  discover-unknowns skill 的只能由人来调用的配置去掉，ai 也可以在运行中需要发现未知的时候调用一把')
+diagram-types: 措辞命中回合 0，其中同回合加载了该 skill 0
+new-thing-understand: 措辞命中回合 2，其中同回合加载了该 skill 0
+    漏例 ('2026-11-25', 'Here is a note offered by a side agent:  > Heads up · 你选的「改 Excalidraw 退路」，主代理实际')
+    漏例 ('2026-11-06', '0-我希望对这个skill做的更加通用一些，所以我不想叫它理解新业务  而是一种新的形态，这个形态可以是某种技术 某个新事物 某个新理论 新的系统 可以是公司内')
+new-thing-leverage: 措辞命中回合 2，其中同回合加载了该 skill 0
+    漏例 ('2026-11-06', '0-我希望对这个skill做的更加通用一些，所以我不想叫它理解新业务  而是一种新的形态，这个形态可以是某种技术 某个新事物 某个新理论 新的系统 可以是公司内')
+    漏例 ('2026-11-06', '1b 往往涉及到为我所用的时候，还需要用户提供额外的东西 甚至需要多论的萃取访谈 才能搞懂用户的真实目的，放在一个skill我担心会稀释这部分的重要度  2b ')
+orphan-process-cleaner: 措辞命中回合 0，其中同回合加载了该 skill 0
+restore-subscription: 措辞命中回合 0，其中同回合加载了该 skill 0
+session-review-import: 措辞命中回合 0，其中同回合加载了该 skill 0
+bucket-audit: 措辞命中回合 0，其中同回合加载了该 skill 0
+codegraph-index: 措辞命中回合 2，其中同回合加载了该 skill 0
+    漏例 ('2026-11-03', '  <pasted_content id="a987"> kng 知识图谱 996 154 130 24 共享基础 gpbinfra-file 文件 223 1')
+    漏例 ('2026-11-21', '  <pasted_content id="be85"> 以下为你生成的完整、可直接落地的**全域图谱与跨界视觉风格引擎技能规范（`SKILL.md` 标准格式')
+cascade-push: 措辞命中回合 0，其中同回合加载了该 skill 0
+cascade-pull: 措辞命中回合 3，其中同回合加载了该 skill 1
+    漏例 ('2026-12-09', 'Q1-a 为啥 src中的项目从来没有拉取最新的代码 帮我提交并推送remote，然后更新submodule最新代码 并更新父仓中的gitlink 时期挂载最新')
+    漏例 ('2026-12-01', '“然后把这个过程生成一份skill到项目的本地.claude目录中，后面我直接调用这个skill既可以一次性完成上面所有内容”  -- 我昨天在哪个仓库下面让a')
+claude-session-launch: 措辞命中回合 12，其中同回合加载了该 skill 6
+    漏例 ('2026-11-04', '任务：给 devkit-tool 插件的 claude-session-launch skill 增补「自定义模型与模型配置文件」能力章节。  工作目录：/Us')
+    漏例 ('2026-12-02', '“张三·会话1  ── 负责人 │   ├── 张三·会话2  ── 负责人（同一人可有多个会话绑同一对象）” -- 怎么绑 在页面上如何操作？通过一个空白的业')
+    漏例 ('2026-10-30', '为啥有 “7 个 jev 的 node 进程”， 是因为进程泄露吗？我确实在插件中要求ai调用jev进行一些决策辅助   com.zhangq.ai-upgra')
+commit-push: 措辞命中回合 89，其中同回合加载了该 skill 20
+    漏例 ('2026-12-01', '修补的本体 在各自的domain work仓提交推送到远端了吗')
+    漏例 ('2026-12-01', '修补的本体 在各自的domain work仓提交推送到远端了吗')
+    漏例 ('2026-11-04', 'Q1-a   Q2b  Q3a  Here is a note offered by a side agent:  > Heads up · 后端这次是从 re')
+marketplace-cache-sync: 措辞命中回合 2，其中同回合加载了该 skill 1
+    漏例 ('2026-11-10', '【交接】来自会话「人发保障群-小聪明」的上下文交接，请先读 /var/folders/hs/pw8f7p_n3qjcsh3yzq527f3w0000gn/T/c')
+tech-doc: 措辞命中回合 15，其中同回合加载了该 skill 2
+    漏例 ('2026-11-20', 'Here is a note offered by a side agent:  > Heads up · 另一个会话正在改 devkit-tool，还没提交，')
+    漏例 ('2026-11-28', 'Here is a note offered by a side agent:  > Heads up · 新建的 tech-doc-lite 可能很少被自动用')
+    漏例 ('2026-12-09', '目前claude code marketpace 市场中有哪些可以满足我下面的需求的： 我现在通过 @tech-doc 和 @tech-doc-lite 生成对')
+tech-doc-lite: 措辞命中回合 17，其中同回合加载了该 skill 4
+    漏例 ('2026-12-07', '之前我是不是希望所有文档都采用html的方式，甚至采用 tech-doc-lite 的方式来生成这些文档？')
+    漏例 ('2026-11-28', 'Here is a note offered by a side agent:  > Heads up · 新建的 tech-doc-lite 可能很少被自动用')
+    漏例 ('2026-12-01', '【交接】来自会话「产品与开发持续对齐」的上下文交接，请先读 /var/folders/hs/pw8f7p_n3qjcsh3yzq527f3w0000gn/T/c')
+show-me: 措辞命中回合 14，其中同回合加载了该 skill 6
+    漏例 ('2026-11-18', '如果使用 excalideaw 画出来类似第一种那样的图像呢？目前devkit 插件中有无类似的插件和skill？')
+    漏例 ('2026-11-25', 'Here is a note offered by a side agent:  > Heads up · 你选的「改 Excalidraw 退路」，主代理实际')
+    漏例 ('2026-11-21', '我之前的对话中希望调整 excalidraw 的风格的，你看下下面图片中是不是用这个默认风格画出来的图像：[Image #1]')
+svg-diagram: 措辞命中回合 65，其中同回合加载了该 skill 3
+    漏例 ('2026-11-02', '1b-不止这两个需求 之前的几个需求也需要补完整流程（估时 直到甘特图）   2b 3c 上面2个新加的需求这还是本期的需求 不存在跨期需求 4a')
+    漏例 ('2026-11-02', '1b-不止这两个需求 之前的几个需求也需要补完整流程（估时 直到甘特图）   2b 3c 上面2个新加的需求这还是本期的需求 不存在跨期需求 4a')
+    漏例 ('2026-11-02', '我想把这四个skill拆成2个 一个只负责把上一个迭代的文件夹和文件清理复制整理成当前迭代  另一个负责把本期的需求（可能会分多期 不同时间多次调用）登记到 任')
+excalidraw-diagram: 措辞命中回合 23，其中同回合加载了该 skill 0
+    漏例 ('2026-11-20', 'Q1-a  Q2-a  另外我还发现 ai 现在又开始使用mermaid进行画图 而不是倾向于调用 excalidraw 的skill 进行画图')
+    漏例 ('2026-11-20', 'Q1-a  Q2-a  另外我还发现 ai 现在又开始使用mermaid进行画图 而不是倾向于调用 excalidraw 的skill 进行画图 分析看看是不是')
+    漏例 ('2026-11-20', 'Q1-a  Q2-a  另外我还发现 ai 现在又开始使用mermaid进行画图 而不是倾向于调用 excalidraw 的skill 进行画图 分析看看是不是')
+second-opinion: 措辞命中回合 11，其中同回合加载了该 skill 2
+    漏例 ('2026-12-03', '我希望去掉目前的 stop hook中的自动冷审机制，现在基本上每次回复都要进行冷审  太消耗agy的token，是否可以改造成在关键时刻进行主动使用subag')
+    漏例 ('2026-12-03', 'ultraverify 的触发时机？ 它与 /devkit-second-opinion:second-opinion 的曲薄')
+    漏例 ('2026-12-03', 'ultraverify 的触发时机？ 它与 /devkit-second-opinion:second-opinion 的区别')
+ultraverify: 措辞命中回合 7，其中同回合加载了该 skill 0
+    漏例 ('2026-12-03', '现在的ultraverify也是在 stop hook中的执行的审查吧，现在的问题是冷审的多个角度太消耗token 执行起来也太慢 导致60%的都没有执行完就被')
+    漏例 ('2026-12-03', 'ultraverify 的触发时机？ 它与 /devkit-second-opinion:second-opinion 的曲薄')
+    漏例 ('2026-12-03', 'ultraverify 的触发时机？ 它与 /devkit-second-opinion:second-opinion 的区别')
+doc-org: 措辞命中回合 6，其中同回合加载了该 skill 2
+    漏例 ('2026-12-10', '给 devkit-doc-org换个名字 org老感觉是组织的意思')
+    漏例 ('2026-12-10', '给 devkit-doc-org换个名字 org老感觉是组织的意思')
+    漏例 ('2026-12-08', '- docs/zhangqiang 这个目录里面也需要 AGNETS.md  and CLAUDE.md 文件 - Q1-遵循SSoT原则和最小职责原则，文档务')
+complexity-first: 措辞命中回合 5，其中同回合加载了该 skill 0
+    漏例 ('2026-11-17', '现在请你作为一个ai agent 自身架构师的身份，ultrathink 应用业界合适的理论与实践知识，注意结合目前主流的几个agent工具（claude-co')
+    漏例 ('2026-11-17', '现在请你作为一个ai agent 自身架构师的身份，ultrathink 应用业界合适的理论与实践知识，注意结合目前主流的几个agent工具（claude-co')
+    漏例 ('2026-11-17', '现在请你作为一个ai agent 自身架构师的身份，ultrathink 应用业界合适的理论与实践知识，注意结合目前主流的几个agent工具（claude-co')
+zh-disambiguate: 措辞命中回合 0，其中同回合加载了该 skill 0

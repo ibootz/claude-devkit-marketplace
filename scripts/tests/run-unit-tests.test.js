@@ -44,14 +44,14 @@ test('选插件：只认 plugins/<name>/ 下的文件，去重保序', () => {
   assert.deepEqual(
     lib.selectPlugins([
       'plugins/devkit-tool/README.md',
-      'plugin-evals/devkit-spec/drafts/a.json',
-      'plugins/devkit-spec/unit-tests.json',
+      'plugin-evals/devkit-insight/drafts/a.json',
+      'plugins/devkit-insight/unit-tests.json',
       'plugins/devkit-tool/hooks/x.js',
       'plugins/README.md',
       'scripts/check-versions.js',
-      'plugins\\devkit-omp\\a.md',
+      'plugins\\devkit-doc-layout\\a.md',
     ]),
-    ['devkit-tool', 'devkit-spec', 'devkit-omp'],
+    ['devkit-tool', 'devkit-insight', 'devkit-doc-layout'],
   )
 })
 
