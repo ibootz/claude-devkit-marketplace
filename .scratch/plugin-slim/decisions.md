@@ -100,3 +100,16 @@ Q10-a
 | Q26 | a：devkit-clickable-paths、devkit-readable-citations（Q21 合并一并落在这里）、devkit-insight、devkit-svg-diagram、devkit-excalidraw-diagram 五个插件，加上 devkit-tool 的 show-me、diagram-types 两个技能，合成新插件 `devkit-readable`（1.0.0）；洞察框补环境变量开关；三个文风插件保持独立。renames 五个旧名指向 devkit-readable。未选：b（文风也并入）、c（只合画图）、d（只做 Q21）。Q10 画图闸随新插件落地。残余不确定：多个旧名指向同一新名且启用状态不同时的 enabledPlugins 迁移行为，动手前实测。 |
 
 Q26 残余不确定已实测（2026-12-10，Claude Code 2.1.340，隔离 CLAUDE_CONFIG_DIR 黑盒实测，未读源码）：renames 迁移只搬 enabledPlugins 里值为 true 的旧键（删旧键、写新名 true），false 的旧键原样留下；多个旧名指向同一新名时任一为 true 新名即 true，与顺序无关；新名已有键时不覆盖；rename 为 null 只删键、不卸载。迁移发生在 marketplace update 之后第一次 CLI 启动。据此五个旧名全部写 `"旧名": "devkit-readable"`，停用的 excalidraw 写进去也无害。新名缓存是否自动落盘未验证。
+
+本机落地（2026-12-10）：marketplace update 之后的 `claude plugin` 子命令没有触发 renames 迁移，devkit-readable 未自动安装。改为手动 `plugin install --scope user devkit-readable`，并卸载 8 个已删除或已合并的旧插件（user 8 条，另有 devkit-ultraverify 的 local 1 条）。
+
+## 第五轮：radnove 精简（2026-12-10 用户答复「Q33-保留，其他按照推荐」）
+
+| 题 | 决定 |
+|---|---|
+| Q28 | a：删 radnove 仓 `scripts/migrate_queue_to_files.py`（v2 单文件 issues.yaml 迁 v3 的一次性脚本，全仓无引用） |
+| Q29 | a：撤掉 radnove-core 每轮注入的第 2 条红线（submodule gitlink 确认），规则只留在技能里；hook 测试同步改 |
+| Q30 | a：submodule-gitlink-update 的通用规则并入 devkit-tool:cascade-pull，公司专用绕法留 radnove-core 作 reference；触发短语不丢 |
+| Q31 | a：mq-alarm-owner 并入 radnove-ops:ops-mq，同时修过期的凭据说明；renames 补一条 |
+| Q32 | a：审计查出的事实错误全修（dws 指向不存在的官方技能、注入段数、仓根 README 技能数、ops-prod 登录说明、preflight 正则误判、诊断技能边界），各插件升补丁版本 |
+| Q33 | 保留 radnove-jenkins、radnove-iteration、radnove-release，不删 |
