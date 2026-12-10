@@ -3,6 +3,8 @@
 **旁审**：主模型把当前对话或一个问题交给宿主以外的 CLI，请它只读作答，再把意见带回本对话逐条表态。
 **宿主**指当前在跑的 Claude Code 或 Codex。旁审方不会是宿主自己：Claude Code 下请 `codex` `agy` `omp`，Codex 下请 `agy` `claude` `omp`。
 
+**证伪模式**：一个结论交出去之前，把它拆成关键断言，改写成不带答案的「盲问」，交给看不到原稿证据的证伪者从源头独立推一遍；推出来不一样就改稿，两轮还证不实就交给人拍板。证伪者默认是宿主自己派的同模型子代理，也可以指定 agy 或 codex。
+
 术语定义以仓库根目录 `GLOSSARY.md` 的「旁审」一节为准。
 
 ## 怎么用
@@ -13,6 +15,7 @@
 - 「找 codex 和 omp 挑挑刺」
 - 「这两个方案让别的模型帮着拍板」
 - 「几家并行分析一下这个 bug 的根因」
+- 「这个结论证伪一下再给我」「独立复核这个结论」，或在提示里写 `ultraverify`（走证伪模式）
 
 也可以直接调 `/devkit-second-opinion:second-opinion`。
 
@@ -32,6 +35,24 @@
 这两种模式只给主模型写的中立陈述，脚本会扫倾向词（我认为、我建议、推荐、倾向、更好、显然、最佳、首选、结论是），命中就打回重写。
 
 旁审方之间互相看不到对方的输出。
+
+## 证伪模式
+
+**它解决什么**：普通审查核对的是起草者给的出处，审查者看到的证据和起草者一样多，也就跟着起草者在同一层停下。
+实例：起草者读到 Service 层，判断「重新发起会删掉全部评估关系」；审查者打开同一段 Service 代码，对得上，放行。真正执行的 SQL 里还有一个 `relation_type != 1` 条件，自评其实不删。两个人都没读到那一层。
+
+**什么时候走**：用户说「证伪一下」「独立复核这个结论」「从头核一遍再给我」或写 `ultraverify`；或者 AI 要交付删除覆盖类、全称否定类、缺陷还是设计、修复是否已上线这类说错代价大的结论。
+
+**流程**（全文在 `skills/second-opinion/references/falsify.md`）：
+
+1. 把原稿拆成断言，挑出高风险的，一轮最多 5 条；
+2. 改写成盲问，不带答案、不带原稿出处；
+3. 派证伪者独立作答，答案要带出处，答不出写卡点。默认是同模型子代理；用户点名或调用方指定 agy / codex 时，走本插件的 `free --blind` 通道，失败就回落到子代理；
+4. 逐条比对，判绿、红、疑红、灰。与原稿冲突的先亲读证伪者的出处再判，读不完记疑红并按红处理；灰的改成条件式；
+5. 全部处理完就停止；新加了高风险断言就再跑一轮；跑满 2 轮仍有红就升级给人拍板。
+
+每一轮的盲问、作答、判定都留在运行目录 `${CLAUDE_JOB_DIR:-$TMPDIR}/second-opinion-falsify/<时间>/` 里。
+证伪不替代审查：审查查「出处对不对得上」，证伪查「不看出处能不能推出同一个结论」，两者叠加。别的 skill 要接入时，照 `falsify.md` 的「从另一个 skill 接进来」一节写。
 
 ## 一次旁审怎么走
 
@@ -92,7 +113,7 @@ codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic ta
 ## 已知限制
 
 - **Codex 宿主下未实测**：后台运行后能否叫醒会话、`CODEX_THREAD_ID` 是否存在，都还没在真实 Codex 会话里验证。SKILL.md 让 Codex 下前台运行。
-- 只管用户主动发起的旁审。devkit-discipline 回合末的自动事实审查是另一套，两者不共用代码。
+- 旁审只管用户主动发起的；证伪模式可以由 AI 在交付高代价结论前自行走。devkit-discipline 回合末的自动事实审查是另一套，与两者都不共用代码。
 - Windows 未实测。
 - 除 codex 外，提示词按命令行参数传入。对话记录预算按字符计（约 40000），中文按 UTF-8 约 120KB：macOS 实测可用，Linux 单个参数上限约 128KB、Windows 整条命令约 32K 字符，可能超限。
 - Claude Code 下每家一个子代理，2026-12-02 实测每个子代理约耗 5 万 token（子代理自身的系统提示与工具定义，只跑 1 次 Bash），换来界面上逐家可见的进度。
@@ -103,7 +124,20 @@ codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic ta
 
 | 路径 | 作用 |
 |---|---|
-| `skills/second-opinion/SKILL.md` | 五步流程与表态格式 |
+| `skills/second-opinion/SKILL.md` | 旁审的五步流程与表态格式；证伪模式的入口 |
+| `skills/second-opinion/references/falsify.md` | 证伪模式的流程、调用方契约、证伪者与审查者的派发模板，只在走证伪模式时读 |
 | `skills/second-opinion/scripts/second_opinion.py` | `prepare` / `check` / `run` 三个子命令 |
 | `skills/second-opinion/templates/` | 四种模式的任务与输出格式、输入骨架 |
 | `skills/second-opinion/tests/` | 单测，`unit-tests.json` 登记 |
+
+## 版本变更
+
+### 0.4.0
+
+用户 2026-12-10 拍板：`devkit-ultraverify` 插件并入本插件，成为 second-opinion 技能的证伪模式，`devkit-ultraverify` 插件删除。
+
+- 新增 `skills/second-opinion/references/falsify.md`：合并了原 ultraverify 的五步流程、调用方契约（`contract.md`）和派发模板（`prompts.md`）。调用方接口不变（`input.md` 各项、「停止 / 升级」结论），接入时加载的 skill 从 `devkit-ultraverify:ultraverify` 改为 `devkit-second-opinion:second-opinion` 的证伪模式。
+- 证伪者路由从「子代理或 agy」放宽为「子代理（默认）、agy 或 codex」，外部 CLI 走本插件的 `free --blind`，并明确要写 `instruction.md`、用 `--cwd` 指向源头仓库。
+- 运行目录从 `ultraverify/` 改为 `second-opinion-falsify/`。
+- 原插件的关键词 hook（提示里写 `ultraverify` 就注入）不迁移：子代理通知里出现这个词时会误触发。`ultraverify` 改为写进 skill 的触发短语。
+- SKILL.md 的 description 与 when_to_use 加入证伪触发短语，删去「同模型子代理独立复核走 ultraverify」。
