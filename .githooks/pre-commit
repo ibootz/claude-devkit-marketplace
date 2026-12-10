@@ -5,7 +5,7 @@
 #      .agents/plugins/marketplace.json）——scripts/check-versions.js
 #   2. 被改插件的确定性单测——scripts/run-unit-tests.js --staged。暂存路径命中 plugins/<name>/**
 #      的插件，按其插件根的单测声明 unit-tests.json 逐条跑；未声明的插件静默放行。声明格式与
-#      判据写在该脚本头部。改 devkit-task-keeper 时这一道约 40 秒，其余插件 0～8 秒。
+#      判据写在该脚本头部。各插件这一道约 0～8 秒。
 #   3. 单测脚本自身的单测——scripts/tests/run-unit-tests.test.js，约 8 秒，只在改到它时跑。
 #
 # 【为什么要挂成 hook，而不是只写进 README】

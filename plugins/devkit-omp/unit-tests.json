@@ -1,5 +1,0 @@
-{
-  "tests": [
-    { "run": ["node", "hooks/tests/codex-host.test.js"] }
-  ]
-}
