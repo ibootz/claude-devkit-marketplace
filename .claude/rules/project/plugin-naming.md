@@ -1,6 +1,6 @@
 # 插件命名：一律 `devkit-` 前缀
 
-本仓每个插件的名字都是 `devkit-<kebab-case 名>`，如 `devkit-tool`、`devkit-spec`。名字登记在
+本仓每个插件的名字都是 `devkit-<kebab-case 名>`，如 `devkit-tool`、`devkit-omp`。名字登记在
 五处，五处必须逐字一致：
 
 1. 目录名 `plugins/<name>/`

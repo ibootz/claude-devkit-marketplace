@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 6.54.0
+**版本**: 6.54.1
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,15 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 6.54.1：去掉对已删除插件 devkit-spec 的指路
+
+起因：使用者 2026-12-10 删除 `devkit-spec` 插件（规范驱动开发，已过时），它的 `spec-analyze` 等技能不再存在。
+
+- `skills/new-thing-leverage/SKILL.md`：`when_to_use` 的不触发分支改为「方向已定、要拷问方案或写接口与任务拆分（走 grilling）」；正文写明接口设计、数据迁移、任务拆分不在本 skill 范围内；收尾建议的下一步改为「用 grilling 拷问推荐路径」。`references/articles.md` 的「下一步」同步。
+- `skills/discover-unknowns/SKILL.md`：`when_to_use` 删去「写 spec.md（走 spec-analyze）」；收尾摘要的「建议的下一步」不再指向 devkit-spec。
 
 ---
 
@@ -217,7 +226,7 @@
 - 聚焦高复用的分析、排障与协作能力，专门收纳与具体业务无关的通用工具类技能
 - 不再内置原 `devkit-dev` 的开发工作流技能，避免与当前市场定位重叠
 - 不再内置原 `devkit-git` 的独立 Git 技能，避免与更成熟的外部插件重复
-- 不再内置缺陷修复技能，相关能力交由 `devkit-spec` 插件的 `spec-bugfix` 提供
+- 不再内置缺陷修复技能
 - 新增 Claude Code 自身运维类能力：孤儿进程清理、插件市场与全部已安装插件缓存刷新
 
 ## Skills 分组

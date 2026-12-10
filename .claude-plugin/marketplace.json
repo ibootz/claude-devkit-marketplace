@@ -5,7 +5,7 @@
     "url": "https://github.com/ibootz"
   },
   "metadata": {
-    "description": "Claude DevKit Pro Marketplace - 精简后的 Claude Code / Codex 插件市场，聚焦核心开发、Spec 工作流与高价值生产力插件",
+    "description": "Claude DevKit Pro Marketplace - 精简后的 Claude Code / Codex 插件市场，聚焦核心开发与高价值生产力插件",
     "version": "3.0.0"
   },
   "renames": {
@@ -34,7 +34,8 @@
     "prompt-engineering": null,
     "devkit-ruanyf-style": null,
     "devkit-discover-unknowns": null,
-    "devkit-token-saver": null
+    "devkit-token-saver": null,
+    "devkit-spec": null
   },
   "plugins": [
     {
@@ -42,14 +43,7 @@
       "source": "./plugins/devkit-tool",
       "category": "Development",
       "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、话题可视化、技术文档与简报、新事物认知与为我所用等 17 技能",
-      "version": "6.54.0"
-    },
-    {
-      "name": "devkit-spec",
-      "source": "./plugins/devkit-spec",
-      "category": "Development",
-      "description": "规范驱动开发 - Spec 分析、任务拆解、实施、审查与缺陷修复（5 技能）",
-      "version": "2.2.1"
+      "version": "6.54.1"
     },
     {
       "name": "devkit-omp",
@@ -63,7 +57,7 @@
       "source": "./plugins/devkit-discipline",
       "category": "Productivity",
       "description": "AI 工作纪律 - 语义规则分三层注入 + 3 道硬拦 1 道事后提醒 + 回合末出处审查，附中文消歧 skill",
-      "version": "4.41.0"
+      "version": "4.41.1"
     },
     {
       "name": "devkit-agent-browser",

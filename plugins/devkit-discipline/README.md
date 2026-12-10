@@ -568,6 +568,12 @@
 
 **未做**：本轮没有跑 A/B 评测。风险在于 3.34.0 评测里「跨服务调用说明」12/12 的遵循度来自 3.10 正文直接在场，改成「先调 skill」后多了一跳，模型可能跳过调用直接写字。若实测出现漏画，先加强 3.10 的指路措辞，再考虑把 mermaid 图种映射内联回来。
 
+### 4.41.1 `zh-disambiguate` 删去 spec-analyze 调用路径
+
+**起因**：使用者 2026-12-10 删除 `devkit-spec` 插件，`spec-analyze` 不再存在。
+
+**改了什么**：`skills/zh-disambiguate/SKILL.md` 的 description 删去「spec-analyze 落盘 spec.md 前自检」，正文删去「被 spec-analyze 调用时」一节，输入说明里的「调用方（如 spec-analyze）」改为「调用方」。注入内容不变。
+
 ### 4.41.0 词表改名 `GLOSSARY.md`，旧名 `CONTEXT.md` 仍认
 
 **起因**：使用者 2026-12-08 定下文档组织规范（新插件 `devkit-doc-org`），项目词表统一叫 `GLOSSARY.md`；已有项目里的 `CONTEXT.md` 不强制改名。
