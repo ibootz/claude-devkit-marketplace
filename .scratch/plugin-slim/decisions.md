@@ -113,3 +113,12 @@ Q26 残余不确定已实测（2026-12-10，Claude Code 2.1.340，隔离 CLAUDE_
 | Q31 | a：mq-alarm-owner 并入 radnove-ops:ops-mq，同时修过期的凭据说明；renames 补一条 |
 | Q32 | a：审计查出的事实错误全修（dws 指向不存在的官方技能、注入段数、仓根 README 技能数、ops-prod 登录说明、preflight 正则误判、诊断技能边界），各插件升补丁版本 |
 | Q33 | 保留 radnove-jenkins、radnove-iteration、radnove-release，不删 |
+
+## 第六轮：第五轮收尾（2026-12-10 用户答复「Q35-b / Q36-删除radnove中所有与dws相关的插件和指令，我本地全局已经安装了最新的钉钉skill」）
+
+| 题 | 决定 |
+|---|---|
+| Q31 补记 | 原定「renames 补一条」未做：renames 只表达插件改名，表达不了技能换插件；去向改写在 radnove-ops README |
+| Q34 | 待答：mq-alarm-owner 并入 ops-mq 时丢的 4 组触发短语要不要补回 |
+| Q35 | b：故障分诊脚本 `sources.py` 撞 1005 时自动 `cred login ops-prod`（timeout=90）的行为保留 |
+| Q36 | 用户改为：删除 radnove 中与 dws 相关的技能与指令（radnove-core:dws 技能、dws 写操作守卫 hook 全套、注入文本里的 dws 规则）；仍以 dws CLI 为工具的技能保留，指向改到官方 dingtalk-* skill。原 Q36 的 a/b 选项作废 |
