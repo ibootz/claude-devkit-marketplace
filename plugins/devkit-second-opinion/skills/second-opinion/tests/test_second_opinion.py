@@ -172,19 +172,19 @@ class BuildCommandTest(unittest.TestCase):
     def argv(self, cli):
         return so.build_command(cli, cli, "p", "/r", 300, "/o")[0]
 
-    def test_defaults_flagship_and_max(self):
+    def test_defaults_flagship_and_xhigh(self):
         codex = self.argv("codex")
-        self.assertIn('model_reasoning_effort="max"', codex)
+        self.assertIn('model_reasoning_effort="xhigh"', codex)
         self.assertEqual("gpt-6.2-astra", codex[codex.index("-m") + 1])
         agy = self.argv("agy")
         self.assertEqual("gemini-4-neon-xhigh", agy[agy.index("--model") + 1])
         self.assertNotIn("--effort", agy)  # 模型名已带等级，传了会报冲突
         omp = self.argv("omp")
-        self.assertEqual("max", omp[omp.index("--thinking") + 1])
+        self.assertEqual("max", omp[omp.index("--thinking") + 1])  # kimi 无 xhigh 档，取 max
         self.assertNotIn("--model", omp)  # 沿用 omp 自己的配置
         claude = self.argv("claude")
-        self.assertEqual("max", claude[claude.index("--effort") + 1])
-        self.assertNotIn("--model", claude)
+        self.assertEqual("xhigh", claude[claude.index("--effort") + 1])
+        self.assertEqual("fable", claude[claude.index("--model") + 1])
 
     def test_env_overrides(self):
         os.environ["SECOND_OPINION_CODEX_MODEL"] = "gpt-6.2-sol"

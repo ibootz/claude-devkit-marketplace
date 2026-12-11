@@ -35,6 +35,7 @@ Status: 已实现 0.1.0（2026-12-01），Codex 宿主侧待实测
 | D25 | 默认模型与思考等级（**覆盖 D19**）：codex `gpt-6.2-astra` + `max`；agy `gemini-4-neon-xhigh`，不传 `--effort`；omp 沿用自己的配置（本机 `kimi-k3.1-pro`）+ `--thinking max`；claude 模型沿用配置 + `--effort max`。仍可按家用环境变量覆盖。用户原话「默认都选择旗舰模型 比如 gpt-6.2-astra agy 调用 neon 思考等级默认 最高级」 | 2026-12-02 Q1-a |
 | D26 | Claude Code 宿主下每家派一个子代理（`Explore` + `sonnet`，名字 `sonnet-second-opinion-<cli>`）前台跑单家 `run`，子代理只回退出码与 `<cli>.md` 路径，主模型亲自读原文；覆盖 D6 在 Claude Code 下的「一个后台 Bash」写法。用户原话「希望使用subagent的明确方式呈现 而不是通过异步执行的方式」 | 2026-12-02 Q2-b |
 | D27 | 用户没点名时任何模式都请宿主以外的全部三家；点了名只请点名的（可只点一家）。**覆盖 D14、D15**。起因：2026-12-04 一次自由指令只请了 agy、且 agy 超时，整轮无意见。用户原话「我希望默认改成三家并行，除非我特别点名某一个」 | 2026-12-04 用户拍板 |
+| D28 | 默认思考等级由 max 改为 xhigh，各家默认用旗舰模型（**覆盖 D25 的等级与 claude 模型**）：codex `gpt-6.2-astra` + `xhigh`；agy `gemini-4-neon-xhigh`（等级在模型名里，不传 `--effort`）；claude `--model fable`（2026-12-11 实测解析到 `claude-fable-5-2`）+ `--effort xhigh`；omp 仍沿用自己的配置（本机 `kimi-k3.1-pro`）+ `--thinking max`（该模型无 xhigh 档，用户 2026-12-11 拍板「omp 默认max 按照xhigh来」，即 max 当作 xhigh 档）。用户原话「思考强度默认调整成xhigh，模型都使用旗舰模型」 | 2026-12-11 用户拍板 |
 
 ### 各模式给旁审方的上下文（D10）
 
@@ -94,3 +95,5 @@ Status: 已实现 0.1.0（2026-12-01），Codex 宿主侧待实测
   - claude `-p --effort max` 能答（15 秒）。
   - 并发子代理各跑一次 `run --cli X`：`prompt.md` 原子替换；只请一家时不写 `summary.md`，git status 警告改写进 `<cli>.md`。
   - 端到端实测（并行分析，三个 Explore + sonnet 子代理各跑一家）：codex 34.7 秒、agy 38.0 秒、omp 27.0 秒，均退出码 0 且结论一致；未写 summary.md，git status 无变化。每个子代理实耗约 5 万 token（主要是子代理自身的系统提示与工具定义，只调用 1 次 Bash）。
+- 2026-12-11 单家默认超时由 300 秒改为 1800 秒（30 分钟），**覆盖 D17 的「单家默认超时 300 秒」**。用户原话「优化超时设置，增加到30分钟」。随之改：Claude Code 子代理 prompt 的 Bash timeout 600000 → 1900000（1800 秒 + 脚本 15 秒余量 + 启动开销）；Codex 宿主前台命令超时 400 → 1900 秒以上；falsify.md 去掉 `--timeout 900` 与 960000 的特例（默认已更长）。插件升 0.5.0。devkit-discipline 回合末事实审查的 300 秒不在本次范围（D8）。
+- 2026-12-11 D28 实测（每家一句「只回复两个字：收到」）：codex `gpt-6.2-astra` + `xhigh`、claude `fable` + `xhigh`（modelUsage 为 `claude-fable-5-2`）、agy `gemini-4-neon-xhigh`、omp 默认配置 + `--thinking xhigh`、omp `newapi/kimi-k3.1-pro` + `--thinking xhigh` 均退出码 0 并答出。`omp models` 列 kimi-k3.1-pro 思考档为 low,high,max，xhigh 实际落到哪档未核实。omp 不钉死模型名：它经中转路由多家模型，模型名带本机中转前缀，钉死在别人机器上可能不存在。

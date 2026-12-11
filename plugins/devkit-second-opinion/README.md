@@ -61,7 +61,7 @@
 3. `run`：脚本校验输入、拼提示词，调旁审方，每家结果写成 `<cli>.md`。Claude Code 下每家派一个子代理并发跑，界面上能逐家看到进度，全部回来后主模型再读原文；Codex 下前台一次跑完。
 4. 主模型读原文，每家一张表逐条表态：采纳、部分采纳或不采纳，附理由与原文链接。没答出来的单列一行并写原因。
 
-某家没装、超时（默认 300 秒）或报错时，那家记「没答出来：原因」并附报错原文，其余照常交付；全部失败才整体报错。不会自动换别家补位。
+某家没装、超时（默认 1800 秒，即 30 分钟）或报错时，那家记「没答出来：原因」并附报错原文，其余照常交付；全部失败才整体报错。不会自动换别家补位。
 
 ## 前置条件
 
@@ -88,15 +88,15 @@ claude 与 omp 的白名单只限制工具，插件 hook 等其它加载项未�
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
-| `SECOND_OPINION_<CLI>_MODEL` | 指定某家的模型，如 `SECOND_OPINION_AGY_MODEL=gemini-4-neon-high` | codex `gpt-6.2-astra`，agy `gemini-4-neon-xhigh`；omp、claude 不传，用各家 CLI 自己的配置 |
-| `SECOND_OPINION_<CLI>_EFFORT` | 指定某家的思考等级 | `max`（codex 写成 `-c model_reasoning_effort="max"`，omp `--thinking max`，claude `--effort max`）；agy 不传，见下 |
-| `SECOND_OPINION_TIMEOUT` | 单家超时秒数 | `300` |
+| `SECOND_OPINION_<CLI>_MODEL` | 指定某家的模型，如 `SECOND_OPINION_AGY_MODEL=gemini-4-neon-high` | codex `gpt-6.2-astra`，agy `gemini-4-neon-xhigh`，claude `fable`（别名，解析到当前最新的 Fable）；omp 不传，用它自己的配置，见「已知限制」 |
+| `SECOND_OPINION_<CLI>_EFFORT` | 指定某家的思考等级 | `xhigh`（codex 写成 `-c model_reasoning_effort="xhigh"`，claude `--effort xhigh`）；omp 为 `--thinking max`（它的默认模型没有 xhigh 档，max 当作 xhigh 用）；agy 不传，见下 |
+| `SECOND_OPINION_TIMEOUT` | 单家超时秒数 | `1800` |
 
 `<CLI>` 取 `CODEX`、`AGY`、`OMP`、`CLAUDE`。
 
-agy 的模型把思考等级写在模型名里（`agy models` 列出 `gemini-4-neon-xhigh`「Gemini 4 Neon (XHigh)」等），默认模型已是 neon 最高档，所以默认不传 `--effort`（2026-12-02 实测：同时传会报 `conflicts with --effort=max`）。只有设了 `SECOND_OPINION_AGY_EFFORT` 才传；被拒时脚本去掉 `--effort` 重跑一次，并在结果里注明。
+agy 的模型把思考等级写在模型名里（`agy models` 列出 `gemini-4-neon-xhigh`「Gemini 4 Neon (XHigh)」等），默认模型已是 neon 的 xhigh 档，所以默认不传 `--effort`（2026-12-02 实测：同时传会报 `conflicts with --effort=max`）。只有设了 `SECOND_OPINION_AGY_EFFORT` 才传；被拒时脚本去掉 `--effort` 重跑一次，并在结果里注明。
 
-codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic task delegation」），多出的是自动派子任务，旁审不用，默认停在 `max`。
+codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic task delegation」），多出的是自动派子任务，旁审不用；默认取 `xhigh`，要更高设 `SECOND_OPINION_CODEX_EFFORT=max`。
 
 ## 结果放在哪
 
@@ -117,8 +117,8 @@ codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic ta
 - Windows 未实测。
 - 除 codex 外，提示词按命令行参数传入。对话记录预算按字符计（约 40000），中文按 UTF-8 约 120KB：macOS 实测可用，Linux 单个参数上限约 128KB、Windows 整条命令约 32K 字符，可能超限。
 - Claude Code 下每家一个子代理，2026-12-02 实测每个子代理约耗 5 万 token（子代理自身的系统提示与工具定义，只跑 1 次 Bash），换来界面上逐家可见的进度。
-- 默认模型按本机 2026-12-02 的可用列表定。中转或 CLI 换了模型名，用 `SECOND_OPINION_<CLI>_MODEL` 覆盖。
-- omp 本机配置的中转未登记 `gpt-6.2-astra`（报 `Model not found`），`gpt-6-astra` 中转无可用通道（503），所以 omp 沿用自己的配置。
+- 默认模型按本机 2026-12-11 的可用列表定。中转或 CLI 换了模型名，用 `SECOND_OPINION_<CLI>_MODEL` 覆盖。
+- omp 本机配置的中转未登记 `gpt-6.2-astra`（报 `Model not found`），`gpt-6-astra` 中转无可用通道（503），所以 omp 沿用自己的配置（本机为 `kimi-k3.1-pro`）。`omp models` 里该模型的思考档只列 low、high、max，没有 xhigh，所以 omp 默认传 `--thinking max`。
 
 ## 组件
 

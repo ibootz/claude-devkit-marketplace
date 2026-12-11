@@ -57,7 +57,7 @@ python3 scripts/second_opinion.py prepare --mode <模式> [--blind]
 
 ## 第 4 步：运行
 
-退出码：0 至少一家答出来；1 全部没答出来；2 输入不合格（按报错改了重跑）。某家没答出来不自动换别家补位。各家默认用旗舰模型、最高思考档，见 README「环境变量」。
+退出码：0 至少一家答出来；1 全部没答出来；2 输入不合格（按报错改了重跑）。某家没答出来不自动换别家补位。各家默认用旗舰模型、xhigh 思考档，见 README「环境变量」。
 
 **Claude Code：每家一个子代理。** 用户要在界面上逐家看到进度，所以旁审方名单里每一家派一个 Agent，全部放在同一条消息里并发。每个 Agent 的参数：
 
@@ -66,7 +66,7 @@ python3 scripts/second_opinion.py prepare --mode <模式> [--blind]
 - `prompt`（把尖括号换成实际值，脚本写绝对路径）：
 
   ```text
-  用 Bash 前台运行下面这条命令，timeout 设 600000，不要加 run_in_background：
+  用 Bash 前台运行下面这条命令，timeout 设 1900000，不要加 run_in_background：
   python3 <本 skill 目录>/scripts/second_opinion.py run --dir <运行目录> --cli <cli>
   跑完只回两行：退出码；<运行目录>/<cli>.md 的绝对路径。
   结果文件不读、不总结、不改写，也不做其它事。
@@ -74,7 +74,7 @@ python3 scripts/second_opinion.py prepare --mode <模式> [--blind]
 
 子代理只当搬运工：旁审原文由第 5 步亲自读 `<cli>.md`，不采信子代理的转述。派完告诉用户「已请 X、Y 旁审，回来后逐条表态」，手上有不依赖旁审结论的活就接着做。全部子代理回执到齐再进第 5 步；某个子代理失败或回报退出码 1，照样去读它的 `<cli>.md`，文件不存在就记「没答出来：子代理未跑完」。
 
-**Codex：前台一次跑完。** 命令超时设到 400 秒以上（单家默认 300 秒），后台叫醒在 Codex 下未实测：
+**Codex：前台一次跑完。** 命令超时设到 1900 秒以上（单家默认 1800 秒），后台叫醒在 Codex 下未实测：
 
 ```bash
 python3 scripts/second_opinion.py run --dir <运行目录> [--cli agy,omp]

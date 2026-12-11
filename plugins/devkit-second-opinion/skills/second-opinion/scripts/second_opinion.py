@@ -4,7 +4,7 @@
 两步用法（路径相对本 skill 目录）：
     python3 scripts/second_opinion.py prepare --mode <模式>
         建运行目录、按模式写好待填的输入骨架，打印目录路径。
-    python3 scripts/second_opinion.py run --dir <运行目录> [--cli agy,omp] [--timeout 300]
+    python3 scripts/second_opinion.py run --dir <运行目录> [--cli agy,omp] [--timeout 1800]
         校验输入（隔离模式扫倾向词）、拼提示词、并发调旁审方，每家写 <cli>.md，最后打印汇总。
 
 另有 `check --dir <运行目录>`：只做 run 的校验，不调任何 CLI。
@@ -47,11 +47,13 @@ HOST_PEERS = {"claude": ("codex", "agy", "omp"), "codex": ("agy", "claude", "omp
 LEANING_WORDS = ("我认为", "我建议", "推荐", "倾向", "更好", "显然", "最佳", "首选", "结论是")
 
 PLACEHOLDER = "<!-- 填写"
-DEFAULT_TIMEOUT = 300
-DEFAULT_EFFORT = "max"
-# 各家默认模型（spec D25）：codex 用旗舰 gpt-6.2-astra；agy 用 neon 最高档，等级写在模型名里。
-# 不在表里的（omp、claude）沿用各家 CLI 自己的配置。
-DEFAULT_MODEL = {"codex": "gpt-6.2-astra", "agy": "gemini-4-neon-xhigh"}
+DEFAULT_TIMEOUT = 1800
+DEFAULT_EFFORT = "xhigh"
+# omp 默认模型 kimi-k3.1-pro 的思考档只有 low/high/max，没有 xhigh，按用户拍板取它的 max 当作 xhigh 档（spec D28）
+DEFAULT_EFFORT_BY_CLI = {"omp": "max"}
+# 各家默认旗舰模型（spec D28）：codex gpt-6.2-astra；agy neon 的 xhigh 档，等级写在模型名里；
+# claude 用别名 fable（解析到当前最新的 Fable）。omp 不在表里：它按中转路由多家模型，没有统一的旗舰名，沿用它自己的配置。
+DEFAULT_MODEL = {"codex": "gpt-6.2-astra", "agy": "gemini-4-neon-xhigh", "claude": "fable"}
 TRANSCRIPT_ROUNDS = 5
 TRANSCRIPT_BUDGET = 40000
 TOOL_LINE_CUT = 200
@@ -393,7 +395,7 @@ def env_override(cli, key, default=None):
 def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True):
     """返回 (argv, stdin 文本)。各家只读手段见 README「只读」一节。"""
     model = env_override(cli, "MODEL", DEFAULT_MODEL.get(cli))
-    effort = env_override(cli, "EFFORT", DEFAULT_EFFORT)
+    effort = env_override(cli, "EFFORT", DEFAULT_EFFORT_BY_CLI.get(cli, DEFAULT_EFFORT))
     if cli == "codex":
         argv = [exe, "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
                 "-C", cwd, "-o", out_file, "-c", f'model_reasoning_effort="{effort}"']
