@@ -519,11 +519,37 @@ function judgeAsync(claudeBin, input, route = { settings: null, timeout: CHILD_T
   })
 }
 
+// 5.1.0 用户要求（2026-12-12）：回复里出现「未核实 / 推测 / 猜测」这类没查清的标记时必须去查，
+// 为时效先交阶段结论时同轮派子代理续查。判据要读语义（引用、讨论规则本身、建议里的「可能」都不算），
+// 按 hook-restraint 不做正则硬拦：这里只把带标记的句子机械挑出来，交给出处那路逐句判，防判定模型漏看。
+// 挑之前剥掉代码块、行内代码、引号内的引文与 > 引用行，减少把引用当结论的噪音。
+const HEDGE_RE = /未核实|未确认|还未确认|没确认|没有确认|待核实|待确认|未复核|未验证|没验证|没有验证|尚未验证|推断|推测|猜测|估计|应该是|大概|可能是|不确定/
+const HEDGE_MAX = 30
+const HEDGE_CUT = 200
+function hedgeSentences(text) {
+  const plain = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/「[^」\n]*」|“[^”\n]*”|"[^"\n]*"/g, ' ')
+    .split('\n').filter((l) => !/^\s*>/.test(l)).join('\n')
+  const hits = []
+  for (const s of plain.split(/[。！？!?\n]/)) {
+    const t = s.replace(/^[\s\-*#>|]+/, '').trim()
+    if (t && HEDGE_RE.test(t)) hits.push(`- ${cut(t, HEDGE_CUT)}`)
+    if (hits.length >= HEDGE_MAX) break
+  }
+  return hits.length ? hits.join('\n') : '（脚本没挑出带标记的句子）'
+}
+
 // 并行跑全部判定，返回 [{ kind, verdict }]。评测脚本也走这里。4.20.0 起恒走订阅。
 // extras.turnOutputs：裸值那一路提示词里 $TURN_OUTPUTS 的填充文本（本轮写出的文档与发出的消息）。
 async function runAudits(claudeBin, hookInput, contextLines, env, extras = {}) {
   const audits = loadAudits(env)
-  const extra = (a) => (a.kind === 'bare' ? { TURN_OUTPUTS: extras.turnOutputs || turnOutputsText(null) } : {})
+  const extra = (a) => {
+    if (a.kind === 'bare') return { TURN_OUTPUTS: extras.turnOutputs || turnOutputsText(null) }
+    if (a.kind === 'source') return { HEDGE_SENTENCES: hedgeSentences(hookInput.last_assistant_message) }
+    return {}
+  }
   const verdicts = await Promise.all(audits.map((a) => judgeAsync(claudeBin, buildJudgeInput(hookInput, contextLines, a.template, extra(a)), { settings: null, timeout: CHILD_TIMEOUT_MS, audit: a.kind }).catch(() => null)))
   return audits.map((a, i) => ({ kind: a.kind, verdict: verdicts[i] }))
 }
@@ -573,4 +599,4 @@ if (require.main === module) {
   main().catch(() => { /* fail-open */ }).finally(() => process.exit(0))
 }
 
-module.exports = { bareValueAuditEnabled, relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }
+module.exports = { hedgeSentences, bareValueAuditEnabled, relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }

@@ -223,6 +223,21 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
   check('子进程单次请求超时固定 85 秒、不继承用户的 600 秒', e4.API_TIMEOUT_MS === '85000', JSON.stringify(e4))
 }
 
+// ---- 5.1.0 没查清标记的句子预扫（只挑句子交给出处那路，不直接打回）----
+{
+  const { hedgeSentences, buildJudgeInput, loadAudits } = require(HOOK)
+  const h = hedgeSentences('根因找到了。\n- 超时阈值我没去看，推测默认 600 秒不够用。\n是否已部署到 tf 还未确认')
+  check('预扫：挑出「推测」「还未确认」两句，不挑无标记句', h.includes('推测默认 600 秒') && h.includes('还未确认') && !h.includes('根因找到了'), h)
+  const q = hedgeSentences('规则会审「推测」「未核实」这类词。\n```\nconst s = "推测"\n```\n用 `猜测` 举例。\n> 原话：这个应该是 bug')
+  check('预扫：引号引文、代码块、行内代码、> 引用行里的标记不挑', q === '（脚本没挑出带标记的句子）', q)
+  check('预扫：空回复 → 占位文字', hedgeSentences('') === '（脚本没挑出带标记的句子）')
+  const many = hedgeSentences(Array.from({ length: 50 }, (_, i) => `第${i}句可能是错的`).join('\n'))
+  check('预扫：最多 30 句', many.split('\n').length === 30)
+  const src = loadAudits({})[0].template
+  const input = buildJudgeInput({ last_assistant_message: 'x' }, [], src, { HEDGE_SENTENCES: '- 甲推测乙' })
+  check('预扫结果填进出处那路的 <标记句>', input.includes('<标记句>\n- 甲推测乙\n</标记句>') && !input.includes('$HEDGE_SENTENCES'))
+}
+
 // ---- 4.17.0 两路并行判定：出处 + 链接 ----
 {
   const { loadAudits, mergeReasons } = require(HOOK)
@@ -239,6 +254,7 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
     check(`DEVKIT_WIKI_AUDIT=${v} → 去掉卡点、释义两路`, loadAudits({ DEVKIT_WIKI_AUDIT: v }).map((a) => a.kind).join(',') === 'source,link,bare')
   }
   check('出处那路提示词不含链接类', !on[0].template.includes('编号没给链接') && on[0].template.includes('二、能查没查'))
+  check('出处那路带 $HEDGE_SENTENCES 占位、写了派子代理出口', on[0].template.includes('$HEDGE_SENTENCES') && on[0].template.includes('出口一') && on[0].template.includes('写了「依据」不算出口'))
   check('链接那路提示词只审链接、带 $ARGUMENTS', on[1].template.includes('回合末链接审查') && on[1].template.includes('$ARGUMENTS') && !on[1].template.includes('能查没查'))
   for (const v of ['off', 'OFF', '0', 'false']) {
     const off = loadAudits({ CLICKABLE_PATHS: v })
