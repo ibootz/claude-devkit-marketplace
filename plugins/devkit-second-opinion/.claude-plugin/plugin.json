@@ -1,6 +1,6 @@
 {
   "name": "devkit-second-opinion",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "旁审与证伪：请宿主以外的 CLI（codex / agy / omp / claude）只读审议、挑刺、决策或并行分析，逐条表态；证伪模式派独立证伪者盲答、比对已起草的结论，见 README",
   "author": {
     "name": "zhangq"

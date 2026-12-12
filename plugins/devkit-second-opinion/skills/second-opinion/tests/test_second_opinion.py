@@ -186,6 +186,28 @@ class BuildCommandTest(unittest.TestCase):
         self.assertEqual("xhigh", claude[claude.index("--effort") + 1])
         self.assertEqual("fable", claude[claude.index("--model") + 1])
 
+    def test_sessions_persisted_and_resumable(self):
+        claude = so.build_command("claude", "claude", "p", "/r", 300, "/o", session="u1")[0]
+        self.assertNotIn("--no-session-persistence", claude)
+        self.assertEqual("u1", claude[claude.index("--session-id") + 1])
+        claude_r = so.build_command("claude", "claude", "p", "/r", 300, "/o", session="u1", resume=True)[0]
+        self.assertEqual("u1", claude_r[claude_r.index("--resume") + 1])
+        omp = so.build_command("omp", "omp", "p", "/r", 300, "/o", session="u2")[0]
+        self.assertNotIn("--no-session", omp)
+        self.assertEqual("u2", omp[omp.index("--session-id") + 1])
+        codex = self.argv("codex")
+        self.assertNotIn("--ephemeral", codex)
+        self.assertIn("--json", codex)
+        codex_r = so.build_command("codex", "codex", "p", "/r", 300, "/o", session="t1", resume=True)[0]
+        self.assertEqual(["codex", "exec", "resume", "t1"], codex_r[:4])
+        agy = self.argv("agy")
+        self.assertEqual("json", agy[agy.index("--output-format") + 1])
+        agy_r = so.build_command("agy", "agy", "p", "/r", 300, "/o", session="c1", resume=True)[0]
+        self.assertEqual("c1", agy_r[agy_r.index("--conversation") + 1])
+
+    def test_header_asks_for_missing_evidence(self):
+        self.assertIn("[缺证据]", so.HEADER)
+
     def test_env_overrides(self):
         os.environ["SECOND_OPINION_CODEX_MODEL"] = "gpt-6.2-sol"
         os.environ["SECOND_OPINION_AGY_EFFORT"] = "high"
@@ -208,9 +230,12 @@ args = sys.argv[1:]
 if "--effort" in args:
     sys.stderr.write('error: invalid model selection: --effort is not supported for the current model\\n')
     sys.exit(1)
+import json
 prompt = [a for a in args if a.startswith("--print=")][0]
+conv = args[args.index("--conversation") + 1] if "--conversation" in args else "agy-conv-1"
 print("Working...")
-print("结论：ok " + str(len(prompt)))
+answer = ("复核：" + conv) if "--conversation" in args else ("结论：ok " + str(len(prompt)))
+print(json.dumps({"conversation_id": conv, "status": "SUCCESS", "response": answer + "\\n"}, ensure_ascii=False))
 """
 FAKE_OMP = """
 import sys
@@ -222,7 +247,13 @@ import sys
 args = sys.argv[1:]
 data = sys.stdin.read()
 out = args[args.index("-o") + 1]
-open(out, "w", encoding="utf-8").write("选择：A\\n置信度：0.7")
+if args[1] == "resume":
+    assert "-s" not in args and "--json" not in args
+    open(out, "w", encoding="utf-8").write("复核：" + args[2] + "｜" + ("补充证据" in data and "有证据" or "无证据"))
+else:
+    assert "--json" in args and "--ephemeral" not in args
+    print('{"type":"thread.started","thread_id":"cx-thread-1"}')
+    open(out, "w", encoding="utf-8").write("选择：A\\n置信度：0.7")
 print("noise on stdout")
 """
 
@@ -305,6 +336,44 @@ class RunEndToEndTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             code = so.main(["run", "--dir", d, "--cli", "omp"])
         self.assertEqual(1, code)
+
+    def test_followup_resumes_recorded_sessions(self):
+        d = self.prepare("parallel")
+        with open(os.path.join(d, "statement.md"), "w", encoding="utf-8") as f:
+            f.write("## 问题\nq\n## 约束\nc\n## 已知事实\n- f\n## 仓库路径\n- .\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            so.main(["run", "--dir", d, "--timeout", "30"])
+        sessions = sorted(os.listdir(os.path.join(d, "sessions")))
+        self.assertEqual(["agy.json", "codex.json"], sessions)  # omp 首轮失败，不记会话
+        with open(os.path.join(d, "evidence.md"), "w", encoding="utf-8") as f:
+            f.write("# 补充证据\n- 日志查询：x，输出：y\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = so.main(["followup", "--dir", d, "--timeout", "30"])
+        self.assertEqual(0, code)
+        self.assertIn("复核：cx-thread-1｜有证据", so.read_text(os.path.join(d, "codex.round2.md")))
+        self.assertIn("复核：agy-conv-1", so.read_text(os.path.join(d, "agy.round2.md")))
+        self.assertIn("选择：A", so.read_text(os.path.join(d, "codex.md")))  # 首轮结果不被覆盖
+        s = json.loads(so.read_text(os.path.join(d, "sessions", "codex.json")))
+        self.assertEqual(2, s["round"])
+        self.assertTrue(os.path.exists(os.path.join(d, "summary.followup.md")))
+
+    def test_followup_blocks_leaning_evidence_in_isolated_mode(self):
+        d = self.prepare("decide")
+        so.save_session(d, "codex", "cx-thread-1", 1)
+        with open(os.path.join(d, "evidence.md"), "w", encoding="utf-8") as f:
+            f.write("- 日志显示 A 更好\n")
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
+            so.main(["followup", "--dir", d])
+        self.assertEqual(2, cm.exception.code)
+
+    def test_followup_without_session_refused(self):
+        d = self.prepare("review")
+        with open(os.path.join(d, "evidence.md"), "w", encoding="utf-8") as f:
+            f.write("- 证据\n")
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
+            so.main(["followup", "--dir", d, "--cli", "codex"])
+        self.assertEqual(2, cm.exception.code)
 
     def test_meta_written(self):
         d = self.prepare("review")

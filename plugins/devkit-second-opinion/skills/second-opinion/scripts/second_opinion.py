@@ -8,6 +8,8 @@
         校验输入（隔离模式扫倾向词）、拼提示词、并发调旁审方，每家写 <cli>.md，最后打印汇总。
 
 另有 `check --dir <运行目录>`：只做 run 的校验，不调任何 CLI。
+补证据续接：`followup --dir <运行目录> [--cli agy] [--evidence <文件>]`，续接首轮记下的会话
+（sessions/<cli>.json），把补充证据（默认 evidence.md）发过去复核，结果写 <cli>.round<N>.md。
 
 模式（中英文都收）：review/审议、critique/挑刺、decide/决策、parallel/并行分析、free/自由。
 退出码：0 至少一家答出来；1 全部没答出来；2 输入不合格（缺文件、骨架没填、命中倾向词等）。
@@ -26,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DIR = os.path.join(SKILL_DIR, "templates")
@@ -63,7 +66,11 @@ MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024
 EFFORT_REJECTED = ("--effort is not supported", "conflicts with --effort")
 
 HEADER = ("你是旁审方，只读：可以读 {cwd} 下的文件来查证，不得修改任何文件、不得派子代理。"
-          "每条意见必须给依据：path:行号，查不到写「未查证」。")
+          "每条意见必须给依据：path:行号，查不到写「未查证」。\n"
+          "你只能读仓库文件，查不了日志、服务状态、配置中心、数据库这类运行时证据；材料里给出的运行时证据由主模型查得，"
+          "照它判断。某条意见要靠材料里没有的运行时证据才判得准时，照常给出当前判断，再在全部意见之后单列一行：\n"
+          "- [缺证据] <要查什么、用来判哪条意见>：<建议的只读查询>\n"
+          "主模型会去查，查到后在同一会话里把证据发给你，请你据此复核。")
 
 
 def read_text(path, errors="strict"):
@@ -392,19 +399,33 @@ def env_override(cli, key, default=None):
     return os.environ.get(f"SECOND_OPINION_{cli.upper()}_{key}") or default
 
 
-def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True):
-    """返回 (argv, stdin 文本)。各家只读手段见 README「只读」一节。"""
+def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True, session=None, resume=False):
+    """返回 (argv, stdin 文本)。各家只读手段见 README「只读」一节。
+
+    会话都落在各家默认存储里，供 followup 续接（spec D30）。session：claude / omp 首轮由脚本生成的 UUID，
+    续接时为首轮记下的会话 id；codex / agy 首轮不传（id 从输出里取），续接时传。resume=True 表示续接。
+    """
     model = env_override(cli, "MODEL", DEFAULT_MODEL.get(cli))
     effort = env_override(cli, "EFFORT", DEFAULT_EFFORT_BY_CLI.get(cli, DEFAULT_EFFORT))
     if cli == "codex":
-        argv = [exe, "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-                "-C", cwd, "-o", out_file, "-c", f'model_reasoning_effort="{effort}"']
+        if resume:
+            # resume 子命令没有 -s / -C：沙箱沿用首轮的 read-only（2026-12-12 实测日志 sandbox: read-only、写文件失败），
+            # 工作目录靠 subprocess 的 cwd
+            argv = [exe, "exec", "resume", session, "--skip-git-repo-check", "-o", out_file,
+                    "-c", f'model_reasoning_effort="{effort}"']
+        else:
+            # --json 让 stdout 输出事件流，从 thread.started 事件里取会话 id；答案仍读 -o 文件
+            argv = [exe, "exec", "-s", "read-only", "--skip-git-repo-check", "--json",
+                    "-C", cwd, "-o", out_file, "-c", f'model_reasoning_effort="{effort}"']
         if model:
             argv += ["-m", model]
         return argv + ["-"], prompt
     if cli == "agy":
+        # json 输出里有 conversation_id 与 response
         argv = [exe, "--dangerously-skip-permissions", "--add-dir", cwd,
-                "--output-format", "text", "--print-timeout", f"{timeout}s"]
+                "--output-format", "json", "--print-timeout", f"{timeout}s"]
+        if resume:
+            argv += ["--conversation", session]
         # 默认模型名已带等级，只有用户显式设了 SECOND_OPINION_AGY_EFFORT 才传 --effort
         if with_effort and env_override(cli, "EFFORT"):
             argv += ["--effort", effort]
@@ -413,16 +434,46 @@ def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True):
         return argv + [f"--print={prompt}"], None
     if cli == "claude":
         argv = [exe, "-p", "--permission-mode", "bypassPermissions", "--tools", "Read,Grep,Glob",
-                "--strict-mcp-config", "--no-session-persistence", "--effort", effort, "--output-format", "text"]
+                "--strict-mcp-config", "--effort", effort, "--output-format", "text"]
+        argv += ["--resume", session] if resume else ["--session-id", session]
         if model:
             argv += ["--model", model]
         return argv + [prompt], None
     if cli == "omp":
-        argv = [exe, "-p", "--no-session", "--no-tools", "--tools", "read,grep,glob", "--thinking", effort]
+        # --session-id 对不存在的 id 新建、对已有的 id 续接
+        argv = [exe, "-p", "--session-id", session, "--no-tools", "--tools", "read,grep,glob", "--thinking", effort]
         if model:
             argv += ["--model", model]
         return argv + [prompt], None
     raise ValueError(cli)
+
+
+def last_json_line(text):
+    """从输出里取最后一行能解析的 JSON 对象；没有返回 None。"""
+    for line in reversed((text or "").splitlines()):
+        s = line.strip()
+        if s.startswith("{"):
+            try:
+                obj = json.loads(s)
+            except ValueError:
+                continue
+            if isinstance(obj, dict):
+                return obj
+    return None
+
+
+def codex_thread_id(text):
+    for line in (text or "").splitlines():
+        s = line.strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            obj = json.loads(s)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("thread_id"):
+            return obj["thread_id"]
+    return None
 
 
 def clean_answer(cli, text):
@@ -437,24 +488,39 @@ def tail(s, n=2000):
     return s if len(s) <= n else "…" + s[-n:]
 
 
-def call_one(cli, prompt, cwd, timeout, d):
+def call_one(cli, prompt, cwd, timeout, d, resume_id=None):
+    """调一家旁审方。resume_id 非空时续接该会话（followup），否则开新会话。res["session"] 为可续接的会话 id。"""
     started = time.time()
-    res = {"cli": cli, "ok": False, "reason": "", "answer": "", "stderr": "", "exit": None, "seconds": 0.0, "note": ""}
+    res = {"cli": cli, "ok": False, "reason": "", "answer": "", "stderr": "", "exit": None, "seconds": 0.0,
+           "note": "", "session": None}
     exe = shutil.which(cli)
     if not exe:
         res["reason"] = f"未安装：PATH 里找不到 {cli}"
         return res
     out_file = os.path.join(d, f".{cli}.last.txt")
+    if os.path.exists(out_file):
+        os.remove(out_file)  # 免得续接失败时读到上一轮的答案
     env = dict(os.environ)
     if cli == "claude":
         # 嵌套调用时别让子进程以为自己在宿主会话里
         for k in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"):
             env.pop(k, None)
-    argv, stdin_text = build_command(cli, exe, prompt, cwd, timeout, out_file)
+    resume = resume_id is not None
+    session = resume_id if resume else (str(uuid.uuid4()) if cli in ("claude", "omp") else None)
+
+    def run(with_effort):
+        argv, stdin_text = build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=with_effort,
+                                         session=session, resume=resume)
+        return subprocess.run(argv, input=stdin_text if stdin_text is not None else "", cwd=cwd, env=env,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout + 15)
+
     try:
-        p = subprocess.run(argv, input=stdin_text if stdin_text is not None else "", cwd=cwd, env=env,
-                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout + 15)
+        p = run(True)
+        if cli == "agy" and p.returncode != 0 and any(m in (p.stderr or "") for m in EFFORT_REJECTED):
+            # agy 的模型名自带思考等级（如 gemini-4-neon-xhigh），这类模型拒收 --effort：去掉重跑一次
+            res["note"] = "agy 当前模型不收 --effort，已去掉该参数重跑，思考等级按模型自带"
+            p = run(False)
     except subprocess.TimeoutExpired as e:
         res["seconds"] = round(time.time() - started, 1)
         res["reason"] = f"超时：{timeout} 秒内没有返回"
@@ -463,28 +529,24 @@ def call_one(cli, prompt, cwd, timeout, d):
     except OSError as e:
         res["reason"] = f"启动失败：{e}"
         return res
-    if cli == "agy" and p.returncode != 0 and any(m in (p.stderr or "") for m in EFFORT_REJECTED):
-        # agy 的模型名自带思考等级（如 gemini-4-neon-xhigh），这类模型拒收 --effort：去掉重跑一次
-        res["note"] = "agy 当前模型不收 --effort，已去掉该参数重跑，思考等级按模型自带"
-        argv, stdin_text = build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=False)
-        try:
-            p = subprocess.run(argv, input="", cwd=cwd, env=env, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=timeout + 15)
-        except subprocess.TimeoutExpired as e:
-            res["seconds"] = round(time.time() - started, 1)
-            res["reason"] = f"超时：{timeout} 秒内没有返回"
-            res["stderr"] = tail(e.stderr if isinstance(e.stderr, str) else (e.stderr or b"").decode("utf-8", "replace"))
-            return res
     res["seconds"] = round(time.time() - started, 1)
     res["exit"] = p.returncode
     res["stderr"] = tail(p.stderr)
     answer = p.stdout
-    if cli == "codex" and os.path.exists(out_file):
-        answer = read_text(out_file, "replace")
+    if cli == "codex":
+        # stdout 是 --json 事件流（续接时是进度文字），答案只认 -o 文件
+        answer = read_text(out_file, "replace") if os.path.exists(out_file) else ""
+        session = session or codex_thread_id(p.stdout)
+    elif cli == "agy":
+        obj = last_json_line(p.stdout)
+        if obj is not None:
+            answer = str(obj.get("response") or "")
+            session = session or obj.get("conversation_id")
+    res["session"] = session
     answer = clean_answer(cli, answer)
     if p.returncode != 0:
         res["reason"] = f"报错：退出码 {p.returncode}"
-        res["answer"] = answer
+        res["answer"] = answer or p.stdout  # 留 stdout 原文供排查（codex 的报错事件、agy 的非 JSON 输出在这里）
     elif not answer:
         res["reason"] = "报错：退出码 0 但输出为空"
     else:
@@ -505,11 +567,18 @@ def git_status(cwd):
     return p.stdout if p.returncode == 0 else None
 
 
-def write_result(d, meta, r, source, git_warning=None):
+def result_name(cli, rnd):
+    return f"{cli}.md" if rnd == 1 else f"{cli}.round{rnd}.md"
+
+
+def write_result(d, meta, r, source, git_warning=None, rnd=1):
     mode_cn = MODES[meta["mode"]]
-    lines = [f"# 旁审结果：{r['cli']}（{mode_cn}）", "",
+    title = f"{mode_cn}" if rnd == 1 else f"{mode_cn}，第 {rnd} 轮"
+    lines = [f"# 旁审结果：{r['cli']}（{title}）", "",
              f"- 上下文：{source}",
              f"- 耗时：{r['seconds']} 秒；退出码：{r['exit']}"]
+    if r.get("session"):
+        lines.append(f"- 会话 id：{r['session']}（followup 据此续接）")
     if r.get("note"):
         lines.append(f"- 说明：{r['note']}")
     if r["cli"] == "agy":
@@ -525,10 +594,54 @@ def write_result(d, meta, r, source, git_warning=None):
             lines += ["## 报错原文（stderr 末尾）", "", "```", r["stderr"], "```"]
         if r["answer"]:
             lines += ["", "## stdout 原文", "", "```", tail(r["answer"]), "```"]
-    path = os.path.join(d, f"{r['cli']}.md")
+    path = os.path.join(d, result_name(r["cli"], rnd))
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     return path
+
+
+def session_file(d, cli):
+    return os.path.join(d, "sessions", f"{cli}.json")
+
+
+def save_session(d, cli, sid, rnd):
+    # 每家一个文件：Claude Code 下每家一个子代理并发各跑一次，共用一个文件会互相覆盖
+    os.makedirs(os.path.join(d, "sessions"), exist_ok=True)
+    with open(session_file(d, cli), "w", encoding="utf-8") as f:
+        json.dump({"cli": cli, "id": sid, "round": rnd}, f, ensure_ascii=False)
+
+
+def git_change_warning(before, after):
+    if before is not None and after is not None and before != after:
+        return ["⚠ 旁审期间工作区 git status 有变化（可能是旁审方写了文件，也可能是别的进程）：",
+                "```", after.rstrip() or "（变为干净）", "```"]
+    return None
+
+
+def finish(d, meta, results, source, git_warning, rnd):
+    """写每家结果与汇总，返回退出码。"""
+    title = f"旁审汇总（{MODES[meta['mode']]}）" if rnd == 1 else f"旁审汇总（{MODES[meta['mode']]}，续接轮）"
+    summary = [f"# {title}", "", f"- 运行目录：{d}", f"- 上下文：{source}", ""]
+    for r in results:
+        r_rnd = r.get("round", rnd)
+        path = write_result(d, meta, r, source, git_warning, r_rnd)
+        if r["ok"] and r.get("session"):
+            save_session(d, r["cli"], r["session"], r_rnd)
+        state = "答出来了" if r["ok"] else f"没答出来：{r['reason']}"
+        summary.append(f"- {r['cli']}：{state}（{r['seconds']} 秒）→ {path}")
+    if git_warning:
+        summary += [""] + git_warning
+    text = "\n".join(summary) + "\n"
+    # 只请一家时（每家一个子代理各跑一次）不写汇总文件，免得几个进程互相覆盖；警告已写进各家结果
+    if len(results) > 1:
+        name = "summary.md" if rnd == 1 else "summary.followup.md"
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+            f.write(text)
+    print(text)
+    if not any(r["ok"] for r in results):
+        print("全部旁审方都没答出来", file=sys.stderr)
+        return 1
+    return 0
 
 
 # ---------- 子命令 ----------
@@ -637,28 +750,76 @@ def cmd_run(a):
     before = git_status(meta["cwd"])
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(clis)) as ex:
         results = list(ex.map(lambda c: call_one(c, prompt, meta["cwd"], timeout, d), clis))
-    after = git_status(meta["cwd"])
-    git_warning = None
-    if before is not None and after is not None and before != after:
-        git_warning = ["⚠ 旁审期间工作区 git status 有变化（可能是旁审方写了文件，也可能是别的进程）：",
-                       "```", after.rstrip() or "（变为干净）", "```"]
-    summary = [f"# 旁审汇总（{MODES[meta['mode']]}）", "", f"- 运行目录：{d}", f"- 上下文：{source}", ""]
-    for r in results:
-        path = write_result(d, meta, r, source, git_warning)
-        state = "答出来了" if r["ok"] else f"没答出来：{r['reason']}"
-        summary.append(f"- {r['cli']}：{state}（{r['seconds']} 秒）→ {path}")
-    if git_warning:
-        summary += [""] + git_warning
-    text = "\n".join(summary) + "\n"
-    # 只请一家时（每家一个子代理各跑一次）不写 summary.md，免得几个进程互相覆盖；警告已写进 <cli>.md
-    if len(results) > 1:
-        with open(os.path.join(d, "summary.md"), "w", encoding="utf-8") as f:
-            f.write(text)
-    print(text)
-    if not any(r["ok"] for r in results):
-        print("全部旁审方都没答出来", file=sys.stderr)
-        return 1
-    return 0
+    git_warning = git_change_warning(before, git_status(meta["cwd"]))
+    return finish(d, meta, results, source, git_warning, 1)
+
+
+FOLLOWUP_ASK = ("## 任务：据补充证据复核\n"
+                "这是同一次旁审的第 {rnd} 轮，你上一轮的意见在本会话里。下面是主模型按旁审方列的「缺证据」去查到的运行时证据。"
+                "据它复核你上一轮的每一条意见，按上一轮的输出格式把全部意见完整重给一遍，不只给有变化的。"
+                "因证据改判的条目，在该条末尾注「（据补充证据改判，原为 <原判断>）」；仍缺的证据照旧单列「[缺证据]」。")
+
+
+def check_evidence(path, meta):
+    if not os.path.exists(path):
+        return [f"缺 {os.path.basename(path)}：先把补查到的证据写进去"]
+    text = read_text(path)
+    problems = []
+    if PLACEHOLDER in text:
+        problems.append(f"{os.path.basename(path)} 里还有没填的「{PLACEHOLDER} …-->」占位")
+    if not re.sub(r"^#.*$", "", text, flags=re.M).strip():
+        problems.append(f"{os.path.basename(path)} 只有标题没有内容")
+    if isolated(meta):
+        # 隔离类模式的补充证据同样不许带倾向，否则独立性在第二轮丢掉
+        for no, w, line in scan_leaning(text):
+            problems.append(f"{os.path.basename(path)}:{no} 命中倾向词「{w}」：{line}")
+    return problems
+
+
+def cmd_followup(a):
+    d = os.path.abspath(a.dir)
+    meta = load_meta(d)
+    ev_path = os.path.abspath(a.evidence) if a.evidence else os.path.join(d, "evidence.md")
+    problems = check_evidence(ev_path, meta)
+    if problems:
+        die("补充证据不合格，改完再跑：\n" + "\n".join(f"- {p}" for p in problems))
+    evidence = read_text(ev_path).strip()
+    if a.cli:
+        clis = pick_clis(meta, a.cli)
+    else:
+        clis = sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(d, "sessions", "*.json")))
+    if not clis:
+        die("运行目录里没有可续接的会话（sessions/ 为空）：首轮没答出来的旁审方续接不了，要么用 run 重新请")
+    timeout = a.timeout or int(os.environ.get("SECOND_OPINION_TIMEOUT") or DEFAULT_TIMEOUT)
+    jobs = []
+    for cli in clis:
+        sp = session_file(d, cli)
+        if not os.path.exists(sp):
+            die(f"{cli} 没有可续接的会话（缺 {sp}）：它首轮没答出来，或没被请过")
+        s = json.loads(read_text(sp))
+        rnd = int(s.get("round", 1)) + 1
+        prompt = HEADER.format(cwd=meta["cwd"]) + "\n\n" + FOLLOWUP_ASK.format(rnd=rnd) + \
+            "\n\n## 补充证据（主模型查得）\n" + evidence + "\n"
+        with open(os.path.join(d, f"{cli}.round{rnd}.prompt.md"), "w", encoding="utf-8") as f:
+            f.write(prompt)
+        jobs.append((cli, s["id"], rnd, prompt))
+    if a.dry_run:
+        for cli, sid, rnd, _ in jobs:
+            print(f"dry-run：{cli} 将续接会话 {sid} 跑第 {rnd} 轮，提示词在 {os.path.join(d, f'{cli}.round{rnd}.prompt.md')}，未调用")
+        return 0
+    source = "续接首轮会话 + 主模型补充的证据"
+
+    def go(job):
+        cli, sid, rnd, prompt = job
+        r = call_one(cli, prompt, meta["cwd"], timeout, d, resume_id=sid)
+        r["round"] = rnd
+        return r
+
+    before = git_status(meta["cwd"])
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as ex:
+        results = list(ex.map(go, jobs))
+    git_warning = git_change_warning(before, git_status(meta["cwd"]))
+    return finish(d, meta, results, source, git_warning, 2)
 
 
 def main(argv=None):
@@ -681,6 +842,13 @@ def main(argv=None):
     r.add_argument("--timeout", type=int, help=f"单家超时秒数，默认 {DEFAULT_TIMEOUT}")
     r.add_argument("--dry-run", action="store_true", help="只写 prompt.md，不调用")
     r.set_defaults(fn=cmd_run)
+    fu = sub.add_parser("followup", help="续接首轮会话，把补查的证据发给旁审方复核")
+    fu.add_argument("--dir", required=True)
+    fu.add_argument("--cli", help="逗号分隔；不给则续接 sessions/ 里记下的全部")
+    fu.add_argument("--evidence", help="补充证据文件，默认 <运行目录>/evidence.md")
+    fu.add_argument("--timeout", type=int, help=f"单家超时秒数，默认 {DEFAULT_TIMEOUT}")
+    fu.add_argument("--dry-run", action="store_true", help="只写各家提示词，不调用")
+    fu.set_defaults(fn=cmd_followup)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
 
