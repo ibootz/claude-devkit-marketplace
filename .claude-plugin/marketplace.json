@@ -148,8 +148,8 @@
       "name": "devkit-design",
       "source": "./plugins/devkit-design",
       "category": "Development",
-      "description": "接入方案设计 - 设计空间的对象、状态机与引用，经 scripts/dd.py 读写校验；开发中，当前只含数据层",
-      "version": "0.1.0"
+      "description": "接入方案设计 - 设计空间数据经 scripts/dd.py 读写校验，含引用图分析、过时检查与 md 视图；开发中",
+      "version": "0.2.0"
     }
   ]
 }

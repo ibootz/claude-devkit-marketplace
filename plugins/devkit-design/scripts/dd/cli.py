@@ -3,15 +3,20 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime
 
-from . import ops, store
+from . import analysis, ops, query, store, textout, views
 from .schema import MACHINES, RELS, TYPE_LABEL, TYPES
 from .validate import validate_data, validate_prose
 
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
 
-DESCRIPTION = """devkit-design 设计空间的数据工具：对象的新建、改属性、改状态、加减引用与校验。
-data/ 下的 JSON 一律经本工具改，不要手编；写命令落盘前先做数据层校验，不过就拒绝写入。
+DESCRIPTION = """devkit-design 设计空间的数据工具：对象读写与校验、引用图分析、md 视图生成。
+data/ 下的 JSON 一律经本工具改，不要手编；写命令落盘前先做数据层校验，不过就拒绝写入；
+写成功后自动重新生成 views/ 下的 md 视图（views/ 也不要手改）。
+
+只读命令（show、list、graph、impact、stale、coverage、clock、brief）在数据被手改坏时照常运行，
+发现的问题放在 result 里、退出码仍为 0；要判数据合不合规用 check。
 
 退出码：0 成功；1 被拒绝或 check 发现错误（原因逐条列出，每条带稳定的 code）；2 用法错误。
 加 --json 输出 {"ok", "command", "result", "errors", "warnings", "hint"}，供程序解析。
@@ -98,7 +103,80 @@ def build_parser():
                                '断言必须带 [[ID]]（断言 = 从标记到同块内下一个标记或块尾）；单元到收敛中后正文必须存在。\n'
                                '有错误时退出码 1；警告不影响退出码。',
                    formatter_class=argparse.RawDescriptionHelpFormatter)
+    _analysis_parsers(sub, common)
     return ap
+
+
+def _now_opts(p):
+    p.add_argument('--now', help='基准时刻，带时区的 ISO 8601，如 2026-12-13T10:00:00+08:00；缺省取本机当前时刻')
+    p.add_argument('--days', type=int, default=7, help='临近到期的窗口天数，缺省 7')
+
+
+def _analysis_parsers(sub, common):
+    p = sub.add_parser('show', parents=[common], help='看一个对象及它引用的、引用它的对象',
+                       description='输出对象 JSON、它引用的（refs、basis、ID 字段、正文 [[ID]]）、引用它的，'
+                                   '以及它变了会直接波及的对象。间接波及用 impact。')
+    p.add_argument('id', help='对象 ID')
+
+    p = sub.add_parser('list', parents=[common], help='按条件列对象（按 created 排序）',
+                       description='各条件取交集；--type、--status 可重复或逗号分隔。')
+    p.add_argument('--type', action='append', help='对象类型（英文名）')
+    p.add_argument('--status', action='append', help='状态')
+    p.add_argument('--owner', help='负责人')
+    p.add_argument('--grep', help='标题包含的文字')
+
+    p = sub.add_parser('graph', parents=[common], help='导出引用图（json 或 dot 文本）',
+                       description='节点是全部对象加断链目标（missing=true）；边带 rel、来源 via、影响流向 flow。'
+                                   'dot 是纯文本，可交给 graphviz 另行出图，本工具不调用它。')
+    p.add_argument('--format', choices=['json', 'dot'], default='json', help='缺省 json')
+
+    p = sub.add_parser('impact', parents=[common], help='一个对象变了，列出直接与间接受影响的对象',
+                       description='沿影响流向广度优先遍历（已访问的不再走，环不会死循环），每个受影响对象给层级与最短路径。\n'
+                                   '流向：relies_on、assumes、decided_by、covers、about、basis、正文 [[ID]]、ID 字段——被指向方变了波及发出方；'
+                                   'blocks、absorbed_into、raises——发出方变了波及被指向方；binds 双向。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('id', help='变了的对象 ID')
+
+    sub.add_parser('stale', parents=[common], help='列依据过时、依据失效、断链、孤儿、状态矛盾',
+                   description='五类（02 §4），每条带 code：BASIS_OUTDATED 依据过时、BASIS_INVALID 依据失效、'
+                               'BROKEN_LINK 断链、ORPHAN 孤儿、STATE_CONFLICT 状态矛盾。\n'
+                               '依据过时：事实的 snapshot 被同一上游 taken_at 更晚的快照取代、且 verified_at 不晚于新快照。'
+                               '处理：重核事实后 set snapshot=<新快照> verified_at=<时刻>。\n'
+                               '依据失效：依赖的对象已作废、被修正（或被 corrects 指向）、已撤题、已推翻、条件失效，'
+                               '需求 withdrawn=true，过程记录部分失效；corrects、supersedes、split_from 这类血统边不算。\n'
+                               '断链：refs、basis、ID 字段、正文 [[ID]] 指向不存在的对象。\n'
+                               '孤儿：没有未作废单元承接的有效需求；没有 covers 的单元；没有 basis 的拍板或标了 strength 的条目。\n'
+                               '状态矛盾：可交接或已交接的单元仍有未处置的 blocks 来源；拍板被 corrects 指向却未改为被修正。\n'
+                               '有发现时退出码仍为 0，按 result.counts 分支。',
+                   formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    sub.add_parser('coverage', parents=[common], help='需求覆盖映射与缺口',
+                   description='每条需求由哪些未作废单元 covers；缺口：没有单元承接的有效需求、'
+                               '已撤回却仍被承接的需求、没有 covers 的单元。')
+
+    p = sub.add_parser('clock', parents=[common], help='列已到期与临近到期的决策时钟',
+                       description='到期 = 最晚时点 <= 基准时刻（恰好到期算到期）；带时区按绝对时刻比较。'
+                                   '纯日期的最晚时点当天内都算未到期。已结对象（终态、已证实的假设、'
+                                   'owed 为空的错位、landed 的诉求）不计。有发现时退出码仍为 0。')
+    _now_opts(p)
+
+    p = sub.add_parser('brief', parents=[common], help='冷启动摘要数据',
+                       description='到期与临近到期、失效假设、零阻塞单元、高杠杆卡点（blocks 最多单元的未处置对象）、'
+                                   '最近变化（history 倒序）、过时与错误计数。快照比对是第 3 步，本步留空。')
+    _now_opts(p)
+    p.add_argument('--recent', type=int, default=10, help='最近变化取几条，缺省 10')
+
+    sub.add_parser('render', parents=[common], help='重新生成 views/ 下八个 md 视图',
+                   description='写命令成功后会自动跑；手改了正文或想确认视图最新时手动跑。'
+                               '数据层有错误时拒绝（视图不基于坏数据生成），先按 check 修好。')
+
+
+def _split(vals):
+    return [x.strip() for v in vals or [] for x in v.split(',') if x.strip()] or None
+
+
+def _now(args):
+    return analysis.parse_now(args.now) if args.now else datetime.now().astimezone()
 
 
 def _space(args):
@@ -142,6 +220,39 @@ def run(args):
     if c == 'unlink':
         obj = ops.unlink(sp, args.id, args.rel, args.to)
         return {'object': obj}, [], f'已删除引用：{args.id} {args.rel} → {args.to}'
+    if c == 'show':
+        r = query.show(sp, args.id)
+        return r, [], textout.show(r)
+    if c == 'list':
+        r = query.list_objects(sp, _split(args.type), _split(args.status), args.owner, args.grep)
+        return r, [], textout.list_(r)
+    if c == 'graph':
+        if args.format == 'dot':
+            dot = query.graph_dot(sp)
+            return {'format': 'dot', 'dot': dot}, [], dot.rstrip('\n')
+        r = query.graph_json(sp)
+        return r, [], json.dumps(r, ensure_ascii=False, indent=2)
+    if c == 'impact':
+        r = analysis.impact(sp, args.id)
+        return r, [], textout.impact(r)
+    if c == 'stale':
+        r = analysis.stale(sp)
+        return r, [], textout.stale(r)
+    if c == 'coverage':
+        r = analysis.coverage(sp)
+        return r, [], textout.coverage(r)
+    if c == 'clock':
+        r = analysis.clock(sp, _now(args), args.days)
+        return r, [], textout.clock(r)
+    if c == 'brief':
+        r = analysis.brief(sp, _now(args), args.days, args.recent)
+        return r, [], textout.brief(r)
+    if c == 'render':
+        errs = validate_data(sp)
+        if errs:
+            raise ops.DDError(errs, ops.FIX_HINT)
+        r = views.render(sp)
+        return r, [], f'已生成 views/：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个'
     raise AssertionError(c)
 
 
@@ -167,11 +278,16 @@ def main(argv=None):
         sys.stderr.reconfigure(encoding='utf-8')
     args = build_parser().parse_args(argv)
     payload = {'command': args.cmd}
+    ops.WARNINGS.clear()
     try:
         result, errors, extra = run(args)
     except ops.DDError as e:
         _emit(args.json, payload, e.problems, [], e.hint, '')
         return EXIT_USAGE if all(p['code'] == 'USAGE' for p in e.problems) else EXIT_REFUSED
+    except analysis.AnalysisError as e:
+        usage = e.problem['code'] == 'USAGE'
+        _emit(args.json, payload, [e.problem], [], None if usage else '用 list 查对象 ID。', '')
+        return EXIT_USAGE if usage else EXIT_REFUSED
     except Exception as e:  # 兜底：不让调用方拿到 traceback 而不是回执
         _emit(args.json, payload, [{'code': 'INTERNAL', 'where': args.cmd,
                                     'message': f'{type(e).__name__}: {e}'}], [],
@@ -183,5 +299,5 @@ def main(argv=None):
         text = f'check：{result["objects"]} 个对象，{len(errors)} 个错误，{len(warns)} 个警告'
         _emit(args.json, payload, errors, warns, None, text)
         return EXIT_REFUSED if errors else EXIT_OK
-    _emit(args.json, payload, [], [], None, extra)
+    _emit(args.json, payload, [], list(ops.WARNINGS), None, extra)
     return EXIT_OK

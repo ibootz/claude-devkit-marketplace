@@ -1,0 +1,377 @@
+"""分析：impact / stale / coverage / clock / brief。全部只读，输入一个 Space 与它的 Graph。
+
+数据层被手改坏时照常运行（跳过形状不对的条目），因为断链这类问题恰恰只在坏数据上出现。
+各判定口径的出处与推定见 docs/devkit-design/02-数据与脚本规格.md §10。
+"""
+from collections import deque
+from datetime import date, datetime, time, timedelta
+
+from .graph import DEAD, Graph, created_key, is_closed, is_dead, label, sorted_objs, status
+from .schema import TYPE_LABEL
+from .validate import DATE_RE, parse_dt
+
+STALE_KINDS = [
+    ('BASIS_OUTDATED', '依据过时'),
+    ('BASIS_INVALID', '依据失效'),
+    ('BROKEN_LINK', '断链'),
+    ('ORPHAN', '孤儿'),
+    ('STATE_CONFLICT', '状态矛盾'),
+]
+KIND_LABEL = dict(STALE_KINDS)
+# 血统边：设计上就指向旧对象，旧对象作废或被修正是常态，不算「依据失效」
+LINEAGE_RELS = {'corrects', 'supersedes', 'split_from'}
+
+
+class AnalysisError(Exception):
+    def __init__(self, code, where, message):
+        super().__init__(message)
+        self.problem = {'code': code, 'where': where, 'message': message}
+
+
+def _obj(space, oid):
+    return space.objects.get(oid)
+
+
+def _brief_obj(space, oid):
+    o = _obj(space, oid) or {}
+    return {'id': oid, 'title': o.get('title'), 'type': o.get('type'), 'status': status(o)}
+
+
+def _step_text(space, e):
+    return f'{label(_obj(space, e.src), e.src)} {e.rel} {label(_obj(space, e.dst), e.dst)}'
+
+
+# ---------- impact ----------
+
+def impact(space, oid, graph=None):
+    """沿影响流向做广度优先遍历，已访问集合防环。每个受影响对象只出现一次，取最短路径。"""
+    if oid not in space.objects:
+        raise AnalysisError('NOT_FOUND', oid, f'空间里没有 {oid}')
+    g = graph or Graph(space)
+    seen = {oid}
+    queue = deque([(oid, [])])
+    out, revisits = [], 0
+    while queue:
+        cur, path = queue.popleft()
+        for dep, e in g.dependents(cur):
+            if dep not in space.objects:
+                continue  # 断链由 stale 报
+            if dep in seen:
+                revisits += 1
+                continue
+            seen.add(dep)
+            step = {'from': e.src, 'rel': e.rel, 'to': e.dst, 'via': e.via}
+            p = path + [step]
+            item = _brief_obj(space, dep)
+            item.update(level=len(p), path=p,
+                        path_text=' ← '.join([label(_obj(space, oid), oid)] +
+                                             [f'{label(_obj(space, x["affected"]), x["affected"])}（{x["text"]}）'
+                                              for x in _path_view(space, oid, p)]))
+            out.append(item)
+            queue.append((dep, p))
+    out.sort(key=lambda x: (x['level'], x['id']))
+    return {'root': _brief_obj(space, oid), 'affected': out, 'revisits_skipped': revisits}
+
+
+def _path_view(space, root, path):
+    cur, out = root, []
+    for s in path:
+        nxt = s['from'] if s['to'] == cur else s['to']
+        out.append({'affected': nxt,
+                    'text': f'{s["from"]} {s["rel"]} {s["to"]}'})
+        cur = nxt
+    return out
+
+
+# ---------- stale ----------
+
+def _snap_time(o):
+    return parse_dt(o.get('taken_at')) or parse_dt(o.get('created'))
+
+
+def _newer_snapshot(space, snap):
+    """同一上游下、taken_at（缺则 created）晚于 snap 的最新快照；没有返回 None。"""
+    t0 = _snap_time(snap)
+    up = snap.get('upstream')
+    if t0 is None or not isinstance(up, str):
+        return None
+    best = None
+    for o in space.objects.values():
+        if o.get('type') != 'snapshot' or o.get('upstream') != up or o.get('id') == snap.get('id'):
+            continue
+        t = _snap_time(o)
+        if t is not None and t > t0 and (best is None or (t, o['id']) > (_snap_time(best), best['id'])):
+            best = o
+    return best
+
+
+def _verified_after(fact, snap):
+    """事实的 verified_at 是否不早于 snap 的时刻。纯日期按 snap 所在时区当天 00:00 算（同日不算重核）。"""
+    v, t = fact.get('verified_at'), _snap_time(snap)
+    if not isinstance(v, str) or t is None:
+        return False
+    if DATE_RE.match(v):
+        try:
+            d = datetime.combine(date.fromisoformat(v), time(0), tzinfo=t.tzinfo)
+        except ValueError:
+            return False
+    else:
+        d = parse_dt(v)
+    return d is not None and d >= t
+
+
+def _skip_dependent(o):
+    return o is None or is_dead(o) or is_closed(o)
+
+
+def _invalid_reason(space, g, t):
+    """依赖目标 t 是否已失效；返回理由或 None。"""
+    o = _obj(space, t)
+    if o is None:
+        return None
+    if is_dead(o):
+        return f'{TYPE_LABEL.get(o.get("type"), o.get("type"))}已是「{status(o)}」'
+    if o.get('type') == 'decision':
+        for e in g.in_.get(t, []):
+            src = _obj(space, e.src)
+            if e.rel == 'corrects' and src is not None and not is_dead(src):
+                return f'拍板已被 {label(src)} 修正（corrects）'
+    if o.get('type') == 'requirement' and o.get('withdrawn') is True:
+        return '需求已撤回（withdrawn=true）'
+    if o.get('type') == 'record' and status(o) == '部分失效':
+        return '过程记录部分失效'
+    return None
+
+
+def stale(space, graph=None):
+    g = graph or Graph(space)
+    items = []
+
+    def add(code, oid, target, via, message):
+        items.append({'code': code, 'kind': KIND_LABEL[code], 'id': oid, 'target': target,
+                      'via': via, 'message': message})
+
+    # 依据过时：事实的快照被同一上游更新的快照取代，且事实未在新快照之后重核
+    outdated = {}
+    for oid, o in space.objects.items():
+        if o.get('type') != 'fact' or is_closed(o):
+            continue
+        snap = _obj(space, o.get('snapshot')) if isinstance(o.get('snapshot'), str) else None
+        if snap is None or snap.get('type') != 'snapshot':
+            continue
+        newer = _newer_snapshot(space, snap)
+        if newer is not None and not _verified_after(o, newer):
+            outdated[oid] = newer
+            add('BASIS_OUTDATED', oid, newer['id'], 'field:snapshot',
+                f'事实的快照 {label(snap)} 已被 {label(newer)} 取代，事实未在新快照之后重核；'
+                f'重核后用 set 把 snapshot 改为 {newer["id"]}、更新 verified_at')
+    for a, b, e in g.dependencies():
+        if b in outdated and not _skip_dependent(_obj(space, a)):
+            add('BASIS_OUTDATED', a, b, e.via,
+                f'依赖的事实 {label(_obj(space, b))} 已过时（快照被 {outdated[b]["id"]} 取代）；先重核该事实')
+
+    # 依据失效
+    for a, b, e in g.dependencies():
+        if e.rel in LINEAGE_RELS or _skip_dependent(_obj(space, a)):
+            continue
+        why = _invalid_reason(space, g, b)
+        if why:
+            add('BASIS_INVALID', a, b, e.via, f'经 {e.rel} 依赖的 {label(_obj(space, b))} 已失效：{why}')
+
+    # 断链（数据层引用、ID 字段、basis、正文 [[ID]]）
+    for e in g.edges:
+        if e.dst not in space.objects:
+            add('BROKEN_LINK', e.src, e.dst, e.via, f'{e.rel} 指向的 {e.dst} 不存在')
+
+    # 孤儿
+    covers_in = {}
+    for e in g.edges:
+        if e.rel == 'covers':
+            covers_in.setdefault(e.dst, []).append(e.src)
+    for o in sorted_objs(space.objects.values()):
+        oid, t = o.get('id'), o.get('type')
+        if t == 'requirement' and o.get('withdrawn') is not True:
+            live = [u for u in covers_in.get(oid, []) if _obj(space, u) and not is_dead(_obj(space, u))]
+            if not live:
+                add('ORPHAN', oid, None, None, '需求没有任何未作废的单元 covers 它')
+        elif t == 'unit' and not is_dead(o):
+            if not any(e.rel == 'covers' and e.dst in space.objects for e in g.out_.get(oid, [])):
+                add('ORPHAN', oid, None, None, '单元没有任何需求来源（没有 covers）')
+        if t in ('fact', 'requirement') or is_dead(o) or is_closed(o):
+            continue
+        formal = (t == 'decision') or 'strength' in o
+        if formal and not (isinstance(o.get('basis'), list) and o['basis']):
+            why = '拍板' if t == 'decision' else f'标了 strength={o.get("strength")} 的条目'
+            add('ORPHAN', oid, None, None, f'正式结论没有任何 basis（按{why}推定为正式结论）')
+
+    # 状态矛盾
+    for o in sorted_objs(space.objects.values()):
+        oid = o.get('id')
+        if o.get('type') == 'unit' and status(o) in ('可交接', '已交接'):
+            for e in g.in_.get(oid, []):
+                src = _obj(space, e.src)
+                if e.rel == 'blocks' and src is not None and not is_closed(src):
+                    add('STATE_CONFLICT', oid, e.src, e.via,
+                        f'单元已「{status(o)}」，但阻塞它的 {label(src)} 仍未处置')
+        if o.get('type') == 'decision' and status(o) not in DEAD['decision']:
+            for e in g.in_.get(oid, []):
+                src = _obj(space, e.src)
+                if e.rel == 'corrects' and src is not None and not is_dead(src):
+                    add('STATE_CONFLICT', oid, e.src, e.via,
+                        f'已被 {label(src)} 修正，状态仍是「{status(o)}」；用 move 改为 被修正')
+
+    order = {c: i for i, (c, _) in enumerate(STALE_KINDS)}
+    items.sort(key=lambda x: (order[x['code']], x['id'], x['target'] or '', x['via'] or ''))
+    counts = {c: sum(1 for x in items if x['code'] == c) for c, _ in STALE_KINDS}
+    return {'items': items, 'counts': counts}
+
+
+# ---------- coverage ----------
+
+def coverage(space, graph=None):
+    g = graph or Graph(space)
+    rows, uncovered, withdrawn_covered = [], [], []
+    for o in sorted_objs(x for x in space.objects.values() if x.get('type') == 'requirement'):
+        oid = o['id']
+        units = sorted({e.src for e in g.in_.get(oid, []) if e.rel == 'covers'
+                        and _obj(space, e.src) and not is_dead(_obj(space, e.src))})
+        wd = o.get('withdrawn') is True
+        rows.append({'id': oid, 'title': o.get('title'), 'withdrawn': wd, 'units': units})
+        if wd and units:
+            withdrawn_covered.append(oid)
+        elif not wd and not units:
+            uncovered.append(oid)
+    no_req = [o['id'] for o in sorted_objs(space.objects.values())
+              if o.get('type') == 'unit' and not is_dead(o)
+              and not any(e.rel == 'covers' and e.dst in space.objects for e in g.out_.get(o['id'], []))]
+    active = [r for r in rows if not r['withdrawn']]
+    return {'requirements': rows,
+            'summary': {'active': len(active), 'covered': sum(1 for r in active if r['units'])},
+            'gaps': {'uncovered': uncovered, 'withdrawn_but_covered': withdrawn_covered,
+                     'units_without_requirement': no_req}}
+
+
+# ---------- clock ----------
+
+def parse_now(s):
+    d = parse_dt(s)
+    if d is None:
+        raise AnalysisError('USAGE', s, f'--now={s!r} 不合格：要带时区的 ISO 8601 时刻，如 2026-12-13T10:00:00+08:00')
+    return d
+
+
+def deadline_dt(v, tz):
+    """clock.deadline -> 带时区时刻。纯日期表示「当天内都算没过」，即次日 00:00（按 tz）为到期时刻。"""
+    if isinstance(v, str) and DATE_RE.match(v):
+        try:
+            return datetime.combine(date.fromisoformat(v) + timedelta(days=1), time(0), tzinfo=tz)
+        except ValueError:
+            return None
+    return parse_dt(v)
+
+
+def _span(td):
+    secs = int(abs(td.total_seconds()))
+    d, rem = divmod(secs, 86400)
+    h, rem = divmod(rem, 3600)
+    m = rem // 60
+    return (f'{d} 天 ' if d else '') + (f'{h} 小时 ' if h or d else '') + f'{m} 分'
+
+
+def clock(space, now, days=7):
+    """到期：到期时刻 <= now（恰好到期算到期）。临近：now < 到期时刻 <= now + days 天。
+    已结对象（graph.is_closed）的时钟不计。只有 trigger 没有 deadline 的列进 waiting。"""
+    horizon = now + timedelta(days=days)
+    expired, soon, waiting = [], [], []
+    for o in sorted_objs(space.objects.values()):
+        c = o.get('clock')
+        if not isinstance(c, dict) or is_closed(o):
+            continue
+        item = _brief_obj(space, o['id'])
+        item.update({k: c.get(k) for k in ('deadline', 'trigger', 'on_expire')})
+        if 'deadline' not in c:
+            if c.get('trigger'):
+                waiting.append(item)
+            continue
+        due = deadline_dt(c['deadline'], now.tzinfo)
+        if due is None:
+            continue
+        item['due_at'] = due.isoformat()
+        if due <= now:
+            item['remaining'] = '已过 ' + _span(now - due)
+            expired.append((due, item))
+        elif due <= horizon:
+            item['remaining'] = '还剩 ' + _span(due - now)
+            soon.append((due, item))
+    key = lambda x: (x[0], x[1]['id'])
+    return {'now': now.isoformat(), 'days': days,
+            'expired': [i for _, i in sorted(expired, key=key)],
+            'due_soon': [i for _, i in sorted(soon, key=key)],
+            'waiting': waiting}
+
+
+# ---------- brief ----------
+
+def unresolved_blockers(space, g, unit_id):
+    return sorted({e.src for e in g.in_.get(unit_id, []) if e.rel == 'blocks'
+                   and _obj(space, e.src) is not None and not is_closed(_obj(space, e.src))})
+
+
+def recent_changes(space, n):
+    rows = []
+    for o in space.objects.values():
+        h = o.get('history')
+        for i, x in enumerate(h if isinstance(h, list) else []):
+            if isinstance(x, dict) and parse_dt(x.get('at')):
+                rows.append((parse_dt(x['at']), o.get('id'), i, x))
+    rows.sort(key=lambda r: (r[0], r[1], r[2]), reverse=True)
+    return [{'at': x.get('at'), 'id': oid, 'title': _obj(space, oid).get('title'),
+             'from': x.get('from'), 'to': x.get('to'), 'by': x.get('by'), 'note': x.get('note')}
+            for _, oid, _, x in rows[:n]]
+
+
+def invalid_assumptions(space, st):
+    """已推翻 / 条件失效、且仍有未作废对象依赖它的关键假设。"""
+    out = []
+    for o in sorted_objs(space.objects.values()):
+        if o.get('type') == 'assumption' and is_dead(o):
+            deps = sorted({x['id'] for x in st['items'] if x['code'] == 'BASIS_INVALID' and x['target'] == o['id']})
+            if deps:
+                out.append(dict(_brief_obj(space, o['id']), dependents=deps))
+    return out
+
+
+def leverage(space, g):
+    """高杠杆卡点：未处置、且 blocks 至少一个未作废单元的对象，按阻塞单元数降序。"""
+    lever = {}
+    for e in g.edges:
+        src, dst = _obj(space, e.src), _obj(space, e.dst)
+        if e.rel == 'blocks' and src and dst and not is_closed(src) and not is_dead(dst):
+            lever.setdefault(e.src, set()).add(e.dst)
+    out = [dict(_brief_obj(space, k), blocks=sorted(v), count=len(v)) for k, v in lever.items()]
+    out.sort(key=lambda x: (-x['count'], created_key(_obj(space, x['id']))))
+    return out
+
+
+def zero_block_units(space, g):
+    """探索中 / 收敛中 / 可交接、且没有未处置阻塞的单元。"""
+    return [_brief_obj(space, o['id']) for o in sorted_objs(space.objects.values())
+            if o.get('type') == 'unit' and status(o) in ('探索中', '收敛中', '可交接')
+            and not unresolved_blockers(space, g, o['id'])]
+
+
+def brief(space, now, days=7, recent=10):
+    g = Graph(space)
+    st = stale(space, g)
+    ck = clock(space, now, days)
+    return {
+        'now': ck['now'], 'days': days,
+        'clock': {'expired': ck['expired'], 'due_soon': ck['due_soon']},
+        'invalid_assumptions': invalid_assumptions(space, st),
+        'zero_block_units': zero_block_units(space, g),
+        'leverage': leverage(space, g),
+        'recent_changes': recent_changes(space, recent),
+        'stale_counts': st['counts'],
+        'snapshot_diff': None,
+        'snapshot_diff_note': '快照比对属于第 3 步（snapshot diff），本栏暂空',
+    }
