@@ -78,7 +78,6 @@ function scan(py, texts) {
     encoding: 'utf8',
     timeout: 8000,
     windowsHide: true,
-    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' },
   })
   try {
     const out = JSON.parse(r.stdout)

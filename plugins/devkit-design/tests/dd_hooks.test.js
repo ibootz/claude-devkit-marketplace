@@ -101,6 +101,24 @@ expectDecision('相对路径按 cwd 解析：拦',
   run(RECORDS, { ...edit(path.join('records', path.basename(REC))), cwd: SPACE }), 'deny')
 expectDecision('design/../records/ 归一后：拦', run(RECORDS, edit(path.join(SPACE, 'design', '..', 'records', path.basename(REC)))), 'deny')
 {
+  const link = path.join(OUTSIDE, 'link-to-records')
+  let made = false
+  try {
+    fs.symlinkSync(path.join(SPACE, 'records'), link, 'dir')
+    made = true
+  } catch {
+    console.log('  SKIP  经符号链接从空间外进入 records/（本机建不了符号链接）')
+  }
+  if (made) expectDecision('经符号链接从空间外进入 records/：拦', run(RECORDS, edit(path.join(link, path.basename(REC)))), 'deny')
+}
+{
+  // 大小写不敏感的卷上 Records/ 与 records/ 是同一目录，应拦；大小写敏感的卷上 Records/ 不存在，按新建放行
+  const variant = path.join(SPACE, 'Records', path.basename(REC))
+  const sameDir = fs.existsSync(variant)
+  expectDecision(`Records/ 大小写变体（本卷${sameDir ? '不' : ''}区分大小写）：${sameDir ? '拦' : '放行'}`,
+    run(RECORDS, edit(variant)), sameDir ? 'deny' : 'allow')
+}
+{
   const r = run(RECORDS, edit(HO))
   expectDecision('Edit 已有 handoffs/*.md：拦', r, 'deny')
   expect('交接包文案指向 handoff 出新版', r.reason.includes(' handoff ') && r.reason.includes('HO-7K2Q'), r.reason)
@@ -116,6 +134,9 @@ expectDecision('DEVKIT_DESIGN_GUARD=off：放行', run(RECORDS, edit(REC), { DEV
 }
 
 console.log('guard-snapshot')
+// 只断言本组用例不新增 __pycache__；目录在跑之前就有（别的进程留下）不算本 hook 的问题
+const PYCACHE = path.join(__dirname, '..', 'scripts', 'dd', '__pycache__')
+const pycacheBefore = fs.existsSync(PYCACHE)
 const SNAP = path.join(SPACE, 'snapshots', 'US-AAAA', 'SN-BBBB', 'config.yml')
 expectDecision('空间外 snapshots/ 含密钥：放行', run(SNAPSHOT, write(path.join(OUTSIDE, 'snapshots', 'x.txt'), 'token: ' + SECRET)), 'allow')
 expectDecision('写 snapshots/ 干净内容：放行', run(SNAPSHOT, write(SNAP, 'host: example\npassword: <SET_ME>\n')), 'allow')
@@ -150,7 +171,7 @@ expectDecision('写 snapshots/ 干净内容：放行', run(SNAPSHOT, write(SNAP,
 }
 expectDecision('坏 JSON：放行', run(SNAPSHOT, '{not json'), 'allow')
 expectDecision('写 records/ 不归本 hook 管：放行', run(SNAPSHOT, write(path.join(SPACE, 'records', 'n.md'), 'auth: ' + SECRET)), 'allow')
-expect('未在插件目录留下 __pycache__', !fs.existsSync(path.join(__dirname, '..', 'scripts', 'dd', '__pycache__')))
+if (!pycacheBefore) expect('扫描不在插件目录新增 __pycache__', !fs.existsSync(PYCACHE))
 
 fs.rmSync(TMP, { recursive: true, force: true })
 console.log(`\n通过 ${pass}，失败 ${failures.length}`)

@@ -2,8 +2,9 @@
 //
 // 【定位口径】与 scripts/dd/store.py 的 find_root 一致：从目标文件所在目录向上找 space.json，
 // 第一个解析得出且 type === 'space' 的就是空间根（嵌套时取最近的一层）。
-// 目标路径相对时按入参 cwd 解析；对「最近的已存在祖先」取 realpath 再拼回剩余段，
-// 这样 macOS 的 /tmp → /private/tmp、经符号链接进入的路径都与空间根同口径比较。
+// 目标路径相对时按入参 cwd 解析；对「最近的已存在祖先」取 realpath（native 版，大小写不敏感的卷上
+// 会还原成磁盘上的真实大小写）再拼回剩余段，这样 macOS 的 /tmp → /private/tmp、经符号链接进入的路径、
+// Records/ 这类大小写变体都与空间根同口径比较。段名预筛也在 realpath 之后做。
 //
 // 【区段判定】只看目标相对空间根的第一段（records / snapshots / handoffs），不做子串匹配，
 // 所以 design/records/x.md 不算 records/。
@@ -65,7 +66,7 @@ function realish(abs) {
   let cur = abs
   for (;;) {
     try {
-      return path.join(fs.realpathSync(cur), ...rest)
+      return path.join(fs.realpathSync.native(cur), ...rest)
     } catch {
       const parent = path.dirname(cur)
       if (parent === cur) return abs
@@ -95,12 +96,12 @@ function findRoot(startDir) {
 }
 
 // 返回 { root, rel, parts, abs } 或 null（不在任何设计空间内）。
-// sections：只关心的第一段名单；路径里根本不含这些段名时直接返回 null，免得每次 Write 都向上读盘。
+// sections：只关心的第一段名单；realpath 之后的路径里根本不含这些段名时直接返回 null，免得每次 Write 都向上读盘。
 function locate(payload, sections) {
   const raw = targetPath(payload)
   if (!raw) return null
-  if (!raw.split(path.sep).some((s) => sections.includes(s))) return null
   const abs = realish(raw)
+  if (!abs.split(path.sep).some((s) => sections.includes(s))) return null
   const root = findRoot(path.dirname(abs))
   if (!root) return null
   const rel = path.relative(root, abs)
