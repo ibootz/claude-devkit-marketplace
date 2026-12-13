@@ -1,5 +1,4 @@
 {
-  "theme": "mac",
   "title": "智测 3.2 发版计划",
   "tasks": [
     {"id": "spec", "title": "需求评审", "start": "2026-11-02", "end": "2026-11-04", "role": "start"},

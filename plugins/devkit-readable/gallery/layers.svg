@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 768" width="1200" height="768" style="font-family:var(--font-sans, &quot;Helvetica Neue&quot;,Helvetica,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" role="img"><metadata id="diagram-spec"><![CDATA[{
+ "title": "智测平台 · 产品架构图",
+ "subtitle": "分层视图：渠道 → 应用 → 中台 → 外部依赖",
+ "zones": [
+  {
+   "title": "触达渠道",
+   "desc": "学员与管理员的入口",
+   "nodes": [
+    {
+     "id": "pc",
+     "title": "PC 端"
+    },
+    {
+     "id": "h5",
+     "title": "H5 / 小程序"
+    },
+    {
+     "id": "app",
+     "title": "移动 App"
+    },
+    {
+     "id": "im",
+     "title": "钉钉 / 企微"
+    }
+   ]
+  },
+  {
+   "title": "业务应用",
+   "desc": "面向场景的功能",
+   "nodes": [
+    {
+     "id": "exam",
+     "title": "在线考试",
+     "desc": "组卷、监考、阅卷",
+     "role": "primary"
+    },
+    {
+     "id": "practice",
+     "title": "练习中心",
+     "desc": "错题、刷题",
+     "role": "primary"
+    },
+    {
+     "id": "ai",
+     "title": "智能出题",
+     "desc": "大模型生成试题",
+     "role": "ai"
+    },
+    {
+     "id": "report",
+     "title": "成绩分析",
+     "desc": "报表与画像",
+     "role": "primary"
+    }
+   ]
+  },
+  {
+   "title": "能力中台",
+   "desc": "多个应用共用",
+   "nodes": [
+    {
+     "id": "bank",
+     "title": "题库服务",
+     "role": "platform"
+    },
+    {
+     "id": "judge",
+     "title": "判分引擎",
+     "role": "platform"
+    },
+    {
+     "id": "user",
+     "title": "用户与权限",
+     "role": "platform"
+    },
+    {
+     "id": "msg",
+     "title": "消息通知",
+     "role": "platform"
+    }
+   ]
+  },
+  {
+   "title": "外部依赖",
+   "nodes": [
+    {
+     "id": "llm",
+     "title": "大模型 API",
+     "role": "external"
+    },
+    {
+     "id": "oss",
+     "title": "对象存储",
+     "role": "external"
+    },
+    {
+     "id": "sso",
+     "title": "企业 SSO",
+     "role": "external"
+    }
+   ]
+  }
+ ],
+ "legend": [
+  {
+   "role": "primary",
+   "label": "业务应用"
+  },
+  {
+   "role": "ai",
+   "label": "AI 能力"
+  },
+  {
+   "role": "platform",
+   "label": "共享中台"
+  },
+  {
+   "role": "external",
+   "label": "外部依赖"
+  }
+ ]
+}]]></metadata><defs></defs><rect width="100%" height="100%" style="fill:var(--background, #ffffff)"/><text x="28" y="46.2" font-size="28" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">智测平台 · 产品架构图</text><text x="28" y="77.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">分层视图：渠道 → 应用 → 中台 → 外部依赖</text><path d="M28.00,124.00 C28.00,117.33 31.33,114.00 38.00,114.00 C412.67,114.00 787.33,114.00 1162.00,114.00 C1168.67,114.00 1172.00,117.33 1172.00,124.00 C1172.00,157.33 1172.00,190.67 1172.00,224.00 C1172.00,230.67 1168.67,234.00 1162.00,234.00 C787.33,234.00 412.67,234.00 38.00,234.00 C31.33,234.00 28.00,230.67 28.00,224.00 C28.00,190.67 28.00,157.33 28.00,124.00 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="152.0" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">触达渠道</text><text x="52.0" y="181.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central" data-maxw="168">学员与管理员的入口</text><path d="M28.00,268.00 C28.00,261.33 31.33,258.00 38.00,258.00 C412.67,258.00 787.33,258.00 1162.00,258.00 C1168.67,258.00 1172.00,261.33 1172.00,268.00 C1172.00,307.73 1172.00,347.47 1172.00,387.20 C1172.00,393.87 1168.67,397.20 1162.00,397.20 C787.33,397.20 412.67,397.20 38.00,397.20 C31.33,397.20 28.00,393.87 28.00,387.20 C28.00,347.47 28.00,307.73 28.00,268.00 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="296.0" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">业务应用</text><text x="52.0" y="325.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central" data-maxw="168">面向场景的功能</text><path d="M28.00,431.20 C28.00,424.53 31.33,421.20 38.00,421.20 C412.67,421.20 787.33,421.20 1162.00,421.20 C1168.67,421.20 1172.00,424.53 1172.00,431.20 C1172.00,464.53 1172.00,497.87 1172.00,531.20 C1172.00,537.87 1168.67,541.20 1162.00,541.20 C787.33,541.20 412.67,541.20 38.00,541.20 C31.33,541.20 28.00,537.87 28.00,531.20 C28.00,497.87 28.00,464.53 28.00,431.20 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="459.2" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">能力中台</text><text x="52.0" y="488.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central" data-maxw="168">多个应用共用</text><path d="M28.00,575.20 C28.00,568.53 31.33,565.20 38.00,565.20 C412.67,565.20 787.33,565.20 1162.00,565.20 C1168.67,565.20 1172.00,568.53 1172.00,575.20 C1172.00,608.53 1172.00,641.87 1172.00,675.20 C1172.00,681.87 1168.67,685.20 1162.00,685.20 C787.33,685.20 412.67,685.20 38.00,685.20 C31.33,685.20 28.00,681.87 28.00,675.20 C28.00,641.87 28.00,608.53 28.00,575.20 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="603.2" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">外部依赖</text><g class="edges"></g><path d="M228.00,148.00 C228.00,141.33 231.33,138.00 238.00,138.00 C298.00,138.00 358.00,138.00 418.00,138.00 C424.67,138.00 428.00,141.33 428.00,148.00 C428.00,165.33 428.00,182.67 428.00,200.00 C428.00,206.67 424.67,210.00 418.00,210.00 C358.00,210.00 298.00,210.00 238.00,210.00 C231.33,210.00 228.00,206.67 228.00,200.00 C228.00,182.67 228.00,165.33 228.00,148.00 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="328.0" y="174.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">PC 端</text><path d="M468.00,148.00 C468.00,141.33 471.33,138.00 478.00,138.00 C538.00,138.00 598.00,138.00 658.00,138.00 C664.67,138.00 668.00,141.33 668.00,148.00 C668.00,165.33 668.00,182.67 668.00,200.00 C668.00,206.67 664.67,210.00 658.00,210.00 C598.00,210.00 538.00,210.00 478.00,210.00 C471.33,210.00 468.00,206.67 468.00,200.00 C468.00,182.67 468.00,165.33 468.00,148.00 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="568.0" y="174.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">H5 / 小程序</text><path d="M708.00,148.00 C708.00,141.33 711.33,138.00 718.00,138.00 C778.00,138.00 838.00,138.00 898.00,138.00 C904.67,138.00 908.00,141.33 908.00,148.00 C908.00,165.33 908.00,182.67 908.00,200.00 C908.00,206.67 904.67,210.00 898.00,210.00 C838.00,210.00 778.00,210.00 718.00,210.00 C711.33,210.00 708.00,206.67 708.00,200.00 C708.00,182.67 708.00,165.33 708.00,148.00 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="808.0" y="174.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">移动 App</text><path d="M948.00,148.00 C948.00,141.33 951.33,138.00 958.00,138.00 C1018.00,138.00 1078.00,138.00 1138.00,138.00 C1144.67,138.00 1148.00,141.33 1148.00,148.00 C1148.00,165.33 1148.00,182.67 1148.00,200.00 C1148.00,206.67 1144.67,210.00 1138.00,210.00 C1078.00,210.00 1018.00,210.00 958.00,210.00 C951.33,210.00 948.00,206.67 948.00,200.00 C948.00,182.67 948.00,165.33 948.00,148.00 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="1048.0" y="174.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">钉钉 / 企微</text><path d="M228.00,292.00 C228.00,285.33 231.33,282.00 238.00,282.00 C298.00,282.00 358.00,282.00 418.00,282.00 C424.67,282.00 428.00,285.33 428.00,292.00 C428.00,315.73 428.00,339.47 428.00,363.20 C428.00,369.87 424.67,373.20 418.00,373.20 C358.00,373.20 298.00,373.20 238.00,373.20 C231.33,373.20 228.00,369.87 228.00,363.20 C228.00,339.47 228.00,315.73 228.00,292.00 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="328.0" y="313.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">在线考试</text><text x="328.0" y="343.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central" data-maxw="162">组卷、监考、阅卷</text><path d="M468.00,292.00 C468.00,285.33 471.33,282.00 478.00,282.00 C538.00,282.00 598.00,282.00 658.00,282.00 C664.67,282.00 668.00,285.33 668.00,292.00 C668.00,315.73 668.00,339.47 668.00,363.20 C668.00,369.87 664.67,373.20 658.00,373.20 C598.00,373.20 538.00,373.20 478.00,373.20 C471.33,373.20 468.00,369.87 468.00,363.20 C468.00,339.47 468.00,315.73 468.00,292.00 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="568.0" y="313.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">练习中心</text><text x="568.0" y="343.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central" data-maxw="162">错题、刷题</text><path d="M708.00,292.00 C708.00,285.33 711.33,282.00 718.00,282.00 C778.00,282.00 838.00,282.00 898.00,282.00 C904.67,282.00 908.00,285.33 908.00,292.00 C908.00,315.73 908.00,339.47 908.00,363.20 C908.00,369.87 904.67,373.20 898.00,373.20 C838.00,373.20 778.00,373.20 718.00,373.20 C711.33,373.20 708.00,369.87 708.00,363.20 C708.00,339.47 708.00,315.73 708.00,292.00 Z" style="fill:color-mix(in srgb, var(--chart-1, #2563eb) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-1, #2563eb) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="808.0" y="313.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">智能出题</text><text x="808.0" y="343.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central" data-maxw="162">大模型生成试题</text><path d="M948.00,292.00 C948.00,285.33 951.33,282.00 958.00,282.00 C1018.00,282.00 1078.00,282.00 1138.00,282.00 C1144.67,282.00 1148.00,285.33 1148.00,292.00 C1148.00,315.73 1148.00,339.47 1148.00,363.20 C1148.00,369.87 1144.67,373.20 1138.00,373.20 C1078.00,373.20 1018.00,373.20 958.00,373.20 C951.33,373.20 948.00,369.87 948.00,363.20 C948.00,339.47 948.00,315.73 948.00,292.00 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="1048.0" y="313.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">成绩分析</text><text x="1048.0" y="343.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central" data-maxw="162">报表与画像</text><path d="M228.00,455.20 C228.00,448.53 231.33,445.20 238.00,445.20 C298.00,445.20 358.00,445.20 418.00,445.20 C424.67,445.20 428.00,448.53 428.00,455.20 C428.00,472.53 428.00,489.87 428.00,507.20 C428.00,513.87 424.67,517.20 418.00,517.20 C358.00,517.20 298.00,517.20 238.00,517.20 C231.33,517.20 228.00,513.87 228.00,507.20 C228.00,489.87 228.00,472.53 228.00,455.20 Z" style="fill:color-mix(in srgb, var(--chart-2, #7c3aed) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-2, #7c3aed) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="328.0" y="481.2" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">题库服务</text><path d="M468.00,455.20 C468.00,448.53 471.33,445.20 478.00,445.20 C538.00,445.20 598.00,445.20 658.00,445.20 C664.67,445.20 668.00,448.53 668.00,455.20 C668.00,472.53 668.00,489.87 668.00,507.20 C668.00,513.87 664.67,517.20 658.00,517.20 C598.00,517.20 538.00,517.20 478.00,517.20 C471.33,517.20 468.00,513.87 468.00,507.20 C468.00,489.87 468.00,472.53 468.00,455.20 Z" style="fill:color-mix(in srgb, var(--chart-2, #7c3aed) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-2, #7c3aed) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="568.0" y="481.2" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">判分引擎</text><path d="M708.00,455.20 C708.00,448.53 711.33,445.20 718.00,445.20 C778.00,445.20 838.00,445.20 898.00,445.20 C904.67,445.20 908.00,448.53 908.00,455.20 C908.00,472.53 908.00,489.87 908.00,507.20 C908.00,513.87 904.67,517.20 898.00,517.20 C838.00,517.20 778.00,517.20 718.00,517.20 C711.33,517.20 708.00,513.87 708.00,507.20 C708.00,489.87 708.00,472.53 708.00,455.20 Z" style="fill:color-mix(in srgb, var(--chart-2, #7c3aed) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-2, #7c3aed) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="808.0" y="481.2" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">用户与权限</text><path d="M948.00,455.20 C948.00,448.53 951.33,445.20 958.00,445.20 C1018.00,445.20 1078.00,445.20 1138.00,445.20 C1144.67,445.20 1148.00,448.53 1148.00,455.20 C1148.00,472.53 1148.00,489.87 1148.00,507.20 C1148.00,513.87 1144.67,517.20 1138.00,517.20 C1078.00,517.20 1018.00,517.20 958.00,517.20 C951.33,517.20 948.00,513.87 948.00,507.20 C948.00,489.87 948.00,472.53 948.00,455.20 Z" style="fill:color-mix(in srgb, var(--chart-2, #7c3aed) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-2, #7c3aed) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="1048.0" y="481.2" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">消息通知</text><path d="M228.00,599.20 C228.00,592.53 231.33,589.20 238.00,589.20 C298.00,589.20 358.00,589.20 418.00,589.20 C424.67,589.20 428.00,592.53 428.00,599.20 C428.00,616.53 428.00,633.87 428.00,651.20 C428.00,657.87 424.67,661.20 418.00,661.20 C358.00,661.20 298.00,661.20 238.00,661.20 C231.33,661.20 228.00,657.87 228.00,651.20 C228.00,633.87 228.00,616.53 228.00,599.20 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 9"/><text x="328.0" y="625.2" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">大模型 API</text><path d="M468.00,599.20 C468.00,592.53 471.33,589.20 478.00,589.20 C538.00,589.20 598.00,589.20 658.00,589.20 C664.67,589.20 668.00,592.53 668.00,599.20 C668.00,616.53 668.00,633.87 668.00,651.20 C668.00,657.87 664.67,661.20 658.00,661.20 C598.00,661.20 538.00,661.20 478.00,661.20 C471.33,661.20 468.00,657.87 468.00,651.20 C468.00,633.87 468.00,616.53 468.00,599.20 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 9"/><text x="568.0" y="625.2" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">对象存储</text><path d="M708.00,599.20 C708.00,592.53 711.33,589.20 718.00,589.20 C778.00,589.20 838.00,589.20 898.00,589.20 C904.67,589.20 908.00,592.53 908.00,599.20 C908.00,616.53 908.00,633.87 908.00,651.20 C908.00,657.87 904.67,661.20 898.00,661.20 C838.00,661.20 778.00,661.20 718.00,661.20 C711.33,661.20 708.00,657.87 708.00,651.20 C708.00,633.87 708.00,616.53 708.00,599.20 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 9"/><text x="808.0" y="625.2" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">企业 SSO</text><text x="28" y="730.8" font-size="16" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">图例</text><path d="M80.00,726.20 C80.00,723.13 81.53,721.60 84.60,721.60 C89.53,721.60 94.47,721.60 99.40,721.60 C102.47,721.60 104.00,723.13 104.00,726.20 C104.00,729.27 104.00,732.33 104.00,735.40 C104.00,738.47 102.47,740.00 99.40,740.00 C94.47,740.00 89.53,740.00 84.60,740.00 C81.53,740.00 80.00,738.47 80.00,735.40 C80.00,732.33 80.00,729.27 80.00,726.20 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="112.0" y="730.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">业务应用</text><path d="M204.00,726.20 C204.00,723.13 205.53,721.60 208.60,721.60 C213.53,721.60 218.47,721.60 223.40,721.60 C226.47,721.60 228.00,723.13 228.00,726.20 C228.00,729.27 228.00,732.33 228.00,735.40 C228.00,738.47 226.47,740.00 223.40,740.00 C218.47,740.00 213.53,740.00 208.60,740.00 C205.53,740.00 204.00,738.47 204.00,735.40 C204.00,732.33 204.00,729.27 204.00,726.20 Z" style="fill:color-mix(in srgb, var(--chart-1, #2563eb) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-1, #2563eb) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="236.0" y="730.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">AI 能力</text><path d="M325.44,726.20 C325.44,723.13 326.97,721.60 330.04,721.60 C334.97,721.60 339.91,721.60 344.84,721.60 C347.91,721.60 349.44,723.13 349.44,726.20 C349.44,729.27 349.44,732.33 349.44,735.40 C349.44,738.47 347.91,740.00 344.84,740.00 C339.91,740.00 334.97,740.00 330.04,740.00 C326.97,740.00 325.44,738.47 325.44,735.40 C325.44,732.33 325.44,729.27 325.44,726.20 Z" style="fill:color-mix(in srgb, var(--chart-2, #7c3aed) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-2, #7c3aed) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="357.4" y="730.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">共享中台</text><path d="M449.44,726.20 C449.44,723.13 450.97,721.60 454.04,721.60 C458.97,721.60 463.91,721.60 468.84,721.60 C471.91,721.60 473.44,723.13 473.44,726.20 C473.44,729.27 473.44,732.33 473.44,735.40 C473.44,738.47 471.91,740.00 468.84,740.00 C463.91,740.00 458.97,740.00 454.04,740.00 C450.97,740.00 449.44,738.47 449.44,735.40 C449.44,732.33 449.44,729.27 449.44,726.20 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 3"/><text x="481.4" y="730.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">外部依赖</text></svg>

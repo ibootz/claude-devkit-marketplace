@@ -17,7 +17,7 @@
 PACK new '<落点>/<名>.html' --title '<标题>'
 ```
 
-它按 `assets/doc-template.html` 生成骨架：样式、左侧目录位 `<nav class="toc">`、正文位 `<main>`。正文写在 `<main>` 里，`<head>` 与样式不动。
+它按 `assets/doc-template.html` 生成骨架：样式、左侧目录位 `<nav class="toc">`、正文位 `<main>`。正文写在 `<main>` 里。未指定风格时用现代极简，即模板的缺省令牌。用户指定风格时只改 `:root` 令牌值，内联 SVG 的颜色和字体实时跟随。圆角写进了路径，修改后要重新渲染。
 
 ## 三、正文写法
 
@@ -42,22 +42,19 @@ doc.md 第一到第三步的规则照用，只是落成 HTML 标签：
 
 doc.md 第四步的六条照用。图注写在图前：`<p class="caption-lead">图 N 说的是：……</p>`。按图的复杂度与用户要求三选一：
 
-**svg-diagram（默认，结构、流程、时序、状态图都用它）**
-1. 先调 `devkit-readable:diagram-types` 定图型，再调 `devkit-readable:svg-diagram`，JSON 描述、`.svg` 与渲染出的同名 PNG 都写进第一节的临时 `figures/`，文件名 `<序号>-<主题>`。
-2. 正文里引 PNG 的绝对路径：
-   ```html
-   <figure><img src="/tmp/tech-doc/<名>/figures/01-overview.png" alt="图 1 全景"></figure>
-   ```
-3. 打包时 PNG 转成 base64 写进 `src`，宽于 2000 像素的等比缩到 2000（`--max-width` 可调，0 为不缩）；同名 `.svg` 里内嵌的描述（没有 `.svg` 时取同名 `.json`）自动嵌进文件末尾的 `<script type="application/json" class="diagram-src">`，以后改图从这里取回。也可以直接引 `.svg`：矢量、放大不糊，描述从它自身取。
+**svg-diagram（默认）**
 
-**Excalidraw（仅用户点名 Excalidraw 或要拖拽编辑的白板图时用）**
-1. 先调 `devkit-readable:diagram-types` 定图型，再调 `devkit-readable:excalidraw-diagram`，`.excalidraw` 与渲染出的同名 PNG 都写进第一节的临时 `figures/`，文件名 `<序号>-<主题>`。
-2. 正文引 PNG，写法同上。
-3. 打包时 PNG 内嵌同上；PNG 旁的同名 `.excalidraw` 自动嵌进文件末尾的 `<script type="application/json" class="excalidraw-src">`，以后改图从这里取回。
+1. 先调 `devkit-readable:diagram-types` 定图型，再调 `devkit-readable:svg-diagram`。将 JSON 写入临时 `figures/`。先拼上 svg-diagram 的 skill 目录再执行 `python3 <svg-diagram 目录>/scripts/render.py 01-overview.json --inline --tokens <本文档> -o 01-overview.svg`。
+2. 在正文引用本地 SVG，路径相对本文档或使用临时文件的绝对路径。示例为 `<figure><img src="figures/01-overview.svg" alt="图 1 全景"></figure>`。
+3. `pack` 把图片替换成内联 `<svg>`，把 `alt` 写入 `aria-label`，并将图源保存到 `script.diagram-src`。也可以直接把渲染片段放进 `<figure>`，给 `<svg>` 加 `aria-label` 和唯一的 `data-diagram="01-overview"`，保留图源元数据供打包提取。
+
+**Excalidraw（用户点名或要求可拖拽白板时）**
+
+按目标页面令牌生成 `.excalidraw`，与同名 PNG 一起放进临时目录。正文用 `<img>` 引 PNG 并写 `alt`。`pack` 将 PNG 转为 data URI，将白板源稿保存到 `script.excalidraw-src`。位图默认最大宽度为 2000 像素，可用 `--max-width` 调整。
 
 **手写 SVG（只用于简单图：≤5 个方框、一条时间轴、几根柱子）**
 - 直接写 `<figure><svg viewBox="0 0 宽 高" role="img" aria-label="图注">…</svg></figure>`，不经过文件。
-- 配色按 `figures.md`「三、全篇统一」配色表的填充、描边两列，把颜色值直接写进 `style`：`style="fill:#a5d8ff;stroke:#1971c2"`。模板只管正文排版，不提供图的配色变量；图怎么配色归画图规范（svg-diagram 的主题、`figures.md` 的配色表）。
+- 颜色和字体在 `style` 里引用页面令牌，如 `style="fill:var(--foreground);font-family:var(--font-sans)"`。
 - 每个方框有 `<text>` 标签，每条箭头旁有业务动作标签（接口、表、字段放下一行小字）；文字写 `style="font-family:inherit"`，中文才不掉成衬线字体。
 - 超过上面的规模就改用 svg-diagram：手写 SVG 的布局全靠算坐标，复杂图容易重叠。
 
@@ -87,13 +84,9 @@ PACK pack '<落点>/<名>.html'
 ## 六、修改已有 HTML
 
 - 改文字：直接编辑 HTML 正文，再 `pack`。
-- 改图：
-  1. `PACK extract '<名>.html' "$TMPDIR/tech-doc/<名>/figures"` 取回全部源稿：svg-diagram 描述为 `<名>.json`（带渲染时的主题），Excalidraw 为 `<名>.excalidraw`；
-  2. 在取回的源稿上改，按各自 skill 重新渲染出同名 PNG（svg-diagram 连同 `.svg`）；
-  3. 把 HTML 里对应 `<img data-diagram="<名>">` 或 `<img data-excalidraw="<名>">` 的 `src` 从 `data:...` 换成新 PNG 的绝对路径；
-  4. `pack`：新 PNG 内嵌，同名源稿替换旧的。
-
-`src` 里的 base64 很长，用 `Edit` 换时以 `data-diagram="<名>"` / `data-excalidraw="<名>"` 所在的那段 `<img ...>` 为定位，或用一行 Python 按该属性替换，不把整段 base64 读进上下文。
+- 改图时先运行 `PACK extract '<名>.html' "$TMPDIR/tech-doc/<名>/figures"`，取回 `<名>.json` 或 `<名>.excalidraw`。
+- 按第四节修改源稿并重新渲染。将对应的 `<svg data-diagram="图名">…</svg>` 整段换成 `<img data-diagram="图名" src="新图.svg" alt="图注">`。白板图更新 `img[data-excalidraw]` 的 `src`，指向新 PNG。
+- 再执行 `pack`，更新图和同名内嵌源稿。
 
 ## 七、多篇合成一个 HTML
 

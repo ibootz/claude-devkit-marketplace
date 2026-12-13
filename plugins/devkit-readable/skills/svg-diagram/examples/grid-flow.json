@@ -1,5 +1,4 @@
 {
-  "theme": "mac",
   "title": "试卷提交流程",
   "nodes": [
     {"id": "submit", "title": "学员交卷", "role": "start", "shape": "pill", "row": 0, "col": 0},

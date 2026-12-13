@@ -1,5 +1,4 @@
 {
-  "theme": "mac",
   "title": "成绩复核流程",
   "lanes": [
     {"id": "stu", "title": "学员"},

@@ -36,28 +36,15 @@ doc.md 第四步的展开：选什么图、每张图怎么检查、全篇怎么�
 
 ## 三、全篇统一
 
-同一篇文档的所有图用同一种风格（都 mermaid，或都同一种出图风格、同一主题）、同一字体、同一套**按角色**的配色。按角色配色意味着同一个角色在每张图里颜色相同，读者看一次图例就能读懂后面所有图。【判断】
+同一角色在全篇用相同的令牌、图例和线型。按 [svg-diagram 的角色映射](../../../../devkit-readable/skills/svg-diagram/references/tokens.md#role-mapping) 给卡片填 `role`。有页面时取页面令牌，否则用 `svg-diagram/tokens/default.json`。
 
-默认用 svg-diagram：颜色由主题决定，只需按下表第二列给卡片填 `role`，全篇同一主题。走 mermaid 退路、Excalidraw 或手写 SVG 时用后两列的颜色（取自 Excalidraw 调色板，mermaid 用 `classDef`、Excalidraw 用元素属性）：
-
-| 角色 | svg-diagram `role` | 填充 | 描边 | 用于 |
-|---|---|---|---|---|
-| 本方服务 | `primary` | `#a5d8ff` | `#1971c2` | 本项目自己的服务、模块 |
-| 平台 / 中间件 | `platform` | `#ffec99` | `#f08c00` | 共用平台、队列、网关 |
-| 外部 | `external` | `#ffc9c9` | `#e03131` | 第三方、外部厂商 |
-| 目标 / 新增 | `success` | `#b2f2bb` | `#2f9e44` | 方案要建成的部分 |
-| 范围外 / 废弃 | `plain` 加 `"dashed": true` | `#dee2e6` | `#495057`，虚线 | 不在本次范围、待下线 |
-
-分组框统一灰色虚线、透明填充，不抢方框的颜色。
-
-mermaid 写法：
+Markdown 退回 Mermaid 时，按缺省令牌填具体值。下面的节点取 `--card` 和 `--card-foreground`，描边取对应角色的基础色，外部服务另加虚线。
 
 ```text
-classDef svc fill:#a5d8ff,stroke:#1971c2
-classDef plat fill:#ffec99,stroke:#f08c00
-classDef ext fill:#ffc9c9,stroke:#e03131
-classDef target fill:#b2f2bb,stroke:#2f9e44
-classDef out fill:#dee2e6,stroke:#495057,stroke-dasharray:5 5
+classDef svc fill:#ffffff,stroke:#36454f,color:#36454f
+classDef plat fill:#ffffff,stroke:#7c3aed,color:#36454f
+classDef ext fill:#ffffff,stroke:#d3d3d3,color:#36454f,stroke-dasharray:5 5
+classDef target fill:#ffffff,stroke:#0f766e,color:#36454f
 api[订单服务]:::svc -->|推送任务| mq[消息队列]:::plat
 ```
 
@@ -65,10 +52,9 @@ api[订单服务]:::svc -->|推送任务| mq[消息队列]:::plat
 
 ## 四、选载体
 
-- **默认**：先调 `devkit-readable:diagram-types` 定图型，再按 `show-me` 调 `devkit-readable:svg-diagram` 出 SVG 图，JSON 描述、`.svg` 与 PNG 放在文档旁的 `figures/` 目录，文档里引 PNG。用户点名 Excalidraw 时改调 `devkit-readable:excalidraw-diagram`，源文件为 `.excalidraw`。PNG 在 GitLab / GitHub、Typora、钉钉等在线文档里都能直接显示。【判断】
+- 先调 `devkit-readable:diagram-types` 定图型，再按 `show-me` 调 `devkit-readable:svg-diagram`。Markdown 引用文档旁 `figures/` 里的 SVG 或 PNG 文件，同目录留 JSON 图源。用户点名 Excalidraw 时保留 `.excalidraw` 和 PNG。
 - **svg-diagram 用不了**：按 `show-me` 的「svg-diagram 用不了时」处理——只是转 PNG 跑不通就用 SVG 交付；都不行才退 mermaid（自动排版），不退 Excalidraw（坐标靠 AI 手算、无检查）。mermaid 源码写进 md；要发布到不渲染 mermaid 的平台时，先导出 PNG 再引用，源文件 `.mmd` 同放 `figures/`。
-- 一次性给人看、看完即弃的视觉讲解才用 HTML。
-- **文档交付格式是单文件 HTML**（前置答案定的格式）时，图渲染到临时目录、由 `scripts/html_pack.py` 把 PNG 内嵌进 HTML（图的源稿——svg-diagram 描述或 `.excalidraw`——一并内嵌）；≤5 个方框的简单图可直接手写 `<svg>`；不用 mermaid。细则见 `html.md` 第四节。
+- 单文件 HTML 用 `--inline --tokens <本文档>` 渲染到临时目录，由 `scripts/html_pack.py` 把本地 SVG 内联，源稿一并保存。简单图可直接手写 SVG。HTML 不用 Mermaid，细则见 `html.md` 第四节。
 
 ---
 

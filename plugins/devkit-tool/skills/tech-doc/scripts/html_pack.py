@@ -2,16 +2,16 @@
 # requires-python = ">=3.9"
 # dependencies = ["beautifulsoup4>=4.12", "pillow>=10"]
 # ///
-"""单文件 HTML 文档的打包工具：图片转 base64 内嵌、图的源稿（svg-diagram 描述或 Excalidraw）一并藏进文件、自动生成目录。
+"""单文件 HTML 文档的打包工具：SVG 图内联，位图转 base64，源稿一并藏进文件，并自动生成目录。
 
 子命令（由 uv 按上方 PEP 723 声明自动装依赖）：
     uv run html_pack.py new <doc.html> --title 标题
         按 assets/doc-template.html 新建一份空文档，正文写在 <main> 里。
     uv run html_pack.py pack <doc.html> [-o out.html] [--max-width 2000]
-        把 <img src="本地路径"> 换成 data URI，并把图的源稿嵌进文件：
+        把本地 SVG 内联，位图转为 data URI，并把图的源稿嵌进文件：
           - 图片旁有同名 .excalidraw → <script type="application/json" class="excalidraw-src">；
           - 否则图片本身或同名 .svg 里嵌着 <metadata id="diagram-spec">，或图片旁有同名 svg-diagram
-            描述 .json（顶层含 zones / nodes / participants 之一）→ <script ... class="diagram-src">。
+            描述 .json（顶层含九种布局键之一）→ <script ... class="diagram-src">。
         填充 <nav class="toc">；做离线自检。
         默认原地改写。
     uv run html_pack.py assemble <part1.html> [<part2.html> ...] -o out.html --title 标题
@@ -43,7 +43,7 @@ MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
         ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
 WARN_BYTES = 20 * 1024 * 1024
 # svg-diagram 的描述：顶层恰含其一；SVG 里的内嵌格式与 devkit-readable 里 svg-diagram 的 render.py 一致
-DIAGRAM_KEYS = ("zones", "nodes", "participants")
+DIAGRAM_KEYS = ("zones", "nodes", "participants", "tree", "lanes", "tasks", "entities", "matrix", "canvas")
 SPEC_RE = re.compile(r'<metadata id="diagram-spec"><!\[CDATA\[(.*?)\]\]></metadata>', re.S)
 # 两种源稿：script 的 class、img 上记名字的属性、extract 还原的扩展名
 SOURCES = {"excalidraw": ("excalidraw-src", "data-excalidraw", ".excalidraw"),
@@ -101,8 +101,7 @@ def encode_image(p: Path, max_width: int) -> str:
 
 
 def diagram_spec(p: Path) -> dict | None:
-    """找 svg-diagram 的描述。先取图片本身或同名 .svg 里嵌的 diagram-spec（它是实际渲染用的那份，
-    带 --theme 覆盖后的主题），没有再取同名 .json（顶层含 zones / nodes / participants 之一）。"""
+    """优先取 SVG 中的渲染源稿，缺失时尝试同名 JSON。页面令牌独立于图源。"""
     svg = p if p.suffix.lower() == ".svg" else p.with_suffix(".svg")
     if svg.is_file():
         m = SPEC_RE.search(svg.read_text(encoding="utf-8", errors="replace"))
@@ -198,6 +197,52 @@ def check(soup: BeautifulSoup, raw: str, warnings: list[str]) -> None:
                 warnings.append(f"页内链接目标不存在：{tag['href']}")
 
 
+def inline_image(img: Tag, path: Path) -> Tag:
+    raw = path.read_text(encoding="utf-8-sig")
+    start = re.search(r"<svg\b", raw)
+    svg = BeautifulSoup(raw[start.start():], "html.parser").find("svg") if start else None
+    if svg is None:
+        raise Fail(f"SVG 无法解析：{path}")
+    for attr, value in img.attrs.items():
+        if attr == "style":
+            svg[attr] = f"{svg.get(attr, '')};{value}"
+        elif attr == "class":
+            svg[attr] = svg.get(attr, []) + value
+        elif attr in ("id", "width", "height", "title", "role") or attr.startswith(("aria-", "data-")):
+            svg[attr] = value
+    if img.has_attr("alt"):
+        svg["aria-label"] = img["alt"]
+        svg["role"] = "img" if img["alt"] else "presentation"
+    img.replace_with(svg)
+    return svg
+
+
+def prepare_svgs(soup: BeautifulSoup) -> None:
+    # html.parser lowercases SVG attribute names. Restore geometry and mask attributes on every pack.
+    for index, svg in enumerate(soup.find_all("svg"), 1):
+        for tag in [svg, *svg.find_all(True)]:
+            for attr in ("viewBox", "preserveAspectRatio", "maskUnits", "maskContentUnits",
+                         "gradientUnits", "gradientTransform", "clipPathUnits", "markerWidth",
+                         "markerHeight", "refX", "refY", "patternUnits"):
+                if tag.has_attr(attr.lower()):
+                    tag[attr] = tag.attrs.pop(attr.lower())
+        # The source script replaces this metadata so multiple diagrams can share one page.
+        meta = svg.find("metadata", id="diagram-spec")
+        if meta:
+            if not svg.has_attr("data-excalidraw"):
+                try:
+                    spec = json.loads("".join(str(s) for s in meta.contents))
+                except json.JSONDecodeError as e:
+                    raise Fail(f"第 {index} 张图的 diagram-spec 不是合法 JSON：{e}")
+                embed_source(soup, svg, "diagram", f"figure-{index}", spec)
+            meta.decompose()
+        for mask in svg.find_all("mask", id=re.compile(r"^edge-gaps\b")):
+            old = mask["id"]
+            mask["id"] = f"diagram-{index}-{old}"
+            for tag in svg.find_all(mask=f"url(#{old})"):
+                tag["mask"] = f'url(#{mask["id"]})'
+
+
 def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[str]) -> None:
     for img in soup.find_all("img"):
         src = img.get("src") or ""
@@ -208,7 +253,12 @@ def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[st
         p = local_path(src, base)
         if not p.is_file():
             raise Fail(f"图片不存在：{src}（解析为 {p}）")
-        img["src"] = encode_image(p, max_width)
+        if not img.get("alt"):
+            warnings.append(f"图片缺 alt：{src}")
+        if p.suffix.lower() == ".svg":
+            img = inline_image(img, p)
+        else:
+            img["src"] = encode_image(p, max_width)
         exc = p.with_suffix(".excalidraw")
         if exc.is_file():
             try:
@@ -216,12 +266,13 @@ def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[st
             except json.JSONDecodeError as e:
                 raise Fail(f"{exc} 不是合法 JSON：{e}")
             embed_source(soup, img, "excalidraw", exc.stem, data)
+        elif img.name == "svg" and img.find("metadata", id="diagram-spec"):
+            img.attrs.setdefault("data-diagram", p.stem)
         else:
             spec = diagram_spec(p)
             if spec is not None:
                 embed_source(soup, img, "diagram", p.stem, spec)
-        if not img.get("alt"):
-            warnings.append(f"图片缺 alt：{src}")
+    prepare_svgs(soup)
     fill_toc(soup)
 
 
@@ -237,6 +288,7 @@ def write_out(soup: BeautifulSoup, out: Path, warnings: list[str]) -> int:
     if size > WARN_BYTES:
         print(f"警告：HTML {size / 1048576:.1f} MB，超过 20 MB，钉钉、邮件可能传不上；调小 --max-width。", file=sys.stderr)
     n_img = len([i for i in soup.find_all("img") if (i.get("src") or "").startswith("data:")])
+    n_img += len(soup.select("svg"))
     n_dia = len(soup.select("script.diagram-src"))
     n_exc = len(soup.select("script.excalidraw-src"))
     print(f"已生成 {out.resolve()}（{size / 1024:.0f} KB，内嵌图片 {n_img} 张，svg-diagram 描述 {n_dia} 份，Excalidraw 源稿 {n_exc} 份，警告 {len(set(warnings))} 条）")
@@ -302,8 +354,7 @@ def cmd_extract(a) -> int:
             out.write_text(json.dumps(json.loads(s.string or "{}"), ensure_ascii=False, indent=2), encoding="utf-8")
             print(out.resolve())
             n += 1
-    print(f"还原 {n} 份。改图并重新渲染出同名 PNG / SVG 后，把对应 <img data-diagram=\"<名>\"> 或 "
-          f"<img data-excalidraw=\"<名>\"> 的 src 改成该图片路径，再跑 pack。")
+    print(f"还原 {n} 份。重新渲染后用指向新图的 <img> 替换原图，保留 data-diagram 或 data-excalidraw 和图注，再跑 pack。")
     return 0
 
 

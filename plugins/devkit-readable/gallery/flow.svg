@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 904 642" width="904" height="642" style="font-family:var(--font-sans, &quot;Helvetica Neue&quot;,Helvetica,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" role="img"><metadata id="diagram-spec"><![CDATA[{
+ "title": "试卷提交流程",
+ "nodes": [
+  {
+   "id": "submit",
+   "title": "学员交卷",
+   "role": "start",
+   "shape": "pill",
+   "row": 0,
+   "col": 0
+  },
+  {
+   "id": "auto",
+   "title": "客观题自动判分",
+   "desc": "判分引擎",
+   "role": "primary",
+   "row": 0,
+   "col": 1
+  },
+  {
+   "id": "has_sub",
+   "title": "有主观题？",
+   "role": "platform",
+   "shape": "diamond",
+   "row": 0,
+   "col": 2
+  },
+  {
+   "id": "ai",
+   "title": "AI 预评分",
+   "desc": "给出建议分",
+   "role": "ai",
+   "row": 1,
+   "col": 2
+  },
+  {
+   "id": "manual",
+   "title": "老师复核",
+   "role": "manual",
+   "row": 1,
+   "col": 1
+  },
+  {
+   "id": "done",
+   "title": "出成绩",
+   "role": "success",
+   "shape": "pill",
+   "row": 1,
+   "col": 0
+  }
+ ],
+ "groups": [
+  {
+   "title": "自动阶段",
+   "nodes": [
+    "submit",
+    "auto",
+    "has_sub"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "submit",
+   "to": "auto"
+  },
+  {
+   "from": "auto",
+   "to": "has_sub"
+  },
+  {
+   "from": "has_sub",
+   "to": "ai",
+   "label": "是"
+  },
+  {
+   "from": "ai",
+   "to": "manual"
+  },
+  {
+   "from": "manual",
+   "to": "done",
+   "accent": "success"
+  }
+ ],
+ "code": [
+  {
+   "title": "// 提交请求",
+   "lines": [
+    "POST /exam/{id}/submit",
+    "{ \"answers\": [...], \"elapsed\": 1820 }"
+   ]
+  }
+ ],
+ "legend": [
+  {
+   "role": "start",
+   "label": "起点"
+  },
+  {
+   "role": "ai",
+   "label": "AI"
+  },
+  {
+   "role": "manual",
+   "label": "人工"
+  },
+  {
+   "role": "success",
+   "label": "结束"
+  },
+  {
+   "edge": "solid",
+   "label": "流向"
+  }
+ ]
+}]]></metadata><defs><mask id="edge-gaps-761c9d53cfde" maskUnits="userSpaceOnUse" x="0" y="0" width="904" height="642"><rect width="904" height="642" fill="white"/><rect x="738.0" y="276.4" width="28.0" height="24.0" rx="4" fill="black"/></mask></defs><rect width="100%" height="100%" style="fill:var(--background, #ffffff)"/><text x="28" y="46.2" font-size="28" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">试卷提交流程</text><path d="M28.00,98.40 C28.00,91.73 31.33,88.40 38.00,88.40 C314.00,88.40 590.00,88.40 866.00,88.40 C872.67,88.40 876.00,91.73 876.00,98.40 C876.00,153.53 876.00,208.67 876.00,263.80 C876.00,270.47 872.67,273.80 866.00,273.80 C590.00,273.80 314.00,273.80 38.00,273.80 C31.33,273.80 28.00,270.47 28.00,263.80 C28.00,208.67 28.00,153.53 28.00,98.40 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="126.4" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">自动阶段</text><g class="edges" mask="url(#edge-gaps-761c9d53cfde)"><path d="M252.00,197.10 C281.87,197.10 311.73,197.10 341.60,197.10" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M350.00,197.10 L336.00,203.54 L336.00,190.66 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M552.00,197.10 C583.64,197.10 615.27,197.10 646.91,197.10" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M655.31,197.10 L641.31,203.54 L641.31,190.66 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M752.00,247.00 C752.00,271.14 752.00,295.27 752.00,319.40" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M752.00,327.80 L745.56,313.80 L758.44,313.80 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M652.00,375.40 C622.13,375.40 592.27,375.40 562.40,375.40" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M554.00,375.40 L568.00,368.96 L568.00,381.84 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M352.00,375.40 C322.13,375.40 292.27,375.40 262.40,375.40" style="fill:none;stroke:var(--chart-3, #0f766e)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M254.00,375.40 L268.00,368.96 L268.00,381.84 Z" style="fill:var(--chart-3, #0f766e);stroke:var(--chart-3, #0f766e)" stroke-width="2" stroke-linejoin="round"/></g><path d="M52.00,197.10 C52.00,177.22 68.12,161.10 88.00,161.10 C130.67,161.10 173.33,161.10 216.00,161.10 C235.88,161.10 252.00,177.22 252.00,197.10 C252.00,216.98 235.88,233.10 216.00,233.10 C173.33,233.10 130.67,233.10 88.00,233.10 C68.12,233.10 52.00,216.98 52.00,197.10 Z" style="fill:color-mix(in srgb, var(--chart-4, #ad560e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-4, #ad560e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="152.0" y="197.1" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">学员交卷</text><path d="M352.00,161.50 C352.00,154.83 355.33,151.50 362.00,151.50 C422.00,151.50 482.00,151.50 542.00,151.50 C548.67,151.50 552.00,154.83 552.00,161.50 C552.00,185.23 552.00,208.97 552.00,232.70 C552.00,239.37 548.67,242.70 542.00,242.70 C482.00,242.70 422.00,242.70 362.00,242.70 C355.33,242.70 352.00,239.37 352.00,232.70 C352.00,208.97 352.00,185.23 352.00,161.50 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="452.0" y="182.5" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">客观题自动判分</text><text x="452.0" y="213.1" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central" data-maxw="162">判分引擎</text><path d="M741.38,149.99 C748.46,146.26 755.54,146.26 762.62,149.99 C788.87,163.83 815.13,177.67 841.38,191.51 C848.46,195.24 848.46,198.96 841.38,202.69 C815.13,216.53 788.87,230.37 762.62,244.21 C755.54,247.94 748.46,247.94 741.38,244.21 C715.13,230.37 688.87,216.53 662.62,202.69 C655.54,198.96 655.54,195.24 662.62,191.51 C688.87,177.67 715.13,163.83 741.38,149.99 Z" style="fill:color-mix(in srgb, var(--chart-2, #7c3aed) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-2, #7c3aed) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="752.0" y="197.1" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="128">有主观题？</text><path d="M652.00,339.80 C652.00,333.13 655.33,329.80 662.00,329.80 C722.00,329.80 782.00,329.80 842.00,329.80 C848.67,329.80 852.00,333.13 852.00,339.80 C852.00,363.53 852.00,387.27 852.00,411.00 C852.00,417.67 848.67,421.00 842.00,421.00 C782.00,421.00 722.00,421.00 662.00,421.00 C655.33,421.00 652.00,417.67 652.00,411.00 C652.00,387.27 652.00,363.53 652.00,339.80 Z" style="fill:color-mix(in srgb, var(--chart-1, #2563eb) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-1, #2563eb) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="752.0" y="360.8" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">AI 预评分</text><text x="752.0" y="391.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central" data-maxw="162">给出建议分</text><path d="M352.00,349.40 C352.00,342.73 355.33,339.40 362.00,339.40 C422.00,339.40 482.00,339.40 542.00,339.40 C548.67,339.40 552.00,342.73 552.00,349.40 C552.00,366.73 552.00,384.07 552.00,401.40 C552.00,408.07 548.67,411.40 542.00,411.40 C482.00,411.40 422.00,411.40 362.00,411.40 C355.33,411.40 352.00,408.07 352.00,401.40 C352.00,384.07 352.00,366.73 352.00,349.40 Z" style="fill:color-mix(in srgb, var(--chart-5, #db2777) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-5, #db2777) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="452.0" y="375.4" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">老师复核</text><path d="M52.00,375.40 C52.00,355.52 68.12,339.40 88.00,339.40 C130.67,339.40 173.33,339.40 216.00,339.40 C235.88,339.40 252.00,355.52 252.00,375.40 C252.00,395.28 235.88,411.40 216.00,411.40 C173.33,411.40 130.67,411.40 88.00,411.40 C68.12,411.40 52.00,395.28 52.00,375.40 Z" style="fill:color-mix(in srgb, var(--chart-3, #0f766e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-3, #0f766e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="152.0" y="375.4" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">出成绩</text><text x="752.0" y="288.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central">是</text><path d="M28.00,467.00 C28.00,460.33 31.33,457.00 38.00,457.00 C163.07,457.00 288.13,457.00 413.20,457.00 C419.87,457.00 423.20,460.33 423.20,467.00 C423.20,494.33 423.20,521.67 423.20,549.00 C423.20,555.67 419.87,559.00 413.20,559.00 C288.13,559.00 163.07,559.00 38.00,559.00 C31.33,559.00 28.00,555.67 28.00,549.00 C28.00,521.67 28.00,494.33 28.00,467.00 Z" style="fill:var(--muted, #f1f2f3);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="48" y="484.0" font-size="16" style="fill:var(--muted-foreground, #64748b);font-family:var(--font-mono, Menlo,Monaco,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" dominant-baseline="central" xml:space="preserve">// 提交请求</text><text x="48" y="508.0" font-size="16" style="fill:var(--foreground, #36454f);font-family:var(--font-mono, Menlo,Monaco,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" dominant-baseline="central" xml:space="preserve">POST /exam/{id}/submit</text><text x="48" y="532.0" font-size="16" style="fill:var(--foreground, #36454f);font-family:var(--font-mono, Menlo,Monaco,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" dominant-baseline="central" xml:space="preserve">{ &quot;answers&quot;: [...], &quot;elapsed&quot;: 1820 }</text><text x="28" y="604.6" font-size="16" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">图例</text><path d="M80.00,600.00 C80.00,596.93 81.53,595.40 84.60,595.40 C89.53,595.40 94.47,595.40 99.40,595.40 C102.47,595.40 104.00,596.93 104.00,600.00 C104.00,603.07 104.00,606.13 104.00,609.20 C104.00,612.27 102.47,613.80 99.40,613.80 C94.47,613.80 89.53,613.80 84.60,613.80 C81.53,613.80 80.00,612.27 80.00,609.20 C80.00,606.13 80.00,603.07 80.00,600.00 Z" style="fill:color-mix(in srgb, var(--chart-4, #ad560e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-4, #ad560e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="112.0" y="604.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">起点</text><path d="M172.00,600.00 C172.00,596.93 173.53,595.40 176.60,595.40 C181.53,595.40 186.47,595.40 191.40,595.40 C194.47,595.40 196.00,596.93 196.00,600.00 C196.00,603.07 196.00,606.13 196.00,609.20 C196.00,612.27 194.47,613.80 191.40,613.80 C186.47,613.80 181.53,613.80 176.60,613.80 C173.53,613.80 172.00,612.27 172.00,609.20 C172.00,606.13 172.00,603.07 172.00,600.00 Z" style="fill:color-mix(in srgb, var(--chart-1, #2563eb) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-1, #2563eb) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="204.0" y="604.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">AI</text><path d="M251.84,600.00 C251.84,596.93 253.37,595.40 256.44,595.40 C261.37,595.40 266.31,595.40 271.24,595.40 C274.31,595.40 275.84,596.93 275.84,600.00 C275.84,603.07 275.84,606.13 275.84,609.20 C275.84,612.27 274.31,613.80 271.24,613.80 C266.31,613.80 261.37,613.80 256.44,613.80 C253.37,613.80 251.84,612.27 251.84,609.20 C251.84,606.13 251.84,603.07 251.84,600.00 Z" style="fill:color-mix(in srgb, var(--chart-5, #db2777) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-5, #db2777) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="283.8" y="604.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">人工</text><path d="M343.84,600.00 C343.84,596.93 345.37,595.40 348.44,595.40 C353.37,595.40 358.31,595.40 363.24,595.40 C366.31,595.40 367.84,596.93 367.84,600.00 C367.84,603.07 367.84,606.13 367.84,609.20 C367.84,612.27 366.31,613.80 363.24,613.80 C358.31,613.80 353.37,613.80 348.44,613.80 C345.37,613.80 343.84,612.27 343.84,609.20 C343.84,606.13 343.84,603.07 343.84,600.00 Z" style="fill:color-mix(in srgb, var(--chart-3, #0f766e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-3, #0f766e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="375.8" y="604.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">结束</text><path d="M435.84,604.60 C445.71,604.60 455.57,604.60 465.44,604.60" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M473.84,604.60 L459.84,611.04 L459.84,598.16 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><text x="485.8" y="604.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">流向</text></svg>

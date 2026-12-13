@@ -1,5 +1,4 @@
 {
-  "theme": "mac",
   "title": "需求优先级",
   "matrix": {
     "x": {"label": "投入", "low": "小", "high": "大"},

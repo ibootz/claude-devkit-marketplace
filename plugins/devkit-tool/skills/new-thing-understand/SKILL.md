@@ -39,7 +39,7 @@ when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个
 ├── 50-tutorial.md      教程（使用者要上手时才出）
 ├── 70-integration.md   融会贯通
 ├── checkpoint.md       检验记录
-├── figures/            每张图一组：<篇号>-<主题>.png 与同名图源文件（svg-diagram 的 JSON 描述与 .svg，或 .excalidraw）
+├── figures/            每张图保留 SVG 和同名 JSON，按需附 PNG。白板图保留 .excalidraw 和 PNG
 ```
 
 **交付格式选 HTML 时**，各篇直接写成正文片段 `<篇号>-<篇位>.html`（不写 `.md`），收尾合成一个 `<落点>/<新事物名>.html`，图连同源稿（svg-diagram 描述或 `.excalidraw`）都内嵌在里面，读者只拿这一个文件。片段写法见 `devkit-tool:tech-doc` 的 `references/html.md` 第七节「多篇合成一个 HTML」。产物目录仍保留：它是过程资产，续跑与 `new-thing-leverage` 要读；读者不需要它。
@@ -80,7 +80,7 @@ when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个
 1. 术语表：每个术语的白话定义、原名、出处；同一概念的不同叫法合成一行。
 2. 关键事实：每条带来源标签与出处。
 3. 篇目分工：本次出哪几篇、每篇回答什么问题、目标理解层级、核心概念在哪两篇里重访。篇位与合拆规则见 [references/articles.md](references/articles.md)。
-4. 图规约：本组文章统一的配色、字体风格、图例约定，以及每篇要出哪几张图。
+4. 图规约：本组文章统一的页面令牌和图例约定，以及每篇要出哪几张图。
 
 **完成判据**：任一篇的作者只读事实底稿与本篇分工，就能开写，不必再读原始资料全集。
 
@@ -91,15 +91,15 @@ when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个
 - 第一批：导读、本质、机制（拆篇时每个子系统一个）、坐标、教程。
 - 第二批：融会贯通。它要引用前面各篇，等第一批交回再派。
 
-每个子代理自己写正文、自己按图规约画图（默认 svg-diagram）并看 PNG 修图，正文直接写进文件，回执只报路径与要点。
+每个子代理自己写正文、自己按图规约画图（默认 svg-diagram）并查看成图修图，正文直接写进文件，回执只报路径与要点。
 导读、本质交回后立即告诉使用者可以开始读，附文件链接，不等整组。交付格式是 HTML 时，用收尾那条命令只列这两篇，先合成一版 HTML 给他读。
 
-**完成判据**：篇目分工表里的每一篇都已落盘；每张计划内的图要么有 PNG，要么原位标了「待补图」与原因。
+**完成判据**：篇目分工表里的每一篇都已落盘；每张计划内的图要么有 SVG 或 PNG，要么原位标了「待补图」与原因。
 
 ## 第 5 步：主会话回看
 
 1. 一致性：各篇的术语、数字、交叉引用与事实底稿一致；不一致的改回事实底稿的说法。
-2. 逐张看图：Read 每一张 PNG，图例与配色统一，不清楚的退回该篇子代理重画或自己定点改。
+2. 逐张看图：检查每一张内联 SVG 或 PNG，图例与配色统一，不清楚的退回该篇子代理重画或自己定点改。
 3. 覆盖：按 [references/articles.md](references/articles.md) 末尾的 Merrill 五原则检查表逐条核对，缺哪条补哪条。
 4. 零上下文检查：按第 1 步记下的使用者背景，每个术语首次出现处有白话解释。
 
@@ -135,9 +135,9 @@ uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py' assemble \
 
 ## 画图
 
-- 默认 svg-diagram：调 `devkit-readable:svg-diagram`，产出 `figures/<篇号>-<主题>.png` 与同名 `.svg`、JSON 描述；用户点名 Excalidraw 才调 `devkit-readable:excalidraw-diagram`，产出 `.excalidraw` 与同名 `.png`。两个技能调用时 args 以「图型已定：<图型>」开头，图型取自本篇表格里的状态、时序、流程等关系。md 文章里用 `![图注](figures/<篇号>-<主题>.png)` 引 PNG；HTML 片段里写 `<img src="figures/<篇号>-<主题>.png" alt="图注">`，合成时 PNG 连同源稿（同名 `.svg` 里的描述或 `.excalidraw`）一起内嵌。状态图、时序图、流程图同样用 svg-diagram，整套产物里没有 mermaid 代码块。
+- 默认调 `devkit-readable:svg-diagram`，在 `figures/` 保存 JSON 和同名 SVG。HTML 用 `--inline --tokens <目标页面或模板>`，片段写 `<img src="figures/20-overview.svg" alt="图注">`，合成时内联 SVG 并保存图源。Markdown 引用 SVG 或 PNG。没有页面时用缺省令牌。用户点名 Excalidraw 时调 `devkit-readable:excalidraw-diagram`，保存白板源稿和 PNG。调用时 args 以「图型已定：<图型>」开头，图型取自本篇表格。整套产物不用 Mermaid 代码块。
 - 先表后图：图上每个节点与每条边都能在本篇的表格或正文里找到出处。
-- 渲染后核对 PNG 的修改时间晚于本次渲染开始；渲染命令的输出原样看完，不接 `tail`、`head`。实测渲染会因页面加载超时静默失败，PNG 停在旧版，截断输出会把报错一起截掉。
+- 渲染后核对 SVG 或 PNG 的修改时间晚于本次渲染开始；渲染命令的输出原样看完，不接 `tail`、`head`。实测渲染会因页面加载超时静默失败，PNG 停在旧版，截断输出会把报错一起截掉。
 - svg-diagram 用不了时按 `show-me` 的「svg-diagram 用不了时」处理：只是转 PNG 跑不通就用 SVG；都不行才在原位放一个文本箭头图代码块，标「待补图」并写原因。不退到 Excalidraw：它的坐标靠 AI 手算，没有穿线、重叠检查。
 
 ## 参考文件

@@ -73,9 +73,9 @@ plugins/devkit-tool/
 
 **出成品图（SVG 图、Excalidraw 图、HTML 图解）前先调 `devkit-readable:diagram-types` 定图型**：它从各行业的数百种图型里挑出最贴切的一种，再回到本 skill 定用什么画、载体与落点。要讲的东西对不上第一节任何一个视图标题时同样先调它。已经对上某个文本视图标题的（伪代码、各种树、对比表、时间线）不必调。图型在别处已经定了（用户点名了图型）时，调出图技能的 args 以「图型已定：」开头写明图型，如 `图型已定：时序图。登录流程的四个参与方……`；本会话既没调过 diagram-types、args 也没这个开头时，本插件的画图闸会拦下出图调用。
 
-默认调用 `devkit-readable:svg-diagram` 出图：AI 写一份简短 JSON 描述（分层区块、卡片、连线、图例），脚本渲染成 `<主题>.svg` 并转出同名 `<主题>.png`，SVG 可直接嵌 md、浏览器打开，主题默认 mac。按关系定构图：调用与交互画成时序式（参与方横排、消息自上而下、每条箭头标动作），流程与分支画成带菱形判断的流程图，状态画成状态节点加标了触发事件的转移箭头。**讲方案时改前、改后各一张**，读者对着两张图找差异，比读一段「原来……现在……」快。
+默认调用 `devkit-readable:svg-diagram` 出图：AI 写一份简短 JSON 描述（分层区块、卡片、连线、图例），脚本渲染成 `<主题>.svg` 并转出同名 `<主题>.png`，SVG 可直接嵌 md、浏览器打开，样式跟随文档令牌，无页面时用缺省令牌。按关系定构图：调用与交互画成时序式（参与方横排、消息自上而下、每条箭头标动作），流程与分支画成带菱形判断的流程图，状态画成状态节点加标了触发事件的转移箭头。**讲方案时改前、改后各一张**，读者对着两张图找差异，比读一段「原来……现在……」快。
 
-**图型没有预制布局时**：泳道、甘特、ER、组织架构树、四象限等按 svg-diagram 的布局表选对应布局；表里查不到的图型用它的 `canvas` 自由坐标模式画，配色照样走主题（默认 mac，用户点名才换）。没有预制布局不是改走 Excalidraw 或 Mermaid 的理由。
+**图型没有预制布局时**：泳道、甘特、ER、组织架构树、四象限等按 svg-diagram 的布局表选对应布局；表里查不到的图型用它的 `canvas` 自由坐标模式画，样式跟随文档令牌，无页面时用缺省令牌。没有预制布局不是改走 Excalidraw 或 Mermaid 的理由。
 
 **点名 Excalidraw 才走 Excalidraw**：用户点名要 Excalidraw 图、`.excalidraw` 文件，或要能在 excalidraw.com / Obsidian 里拖拽编辑的白板图时，调 `devkit-readable:excalidraw-diagram`，产物是 `<主题>.excalidraw` 和渲染出的同名 `<主题>.png`。
 
@@ -137,7 +137,7 @@ plugins/devkit-tool/
 |---|---|---|
 | 对比表、时间线，以及其它行 × 列的对照（字段对照、改前改后） | 直接放正文的 markdown 表格 | 终端按列渲染，中英文混排也对得齐；在代码块里用空格对齐列，中文字符一宽就错位 |
 | 伪代码、调用树、走查、组件树、文件树、diff、复现命令、整块代码 | 直接放正文的代码块 | markdown 没有这些形状的语法；终端原样显示，读者不用离开对话 |
-| SVG 图（默认） | JSON 描述、`.svg` 加同名 PNG；正文给 PNG 链接。**嵌进 md 或其它文档时一律引 PNG**（md 写 `![图注](figures/<主题>.png)`），JSON 描述与 SVG 放在 PNG 旁边 | PNG 在 GitLab / GitHub 网页、Typora、钉钉等在线文档里都能直接显示，不依赖渲染器；JSON 描述留着下次改图 |
+| SVG 图（默认） | JSON 描述、`.svg` 加同名 PNG；正文给 PNG 链接。**嵌进 md 时用 SVG / PNG 文件，HTML 内联 SVG**（md 写 `![图注](figures/<主题>.png)`），JSON 描述与 SVG 放在 PNG 旁边 | PNG 在 GitLab / GitHub 网页、Typora、钉钉等在线文档里都能直接显示，不依赖渲染器；JSON 描述留着下次改图 |
 | Excalidraw 图（点名才用） | `.excalidraw` 源文件加同名 PNG，引用方式同上 | `.excalidraw` 能拖进 excalidraw.com 继续改 |
 | Mermaid（仅退路） | md 文件里的 ` ```mermaid ` 源码块，正文给链接；**回复正文里不出现 mermaid 块** | 终端不渲染 mermaid，源码摊在正文里读者看不出形状 |
 | 视觉布局、信息图、短幻灯 | HTML 文件 | 只有它能控制版式与配色 |
@@ -150,7 +150,7 @@ plugins/devkit-tool/
 
 按顺序取第一个命中的落点：
 
-1. **本轮本来就要写一份 md 文档**（方案、报告、spec、交接）→ PNG 与源文件（svg-diagram 的 JSON 描述与 `.svg`，或 `.excalidraw`）放进文档旁的 `figures/`，文档里用相对路径引 PNG。文档的交付格式是单文件 HTML 时例外：图渲染到临时目录，由 `devkit-tool:tech-doc` 的打包脚本连同源稿（svg-diagram 描述或 `.excalidraw`）内嵌进 HTML，落点不留 `figures/`，细则见它的 `references/html.md`。
+1. **本轮本来就要写一份 md 文档**（方案、报告、spec、交接）→ PNG 与源文件（svg-diagram 的 JSON 描述与 `.svg`，或 `.excalidraw`）放进文档旁的 `figures/`，文档里用相对路径引 SVG 或 PNG。文档的交付格式是单文件 HTML 时例外：图渲染到临时目录，由 `devkit-tool:tech-doc` 的打包脚本连同源稿（svg-diagram 描述或 `.excalidraw`）内嵌进 HTML，落点不留 `figures/`，细则见它的 `references/html.md`。
 2. **持久事实，且本轮属于某个已有工作项目录** → 写到 `<工作项目录>/figures/<主题>.png` 与源文件（svg-diagram 的 JSON 描述与 `.svg`，或 `.excalidraw`）。工作项目录指本轮任务已经在用的那个目录：`.scratch/<feature>/`、sdlc 交付目录、spec 目录；判据是本轮已经往里面写过文件，或用户点名了它。**不自己 commit**，在回复里说一句「新增了未跟踪文件 `<路径>`」，让它随该工作项的正常提交入库——新建的未跟踪文件不会被 `commit -a` 带走，但会被 `git add -A` 带走，用户得知道它在那。
 3. **其余情况** → 写到系统临时目录下的 `claude-diagrams/<主题>.png` 与源文件（同上）（macOS / Linux 取 `$TMPDIR`，未设则 `/tmp`；Windows 取 `%TEMP%`）。其中**图是持久事实、但本轮没有工作项目录**的，在回复末尾加一句「这张图值得留作资产，建议放到 `<路径>`，要我挪过去吗」，用户同意后再挪。建议路径优先选项目里已有的文档目录；项目里没有合适目录时，把「新建哪个目录」一并写进这句建议，由用户定——各项目 `docs/` 的布局各有规矩，自建目录可能与之冲突。
 
@@ -162,7 +162,7 @@ HTML 文件一律落系统临时目录（`show-me-<短描述>.html`），不写�
 
 **同一话题已有图**：在原源文件上改、重新渲染到原 PNG 路径，不另起新文件；Excalidraw 图的做法见 `devkit-readable:excalidraw-diagram` 的 Updating an Existing Diagram 一节。原路径不变，此前回复与文档里的链接打开就是新版。
 
-**子代理**：子代理可以自己出图——先调 `devkit-readable:svg-diagram`（点名 Excalidraw 时调 `devkit-readable:excalidraw-diagram`）加载全文，渲染后 Read PNG 回看再修。渲染偶尔因页面加载超时静默失败、PNG 停在旧版，所以每次渲染后核对 PNG 修改时间晚于本次渲染开始，渲染命令的输出原样看完、不接 `tail` / `head`。多张图要统一时，主会话在派发说明里写死配色、命名与落点，收回后逐张看图。子代理不执行 `open` / `start`——它会抢走屏幕焦点，而子代理不知道 Human 此刻在不在看；由主会话决定什么时候打开。
+**子代理**：子代理可以自己出图——先调 `devkit-readable:svg-diagram`（点名 Excalidraw 时调 `devkit-readable:excalidraw-diagram`）加载全文，渲染后 Read PNG 回看再修。渲染偶尔因页面加载超时静默失败、PNG 停在旧版，所以每次渲染后核对 PNG 修改时间晚于本次渲染开始，渲染命令的输出原样看完、不接 `tail` / `head`。多张图要统一时，主会话在派发说明里给出共用的页面令牌、命名与落点，收回后逐张看图。子代理不执行 `open` / `start`——它会抢走屏幕焦点，而子代理不知道 Human 此刻在不在看；由主会话决定什么时候打开。
 
 ## 排版约定
 

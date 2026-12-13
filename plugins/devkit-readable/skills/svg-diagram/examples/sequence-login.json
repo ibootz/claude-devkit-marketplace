@@ -1,5 +1,4 @@
 {
-  "theme": "mac",
   "title": "单点登录时序",
   "participants": [
     {"id": "user", "title": "浏览器", "role": "plain"},

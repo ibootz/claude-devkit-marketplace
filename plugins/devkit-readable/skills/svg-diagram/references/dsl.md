@@ -2,19 +2,18 @@
 
 A spec is one JSON object. One top-level layout key picks the layout: `zones`, `nodes`, `participants`, `tree`, `lanes`, `tasks`, `entities`, `matrix` or `canvas`. Give exactly one; with two or more the first in that order is drawn and a LINT names the rest.
 
-Every layout colors through the theme roles below, `canvas` included. A spec never names a color: `fill`, `stroke`, `color`, `background` and hex / `rgb()` values are reported.
+Every layout colors through the semantic roles below, `canvas` included. A spec never names a color: `fill`, `stroke`, `color`, `background` and hex / `rgb()` values are reported.
 
 ## Top level
 
 | Field | Type | Notes |
 |---|---|---|
-| `theme` | string | `mac` (default), `brutal`, `swiss`, `isometric`, `sketchnote`, `ligne`, `dark`. `--theme` on the command line wins. |
 | `title` | string | Diagram title, top left. |
-| `subtitle` | string | One gray line under the title. |
+| `subtitle` | string | One secondary line under the title. |
 | layout key | array / object | One of the nine; see the layout sections below. |
 | `legend` | array | `{"role": "<role>", "label": "..."}` for a color swatch, `{"edge": "solid" \| "dashed", "label": "..."}` for a line sample. Drawn at the bottom. |
 | `code` | array | Code or data blocks drawn under the diagram: `{"title": "// comment line", "lines": ["...", "..."]}`. Lines starting with `//`, `#`, `--` render in the comment color. |
-| `col_width` | number | Card width in px. Default: fits the widest single-line title or desc, between 160 and 240. Raise it instead of wrapping long titles. |
+| `col_width` | number | Card width in px. Default: fits the widest single-line title or desc, between 200 and 300. Raise it instead of wrapping long titles. |
 
 ## Node (card)
 
@@ -27,14 +26,16 @@ Used in `zones[].nodes`, `nodes`, and `participants`.
 | `desc` | string | One short line in the secondary color under the title. `\n` forces a break. |
 | `role` | string | Color role; see Roles. Default `plain`. |
 | `shape` | string | `card` (default), `pill` (start / end), `diamond` (decision), `circle`, `ellipse`, `text` (bare text, no outline). |
-| `dashed` | bool | Dashed outline, no shadow. Role `external` is dashed already. |
+| `dashed` | bool | Dashed outline. Role `external` is dashed already. |
 | `span` | int | Card covers this many columns. Default 1. |
 
 ### Roles
 
+See the [role mapping](tokens.md#role-mapping) for the token behind each role.
+
 | Role | Means |
 |---|---|
-| `plain` | Ordinary part, channel, client. White card. |
+| `plain` | Ordinary part, channel, client. Neutral card. |
 | `primary` | The system or apps the diagram is about. |
 | `ai` | Model, agent, anything AI. |
 | `platform` | Shared service, middle platform, decision diamond. |
@@ -56,7 +57,7 @@ An unknown role draws as `plain` and is reported. Two or more non-`plain` roles 
 ]
 ```
 
-Zones stack top to bottom as full-width gray bands; each band's title and `desc` sit in a left gutter, its cards in one row to the right. All zones share one column grid, so cards line up across bands.
+Zones stack top to bottom as full-width bands using `--muted`; each band's title and `desc` sit in a left gutter, its cards in one row to the right. All zones share one column grid, so cards line up across bands.
 
 | Zone field | Notes |
 |---|---|
@@ -64,7 +65,7 @@ Zones stack top to bottom as full-width gray bands; each band's title and `desc`
 | `nodes` | Cards, left to right. |
 | `align` | `"center"` centers a short row; default left. |
 | `equal_height` | Default `true`: every card in the band takes the tallest card's height. |
-| `dashed` | Dashed outline instead of a gray fill (out-of-scope band). |
+| `dashed` | Dashed outline without a fill (out-of-scope band). |
 
 `edges` also work here, but rows are dense: an edge between non-adjacent bands crosses cards and gets reported. Draw cross-layer calls as a separate grid or sequence diagram.
 
@@ -211,7 +212,7 @@ A 2×2 plot on two labelled axes. Items sit at `x`, `y` in 0..1, where 0 is the 
 
 ## Free-coordinate layout: `canvas`
 
-The fallback when no layout above fits. Place each element by `x`, `y`, `w` (and `h`) in px from the canvas top left. Shapes, padding, fonts and colors still come from the theme.
+The fallback when no layout above fits. Place each element by `x`, `y`, `w` (and `h`) in px from the canvas top left. Layout padding is unchanged. Colors, fonts and corner radii follow the [document tokens](tokens.md).
 
 ```json
 "canvas": {"width": 900, "height": 380, "elements": [
@@ -263,4 +264,4 @@ Exit 2 means the SVG was written and the stderr lines below need fixing. Fix the
 | `LINT element ...: text needs Npx of height` | Fixed `h` too small for the text. | Raise `h` or `w`, or shorten the text. |
 | `LINT element ...: a circle needs w == h` / `unknown shape` / `needs numeric 'x', 'y' and 'w'` | Malformed element. | Fix as the message says. |
 | `OVERFLOW ...` (to_png.py) | Real browser text width exceeds the card. | Shorten, add `\n` to `desc`, or raise `col_width`. |
-| `ERROR ...`, exit 1 | Invalid JSON, duplicate ids, missing id, unknown theme. | Fix as the message says; nothing was written. |
+| `ERROR ...`, exit 1 | Invalid JSON, duplicate ids, missing id, unsupported token value. | Fix as the message says; nothing was written. |

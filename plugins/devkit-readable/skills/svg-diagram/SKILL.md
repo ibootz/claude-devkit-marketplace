@@ -1,13 +1,13 @@
 ---
 name: svg-diagram
-description: "画架构图、流程图、状态图、时序图、组织架构树、泳道图、甘特图、ER 图、四象限图的默认工具：写一份简短 JSON 描述，脚本按固定主题渲染成 SVG 与 PNG，自带重叠与溢出检查；没有现成布局时用自由坐标。七套主题：mac（默认）、brutal 新野兽派、swiss 瑞士、isometric 伪等轴测、sketchnote 手绘、ligne 黑白单强调色、dark 深色。用户说「画架构图 / 流程图 / 时序图 / 泳道 / 甘特 / ER / 组织架构」「出张图放文档里」「换成手绘 / 深色风格」，或 devkit-readable:show-me 判定要出成品图时使用。用户点名 Excalidraw、要 .excalidraw 文件或可拖拽白板时走 devkit-readable:excalidraw-diagram。"
+description: "画架构图、流程图、时序图、泳道图、甘特图、ER 图和组织架构图的默认工具。写 JSON 描述，自动布局并渲染 SVG / PNG，含重叠与溢出检查，样式跟随文档令牌。用户说「画流程图」「出张图放文档里」或 show-me 需要成品图时使用。要 .excalidraw 文件或可拖拽白板时用 excalidraw-diagram。"
 ---
 
 # SVG Diagram
 
-Write a small JSON **spec**; `scripts/render.py` lays it out and draws it in a fixed **theme**. Every color, font, radius and shadow comes from the theme (element geometry copied from Excalidraw's SVG export) and every layout but `canvas` computes its own coordinates, so two diagrams drawn a month apart look like one set, and the spec costs a fraction of the tokens of hand-written SVG. Spend the effort on what the diagram argues, not on pixels.
+Write a small JSON spec and let `scripts/render.py` compute layout and check overlaps. Colors, fonts and corner radius come from the containing document's design tokens.
 
-`<skill-dir>` below is the absolute "Base directory for this skill" path shown when this skill loads.
+`<skill-dir>` is the absolute directory containing this SKILL.md. Resolve script paths against that directory before running commands.
 
 ## Steps
 
@@ -24,7 +24,7 @@ Write a small JSON **spec**; `scripts/render.py` lays it out and draws it in a f
    | Tables, their fields and cardinalities (data model) | ER | `entities` + `relations` |
    | Items placed on two axes (priority, effort vs. value) | quadrant | `matrix` |
 
-   Use `canvas` free coordinates when no row above fits; it still colors through the theme roles.
+   Use `canvas` free coordinates when no row above fits; it still colors through the semantic roles.
 
    One diagram, one layout. A system that needs both its layers and a request path gets two diagrams.
 
@@ -41,39 +41,29 @@ Write a small JSON **spec**; `scripts/render.py` lays it out and draws it in a f
 3. **Render**:
 
    ```bash
-   python3 <skill-dir>/scripts/render.py <name>.json -o <name>.svg [--theme mac]
+   python3 <skill-dir>/scripts/render.py <name>.json -o <name>.svg [--tokens page.html] [--inline]
    uv run <skill-dir>/scripts/to_png.py <name>.svg          # writes <name>.png beside it
    ```
 
-   `to_png.py` also embeds the theme's fonts into the SVG: it cuts the bundled fonts in `assets/fonts/` (Nunito, Cascadia, Excalifont, Xiaolai; OFL) down to the characters the diagram uses, so the SVG looks the same on any machine. Nothing is downloaded. Always run it before sharing an SVG; `--no-embed-fonts` leaves the SVG relying on system fonts.
+   `to_png.py` uses Chromium and installed system fonts. Pass `--tokens page.html` when rasterizing with the page's values. It does not modify the SVG.
 
    Exit 2 from either script means it drew the diagram but found problems, printed as `LINT ...` or `OVERFLOW ...` lines on stderr. Fix the spec and render again until both exit 0. The findings and their usual fixes are in `references/dsl.md` § Findings. First run of `to_png.py` on a machine: `uv run <skill-dir>/scripts/to_png.py --install-browser`. Windows: `python` or `py -3` instead of `python3`.
 
-4. **Look at the PNG** with Read before handing it over. Lint cannot see a misleading grouping, a missing step, or an arrow that points the wrong way. Fix the spec, not the SVG: hand edits are lost on the next render.
+4. **Check the result** in the target HTML page or read the rendered PNG before handing it over. Lint cannot see a misleading grouping, a missing step, or an arrow that points the wrong way. Fix the spec, not the SVG: hand edits are lost on the next render.
 
-Done when both scripts exit 0 and the PNG, read back, shows every part and relation the diagram was meant to show.
+Done when the relevant commands exit 0 and the figure shows every intended part and relation at its final size.
 
-## Themes
+## Styling follows tokens
 
-Use `mac` unless the user names another style. The theme goes in the spec (`"theme": "brutal"`) or on the command line (`--theme`), which overrides the spec. One document keeps one theme for all its figures.
+For an HTML page, read its `:root` variables and render with `--tokens page.html --inline`. Put the resulting `<svg>` fragment directly in the page so CSS variables inherit. Omitting `--tokens` also allows inline colors and fonts to inherit, but pass the page when its radius needs to be baked into geometry or its values should become standalone fallbacks.
 
-| Theme | Look | Pick when the user says |
-|---|---|---|
-| `mac` | Gray zones, pale tinted cards, hairline edge, faint shadow under the bottom edge, rounded sans (Nunito, Excalidraw's Normal font) | default |
-| `brutal` | Saturated fills, thick black outlines, hard offset shadow | 新野兽派、neo-brutalism、醒目 |
-| `swiss` | Bauhaus blue / yellow / red blocks, square corners, black rules, no shadow | 瑞士、包豪斯、极简、海报感 |
-| `isometric` | `mac` colors plus a tinted side face on each card | 伪等轴测、立体、2.5D |
-| `sketchnote` | Paper background, hand-drawn lines and arrowheads, handwriting font, highlighter zone titles | 手绘、草图感、速写笔记、sketchnote、手账 |
-| `ligne` | White, black hairlines and one blue accent; roles told apart by gray level and line style, so it survives grayscale print | 黑白、线稿、打印、单色 |
-| `dark` | Near-black background, dark tinted cards, mid-tone outlines, flat (no glow, no gradient) | 深色、暗色、dark mode、黑底 |
+For Markdown and PNG, omit `--tokens` to use `tokens/default.json`, or pass the document's token file. See [references/tokens.md](references/tokens.md) for all token purposes, role mapping, supported inputs and radius handling.
 
-Role colors per theme, and how to add or tune a theme, are in [`references/themes.md`](references/themes.md). Read it only when changing `themes/themes.json`.
-
-When the user names a style that is not in this table (bento, glassmorphism, blueprint, ukiyo-e, Art Deco…), or asks which styles exist, read [`references/styles.md`](references/styles.md) for the theme it maps to and what it lacks.
+Check text contrast on its fill at 4.5:1 and meaningful strokes at 3:1. Color alone cannot identify a role, so pair it with labels, shapes or a line pattern. Keep one semantic role mapping across the document.
 
 ## Editing an existing diagram
 
-The spec travels inside every SVG, with `theme` set to the theme actually used (so a `--theme` override survives). When only the SVG is at hand, recover the spec, edit it, and re-render:
+The spec travels inside every SVG. When only the SVG is at hand, recover the spec, edit it, and re-render:
 
 ```bash
 python3 <skill-dir>/scripts/render.py --extract old.svg > old.json
@@ -81,4 +71,4 @@ python3 <skill-dir>/scripts/render.py --extract old.svg > old.json
 
 ## Where files go
 
-Keep `<name>.json`, `<name>.svg` and `<name>.png` together: in a document's `figures/` directory when the figure belongs to a document, otherwise where `devkit-readable:show-me` says. Markdown references the PNG (renders everywhere) or the SVG (sharper, browsers and most md previews). Subagents check that the PNG's modification time is later than the render they just ran before reading it.
+For HTML, embed the SVG and retain its metadata. For other formats, keep the spec, SVG and any PNG together in the document’s `figures/` directory or the location selected by `devkit-readable:show-me`. Markdown references the PNG (renders everywhere) or the SVG (sharper, browsers and most md previews). Subagents check that the PNG's modification time is later than the render they just ran before reading it.

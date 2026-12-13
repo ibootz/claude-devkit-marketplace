@@ -1,8 +1,8 @@
 # Element Templates
 
-Copy-paste JSON templates for each Excalidraw element type. The `strokeColor` and `backgroundColor` values are placeholders — always pull actual colors from `color-palette.md` based on the element's semantic purpose.
+Copy-paste JSON templates for each element type. Values such as `<--primary>` are token placeholders. Resolve them to concrete values from the document before generating an Excalidraw file. Follow the shared role mapping in `../../svg-diagram/references/tokens.md`.
 
-Templates carry the mac defaults (`roughness: 0`, `fontFamily: 6`, hairline shapes at `strokeWidth: 1`, `triangle` arrowheads). For another style, swap fields per the **Styles** section in SKILL.md; the mac shadow copy is described there. Text inside code / JSON evidence artifacts uses `fontFamily: 3` in every style.
+Templates use `roughness: 0` and sans-serif `fontFamily: 2`. Match fonts and roughness to the document as described in SKILL.md. Code uses `fontFamily: 3`.
 
 ## Free-Floating Text (no container)
 ```json
@@ -14,10 +14,10 @@ Templates carry the mac defaults (`roughness: 0`, `fontFamily: 6`, hairline shap
   "text": "Section Title",
   "originalText": "Section Title",
   "fontSize": 20,
-  "fontFamily": 6,
+  "fontFamily": 2,
   "textAlign": "left",
   "verticalAlign": "top",
-  "strokeColor": "<title color from palette>",
+  "strokeColor": "<--foreground>",
   "backgroundColor": "transparent",
   "fillStyle": "solid",
   "strokeWidth": 1,
@@ -45,7 +45,7 @@ Templates carry the mac defaults (`roughness: 0`, `fontFamily: 6`, hairline shap
   "id": "line1",
   "x": 100, "y": 100,
   "width": 0, "height": 200,
-  "strokeColor": "<structural line color from palette>",
+  "strokeColor": "<--muted-foreground>",
   "backgroundColor": "transparent",
   "fillStyle": "solid",
   "strokeWidth": 2,
@@ -72,8 +72,8 @@ Templates carry the mac defaults (`roughness: 0`, `fontFamily: 6`, hairline shap
   "id": "dot1",
   "x": 94, "y": 94,
   "width": 12, "height": 12,
-  "strokeColor": "<marker dot color from palette>",
-  "backgroundColor": "<marker dot color from palette>",
+  "strokeColor": "<--primary>",
+  "backgroundColor": "<--primary>",
   "fillStyle": "solid",
   "strokeWidth": 1,
   "strokeStyle": "solid",
@@ -97,8 +97,8 @@ Templates carry the mac defaults (`roughness: 0`, `fontFamily: 6`, hairline shap
   "type": "rectangle",
   "id": "elem1",
   "x": 100, "y": 100, "width": 180, "height": 90,
-  "strokeColor": "<stroke from palette based on semantic purpose>",
-  "backgroundColor": "<fill from palette based on semantic purpose>",
+  "strokeColor": "<--primary>",
+  "backgroundColor": "<--card>",
   "fillStyle": "solid",
   "strokeWidth": 1,
   "strokeStyle": "solid",
@@ -127,10 +127,10 @@ Templates carry the mac defaults (`roughness: 0`, `fontFamily: 6`, hairline shap
   "text": "Process",
   "originalText": "Process",
   "fontSize": 16,
-  "fontFamily": 6,
+  "fontFamily": 2,
   "textAlign": "center",
   "verticalAlign": "middle",
-  "strokeColor": "<text color — 'On fills' from palette; description line uses Secondary>",
+  "strokeColor": "<--card-foreground>",
   "backgroundColor": "transparent",
   "fillStyle": "solid",
   "strokeWidth": 1,
@@ -157,7 +157,7 @@ Templates carry the mac defaults (`roughness: 0`, `fontFamily: 6`, hairline shap
   "type": "arrow",
   "id": "arrow1",
   "x": 282, "y": 145, "width": 118, "height": 0,
-  "strokeColor": "<arrow color from palette — #8e8e93; the one emphasized arrow takes its source's accent>",
+  "strokeColor": "<--muted-foreground>",
   "backgroundColor": "transparent",
   "fillStyle": "solid",
   "strokeWidth": 2,

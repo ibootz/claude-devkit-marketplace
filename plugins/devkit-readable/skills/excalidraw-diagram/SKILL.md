@@ -15,9 +15,7 @@ Generate `.excalidraw` JSON files that **argue visually**, not just display info
 
 ## Customization
 
-**All colors and brand-specific styles live in one file:** `references/color-palette.md`. Read it before generating any diagram and use it as the single source of truth for all color choices — shape fills, strokes, text colors, evidence artifact backgrounds, everything.
-
-To make this skill produce diagrams in your own brand style, edit `color-palette.md`. Everything else in this file is universal design methodology and Excalidraw best practices.
+Read the document token section below before generating elements.
 
 ---
 
@@ -79,8 +77,8 @@ Evidence artifacts are concrete examples that prove your diagram is accurate and
 
 | Artifact Type | When to Use | How to Render |
 |---------------|-------------|---------------|
-| **Code snippets** | APIs, integrations, implementation details | Light gray rectangle + syntax-colored text (see color palette for evidence artifact colors) |
-| **Data/JSON examples** | Data formats, schemas, payloads | Light gray rectangle + colored text (see color palette) |
+| **Code snippets** | APIs, integrations, implementation details | Token-derived muted rectangle + text using foreground and emphasis tokens |
+| **Data/JSON examples** | Data formats, schemas, payloads | Token-derived muted rectangle + foreground text |
 | **Event/step sequences** | Protocols, workflows, lifecycles | Timeline pattern (line + dots + labels) |
 | **UI mockups** | Showing actual output/results | Nested rectangles mimicking real UI |
 | **Real input content** | Showing what goes IN to a system | Rectangle with sample content visible |
@@ -199,7 +197,7 @@ For each concept, find the visual pattern that mirrors its behavior:
 For multi-concept diagrams: **each major concept must use a different visual pattern**. No uniform cards or grids.
 
 ### Step 4: Sketch the Flow
-If the request names a diagram type (C4, sequence, ER, state machine, BPMN, Gantt, mind map, Sankey…), look it up in the **Reference Gallery** below first. Pick the style from **Styles** below.
+If the request names a diagram type (C4, sequence, ER, state machine, BPMN, Gantt, mind map, Sankey…), look it up in the **Reference Gallery** below first. Read the document token section below for color and font selection.
 
 Read `references/design-guide.md` now — accuracy (one abstraction level, real names, one-direction verb-labelled arrows, nesting = containment), layout numbers (20px grid, group gaps, zero crossings), color and type limits, orthogonal arrows. Then trace how the eye moves through the diagram and plan coordinates as a column/row table. There should be a clear visual story.
 
@@ -352,65 +350,26 @@ Choose shape based on what it represents—or use no shape at all:
 
 ---
 
-## Color as Meaning
+## Colors and fonts from document tokens
 
-Colors encode information, not decoration. Every color choice should come from `references/color-palette.md` — the semantic shape colors, text hierarchy colors, and evidence artifact colors are all defined there.
+Excalidraw stores concrete values. Before drawing, read the target HTML document's `:root` tokens. When there is no HTML document, read `../svg-diagram/tokens/default.json`, relative to this skill directory. Fill missing tokens from that same JSON. Resolve references and replace every placeholder such as `<--background>` with a concrete color before writing the file.
 
-**Key principles:**
-- Each semantic purpose (start, end, decision, AI, error, etc.) has a specific fill/stroke pair
-- Free-floating text uses color for hierarchy (titles, subtitles, details — each at a different level)
-- Evidence artifacts (code snippets, JSON examples) use their own light gray block + syntax-colored text scheme
-- Always pair a darker stroke with a lighter fill for contrast
+| Excalidraw field | Token value |
+|---|---|
+| `appState.viewBackgroundColor` | `--background` |
+| Shape `backgroundColor` | `--card` for neutral surfaces, or a 12% blend of the role's base token with `--card` |
+| Shape `strokeColor` | 48% role base blended with `--card`, or `--border` for neutral outlines |
+| Arrow `strokeColor` | `--muted-foreground`, or the role base token for emphasis |
+| Text `strokeColor` | `--foreground` outside cards, `--card-foreground` on cards, `--muted-foreground` for descriptions |
+| Text on primary / accent marks | `--primary-foreground` / `--accent-foreground` |
 
-**Do not invent new colors.** If a concept doesn't fit an existing semantic category, use Primary/Neutral or Secondary.
+Use the [shared role mapping](../svg-diagram/references/tokens.md#role-mapping) for semantic roles. Compute blends as concrete colors. Check text contrast against the chosen fill and retain labels or line patterns as an additional cue.
 
----
+Excalidraw only supports its built-in font families. Match `--font-sans` to the closest built-in family. Use `2` (Helvetica, sans-serif) by default, `3` (Cascadia) for monospace, `5` (Excalifont) for handwriting, and an available built-in serif family when the page uses serif text. If the installed Excalidraw version has no serif family, use `2` and disclose the substitution. Code uses `3`. Default `roughness` is `0`, and a page with hand-drawn lines uses `1`. Use `--radius` to decide whether shapes have rounded corners, within Excalidraw's supported roundness options.
 
-## Modern Aesthetics
+### Stroke width and opacity
 
-### Styles
-
-Five styles. One style per diagram, applied to every element; the default is mac.
-
-| Style | Pick when the user says | `roughness` | prose `fontFamily` | code / JSON evidence `fontFamily` |
-|---|---|---|---|---|
-| **mac** (default) | nothing about style; Mac 扁平, 苹果风, 柔和色块, 色块卡片, 圆体, Nunito, pastel; or hands over a pastel layered-card image as the style sample | 0 | 6 (Nunito) | 3 |
-| **mono** | 等宽, 工程风, monospace; or asks that identifiers stay unambiguous | 0 | 3 (Cascadia) | 3 |
-| **hand-drawn** | 手绘, 草图, sketch, whiteboard | 1 | 5 (Excalifont) | 3 |
-| **clean** | 干净, 正式, 无衬线, clean, formal, client-facing | 0 | 2 (Helvetica) | 3 |
-| **brutal** | 野兽派, 新野兽派, 野蛮风格, neo-brutalism, brutalist | 0 | 2 (Helvetica) | 3 |
-
-The first four share one palette (the shared tables in `color-palette.md`) and these rules:
-- `fillStyle: "solid"`, rounded corners as in `references/element-templates.md`.
-- Shapes `strokeWidth: 1` with the role's hairline stroke (hand-drawn: `2`, or the rough line disappears). Arrows and connectors `#8e8e93`, `strokeWidth: 2`, `endArrowhead: "triangle"`; orthogonal routes use `elbowed: true`.
-- Card text is centered both ways: `textAlign: "center"`, and the title-plus-description block sits at the card's vertical middle (block top = card `y` + (card height − block height) / 2). Card title `20` in the title color, description `16` in the secondary color; diagram title `28`. Excalidraw has no bold, so the size step carries the title emphasis. Zone titles sit top-left.
-- Layered diagrams (architecture, deployment, context maps) nest: big `#f5f5f7` zones with no visible edge, each holding cards and small white tag chips. For these, checklist items 9 (no uniform containers), 10 (minimal containers) and 20 (container ratio) do not apply.
-- Out-of-scope, planned, or external parts: white fill, dashed `#aeaeb2` outline (`strokeStyle: "dashed"`), and a legend entry for it.
-
-To switch among the four, change `roughness` on every element and `fontFamily` on every text element, add or remove the mac shadows (mono keeps them: it is mac with Cascadia prose), then re-render: widths shift between fonts. Switching to or from brutal swaps every color, stroke width, and shadow, per its rules below.
-
-**mac** and **mono** add a soft drop shadow under every card, chip, and diamond: a copy of the shape offset `0, +5`, fill `#000000`, `strokeColor: "transparent"`, `opacity: 7`, placed before the shape in `elements` so it draws underneath. Shadow and shape share one `groupIds` entry; arrows bind to the shape, never the shadow. Zones, dashed out-of-scope shapes, dots, and code blocks get no shadow. The shadow is what lifts a white card off a white canvas, since its hairline outline is nearly invisible by design.
-
-**brutal** is neo-brutalism: loud, flat, and blocky. Colors come only from the **Brutal Style** section of `color-palette.md`.
-- Every shape: `strokeWidth: 4`, stroke `#1e1e1e`, `roundness: null` (square corners), one saturated fill per role.
-- Shadow: under each shape, a `#1e1e1e` copy of it offset `+10, +10`, placed before the shape in `elements` so it draws underneath. Shadow and shape share one `groupIds` entry so they move together; arrows bind to the shape, never the shadow. Budget the 10px offset into every gap. Small chips, dots, and code blocks get no shadow.
-- Arrows `#1e1e1e`, `strokeWidth: 4`, `endArrowhead: "triangle"`; structural lines `strokeWidth: 2`. Arrow labels sit on a black label chip (`#1e1e1e` rectangle, `#ffffff` text 16).
-- Text `#1e1e1e`, left-aligned inside cards: title `20`, description `16`.
-- Waived for brutal: checklist item 32's "exactly one accent" (every outline is `4`) and the 20px grid for shadows only (the `+10` offset is off-grid by design; shapes stay on the grid). Every other item applies, including the legend when fills carry meaning.
-
-What each style costs, measured on 2026-10-25 by rendering 4 identifier-heavy technical diagrams in every style with this skill's renderer:
-- **mac and clean:** uppercase `I` and lowercase `l` are the same glyph, so `skuId` reads as `skuld`. When a mac or clean diagram carries identifiers where this matters (sequence, ER, class, API), mention the misreading in the reply and offer mono.
-- **mac:** Nunito has no CJK glyphs; Chinese falls back to the system sans-serif, so on a mostly-Chinese diagram it looks almost the same as clean. Only Latin text gets rounded letterforms.
-- **mono:** every identifier stays distinct, but CJK characters take a full 1em each, so size containers from the estimate in Text Rules plus one character of slack. `O` and `0` are hard to tell apart. Cascadia draws `->` as → and `<=` as ≤ (ligatures; the text itself is unchanged). Cascadia has no CJK glyphs: Chinese renders in the viewer's system sans-serif, so only Latin, digits, and identifiers look monospaced.
-
-### Stroke Width
-Excalidraw's own presets are `1`, `2`, and `4`; other widths have no button in the editor.
-- `1` — shapes in every style but brutal and hand-drawn; secondary structural lines.
-- `2` — arrows and main structural lines; hand-drawn shapes.
-- `4` — brutal only.
-
-### Opacity
-**Use `opacity: 100` for every element except the mac shadow copies (`opacity: 7`).** Use color, size, and stroke width to create hierarchy instead of transparency.
+Use `strokeWidth: 1` for secondary shapes, `2` for arrows and main structural lines, and `4` only when the page's emphasis calls for it. Keep `opacity: 100` and use token-derived colors, size and stroke width for hierarchy.
 
 ### Small Markers Instead of Shapes
 Instead of full shapes, use small dots (10-20px ellipses) as:
@@ -452,9 +411,9 @@ Position alone doesn't show relationships. If A relates to B, there must be an a
 }
 ```
 
-Settings: `fontFamily` from the chosen row of **Styles** (`6` for the default mac style), `textAlign: "center"`, `verticalAlign: "middle"`. Text inside code / JSON evidence artifacts uses `fontFamily: 3` (monospace) in every style so code stays aligned.
+Settings: `fontFamily` chosen from the document token font mapping above, `textAlign: "center"`, `verticalAlign: "middle"`. Text inside code / JSON evidence artifacts uses `fontFamily: 3` (monospace) throughout the diagram so code stays aligned.
 
-Width estimate for sizing containers: each CJK character ≈ 1 × font size, each Latin character ≈ 0.6 × font size in the mono style (0.62 in the other styles); add the container's padding on top.
+Width estimate for sizing containers: each CJK character ≈ 1 × font size, each Latin character ≈ 0.62 × font size. Add the container's padding on top.
 
 Font sizes: at most three per diagram, from Excalidraw's presets — title `28` (`36` for a single poster-style diagram), section labels `20`, body and arrow labels `16`. Nothing below 16.
 
@@ -469,7 +428,7 @@ Font sizes: at most three per diagram, from Excalidraw's presets — title `28` 
   "source": "https://excalidraw.com",
   "elements": [...],
   "appState": {
-    "viewBackgroundColor": "#ffffff",
+    "viewBackgroundColor": "<--background>",
     "gridSize": 20
   },
   "files": {}
@@ -478,7 +437,7 @@ Font sizes: at most three per diagram, from Excalidraw's presets — title `28` 
 
 ## Element Templates
 
-See `references/element-templates.md` for copy-paste JSON templates for each element type (text, line, dot, rectangle, arrow). Pull colors from `references/color-palette.md` based on each element's semantic purpose.
+See `references/element-templates.md` for copy-paste JSON templates for each element type (text, line, dot, rectangle, arrow). Resolve token placeholders to concrete values using the mapping above.
 
 ---
 
@@ -489,7 +448,7 @@ See `references/element-templates.md` for copy-paste JSON templates for each ele
 When the request names a diagram type:
 1. List the entries: `grep -n '^### ' '<skill-dir>/references/gallery/README.md'` — one line each, `### NN 图名（图类型）`.
 2. Read the matching entry (about 10 lines from its heading), then look at its figure. Figures are SVGs (`references/gallery/svg/NN-slug.svg`) that `Read` cannot show as images, so rasterize first and read the PNG: `uv run '<skill-dir>/references/render_excalidraw.py' '<skill-dir>/references/gallery/svg/NN-slug.svg' --output /tmp/gallery-NN.png`. `references/gallery/overview.png` shows all 69 as thumbnails.
-3. Borrow the notation, layout skeleton, drawing technique, and canvas size. The content is yours, and so is the style: the gallery uses the shared palette with Cascadia text and hairline strokes, mostly with square corners and without the mac shadows.
+3. Borrow the notation, layout skeleton, drawing technique and canvas size. Adapt colors and fonts to the document tokens.
 4. Sections `## 12` and `## 13` of the README list what Excalidraw draws badly and the better tool for each (dense dependency graphs → Graphviz / D2, data charts → ECharts / Vega-Lite, frequently changing Gantt → Mermaid, executable BPMN → bpmn.io). For those types, tell the user the better tool before drawing.
 
 ---
@@ -640,9 +599,9 @@ Keeping the file name and path means links in earlier replies and documents now 
 
 ### Technical
 16. **Text clean**: `text` contains only readable words
-17. **Font**: every prose text element uses the chosen style's `fontFamily` (`6` by default); code / JSON evidence uses `3`
-18. **Roughness**: every element uses the chosen style's `roughness` (`0` by default); one style per diagram
-19. **Opacity**: `opacity: 100` for all elements except mac shadow copies (`opacity: 7`)
+17. **Font** matches `--font-sans` via the closest built-in family (default `2`). Code and JSON use `3`.
+18. **Roughness** defaults to `0`. Use `1` for a document with hand-drawn lines.
+19. **Opacity**: `opacity: 100` for all elements
 20. **Container ratio**: <30% of text elements should be inside containers
 
 ### Visual Validation (Render Required)
@@ -658,7 +617,7 @@ Keeping the file name and path means links in earlier replies and documents now 
 28. **One abstraction level**; nested shapes are real containment
 29. **Arrows**: one direction each, labelled verb + object in the arrow's direction; no bare "uses"
 30. **Title** names type + scope; **legend** covers every meaning-bearing color, line style, shape, icon
-31. **Color is never the only cue**; ≤ 3–4 semantic fills; every color from `color-palette.md`
+31. **Color is never the only cue**; ≤ 3–4 semantic fills; every color resolved from document tokens
 32. **≤ 3 font sizes**, ≤ 2 dominant elements, exactly one accent
 33. **20px grid**; gaps inside a group ≤ half the gaps between groups; same-role shapes same size
 34. **Zero arrow crossings**; architecture / flow arrows orthogonal (`elbowed: true`)

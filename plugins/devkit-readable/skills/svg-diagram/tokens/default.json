@@ -1,0 +1,22 @@
+{
+  "--background": "#ffffff",
+  "--foreground": "#36454f",
+  "--card": "#ffffff",
+  "--card-foreground": "#36454f",
+  "--muted": "#f1f2f3",
+  "--muted-foreground": "#64748b",
+  "--border": "#d3d3d3",
+  "--primary": "#36454f",
+  "--primary-foreground": "#ffffff",
+  "--accent": "#64748b",
+  "--accent-foreground": "#ffffff",
+  "--destructive": "#b42318",
+  "--chart-1": "#2563eb",
+  "--chart-2": "#7c3aed",
+  "--chart-3": "#0f766e",
+  "--chart-4": "#ad560e",
+  "--chart-5": "#db2777",
+  "--radius": "10px",
+  "--font-sans": "\"Helvetica Neue\",Helvetica,\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif",
+  "--font-mono": "Menlo,Monaco,\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif"
+}

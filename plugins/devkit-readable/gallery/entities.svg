@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 676 579" width="676" height="579" style="font-family:var(--font-sans, &quot;Helvetica Neue&quot;,Helvetica,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" role="img"><metadata id="diagram-spec"><![CDATA[{
+ "title": "考试域数据模型",
+ "entities": [
+  {
+   "id": "exam",
+   "title": "exam",
+   "role": "primary",
+   "row": 0,
+   "col": 0,
+   "fields": [
+    {
+     "key": "PK",
+     "name": "id",
+     "type": "bigint"
+    },
+    {
+     "name": "title",
+     "type": "varchar"
+    },
+    {
+     "name": "deadline",
+     "type": "datetime"
+    }
+   ]
+  },
+  {
+   "id": "paper",
+   "title": "paper",
+   "role": "primary",
+   "row": 0,
+   "col": 1,
+   "fields": [
+    {
+     "key": "PK",
+     "name": "id",
+     "type": "bigint"
+    },
+    {
+     "key": "FK",
+     "name": "exam_id",
+     "type": "bigint"
+    },
+    {
+     "key": "FK",
+     "name": "user_id",
+     "type": "bigint"
+    },
+    {
+     "name": "score",
+     "type": "decimal"
+    }
+   ]
+  },
+  {
+   "id": "answer",
+   "title": "answer",
+   "role": "data",
+   "row": 1,
+   "col": 1,
+   "fields": [
+    {
+     "key": "PK",
+     "name": "id",
+     "type": "bigint"
+    },
+    {
+     "key": "FK",
+     "name": "paper_id",
+     "type": "bigint"
+    },
+    {
+     "name": "content",
+     "type": "text"
+    }
+   ]
+  }
+ ],
+ "relations": [
+  {
+   "from": "exam",
+   "to": "paper",
+   "from_card": "1",
+   "to_card": "N",
+   "label": "包含"
+  },
+  {
+   "from": "paper",
+   "to": "answer",
+   "from_card": "1",
+   "to_card": "N"
+  }
+ ],
+ "legend": [
+  {
+   "role": "primary",
+   "label": "业务表"
+  },
+  {
+   "role": "data",
+   "label": "明细表"
+  }
+ ]
+}]]></metadata><defs><mask id="edge-gaps-9343604e207e" maskUnits="userSpaceOnUse" x="0" y="0" width="676" height="579"><rect width="676" height="579" fill="white"/><rect x="316.0" y="151.2" width="44.0" height="24.0" rx="4" fill="black"/></mask></defs><rect width="100%" height="100%" style="fill:var(--background, #ffffff)"/><text x="28" y="46.2" font-size="28" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">考试域数据模型</text><g class="edges" mask="url(#edge-gaps-9343604e207e)"><path d="M268.00,163.20 C314.67,163.20 361.33,163.20 408.00,163.20" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M528.00,266.00 C528.00,292.67 528.00,319.33 528.00,346.00" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g><path d="M28.00,98.40 C28.00,91.73 31.33,88.40 38.00,88.40 C111.33,88.40 184.67,88.40 258.00,88.40 C264.67,88.40 268.00,91.73 268.00,98.40 C268.00,141.60 268.00,184.80 268.00,228.00 C268.00,234.67 264.67,238.00 258.00,238.00 C184.67,238.00 111.33,238.00 38.00,238.00 C31.33,238.00 28.00,234.67 28.00,228.00 C28.00,184.80 28.00,141.60 28.00,98.40 Z" style="fill:var(--card, #ffffff);stroke:none"/><path d="M28.00,98.40 C28.00,91.73 31.33,88.40 38.00,88.40 C111.33,88.40 184.67,88.40 258.00,88.40 C264.67,88.40 268.00,91.73 268.00,98.40 C268.00,112.13 268.00,125.87 268.00,139.60 C188.00,139.60 108.00,139.60 28.00,139.60 C28.00,125.87 28.00,112.13 28.00,98.40 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:none"/><path d="M28.00,139.60 C108.00,139.60 188.00,139.60 268.00,139.60" style="fill:none;stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M28.00,98.40 C28.00,91.73 31.33,88.40 38.00,88.40 C111.33,88.40 184.67,88.40 258.00,88.40 C264.67,88.40 268.00,91.73 268.00,98.40 C268.00,141.60 268.00,184.80 268.00,228.00 C268.00,234.67 264.67,238.00 258.00,238.00 C184.67,238.00 111.33,238.00 38.00,238.00 C31.33,238.00 28.00,234.67 28.00,228.00 C28.00,184.80 28.00,141.60 28.00,98.40 Z" style="fill:none;stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="148.0" y="114.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="202">exam</text><text x="48.0" y="160.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central">PK</text><text x="80.6" y="160.8" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="97">id</text><text x="248.0" y="160.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">bigint</text><text x="48.0" y="188.8" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="120">title</text><text x="248.0" y="188.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">varchar</text><text x="48.0" y="216.8" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="110">deadline</text><text x="248.0" y="216.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">datetime</text><path d="M408.00,98.40 C408.00,91.73 411.33,88.40 418.00,88.40 C491.33,88.40 564.67,88.40 638.00,88.40 C644.67,88.40 648.00,91.73 648.00,98.40 C648.00,150.93 648.00,203.47 648.00,256.00 C648.00,262.67 644.67,266.00 638.00,266.00 C564.67,266.00 491.33,266.00 418.00,266.00 C411.33,266.00 408.00,262.67 408.00,256.00 C408.00,203.47 408.00,150.93 408.00,98.40 Z" style="fill:var(--card, #ffffff);stroke:none"/><path d="M408.00,98.40 C408.00,91.73 411.33,88.40 418.00,88.40 C491.33,88.40 564.67,88.40 638.00,88.40 C644.67,88.40 648.00,91.73 648.00,98.40 C648.00,112.13 648.00,125.87 648.00,139.60 C568.00,139.60 488.00,139.60 408.00,139.60 C408.00,125.87 408.00,112.13 408.00,98.40 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:none"/><path d="M408.00,139.60 C488.00,139.60 568.00,139.60 648.00,139.60" style="fill:none;stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M408.00,98.40 C408.00,91.73 411.33,88.40 418.00,88.40 C491.33,88.40 564.67,88.40 638.00,88.40 C644.67,88.40 648.00,91.73 648.00,98.40 C648.00,150.93 648.00,203.47 648.00,256.00 C648.00,262.67 644.67,266.00 638.00,266.00 C564.67,266.00 491.33,266.00 418.00,266.00 C411.33,266.00 408.00,262.67 408.00,256.00 C408.00,203.47 408.00,150.93 408.00,98.40 Z" style="fill:none;stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="528.0" y="114.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="202">paper</text><text x="428.0" y="160.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central">PK</text><text x="460.6" y="160.8" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="97">id</text><text x="628.0" y="160.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">bigint</text><text x="428.0" y="188.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central">FK</text><text x="460.6" y="188.8" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="97">exam_id</text><text x="628.0" y="188.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">bigint</text><text x="428.0" y="216.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central">FK</text><text x="460.6" y="216.8" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="97">user_id</text><text x="628.0" y="216.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">bigint</text><text x="428.0" y="244.8" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="120">score</text><text x="628.0" y="244.8" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">decimal</text><path d="M408.00,356.00 C408.00,349.33 411.33,346.00 418.00,346.00 C491.33,346.00 564.67,346.00 638.00,346.00 C644.67,346.00 648.00,349.33 648.00,356.00 C648.00,399.20 648.00,442.40 648.00,485.60 C648.00,492.27 644.67,495.60 638.00,495.60 C564.67,495.60 491.33,495.60 418.00,495.60 C411.33,495.60 408.00,492.27 408.00,485.60 C408.00,442.40 408.00,399.20 408.00,356.00 Z" style="fill:var(--card, #ffffff);stroke:none"/><path d="M408.00,356.00 C408.00,349.33 411.33,346.00 418.00,346.00 C491.33,346.00 564.67,346.00 638.00,346.00 C644.67,346.00 648.00,349.33 648.00,356.00 C648.00,369.73 648.00,383.47 648.00,397.20 C568.00,397.20 488.00,397.20 408.00,397.20 C408.00,383.47 408.00,369.73 408.00,356.00 Z" style="fill:color-mix(in srgb, var(--muted-foreground, #64748b) 12%, var(--card, #ffffff));stroke:none"/><path d="M408.00,397.20 C488.00,397.20 568.00,397.20 648.00,397.20" style="fill:none;stroke:color-mix(in srgb, var(--muted-foreground, #64748b) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M408.00,356.00 C408.00,349.33 411.33,346.00 418.00,346.00 C491.33,346.00 564.67,346.00 638.00,346.00 C644.67,346.00 648.00,349.33 648.00,356.00 C648.00,399.20 648.00,442.40 648.00,485.60 C648.00,492.27 644.67,495.60 638.00,495.60 C564.67,495.60 491.33,495.60 418.00,495.60 C411.33,495.60 408.00,492.27 408.00,485.60 C408.00,442.40 408.00,399.20 408.00,356.00 Z" style="fill:none;stroke:color-mix(in srgb, var(--muted-foreground, #64748b) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="528.0" y="371.6" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="202">answer</text><text x="428.0" y="418.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central">PK</text><text x="460.6" y="418.4" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="97">id</text><text x="628.0" y="418.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">bigint</text><text x="428.0" y="446.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central">FK</text><text x="460.6" y="446.4" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="97">paper_id</text><text x="628.0" y="446.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">bigint</text><text x="428.0" y="474.4" font-size="16" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="150">content</text><text x="628.0" y="474.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">text</text><text x="338.0" y="163.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central">包含</text><text x="286.0" y="150.4" font-size="16" style="fill:var(--muted-foreground, #64748b);stroke:var(--background, #ffffff)" text-anchor="middle" dominant-baseline="central" stroke-width="5" stroke-linejoin="round" paint-order="stroke">1</text><text x="390.0" y="150.4" font-size="16" style="fill:var(--muted-foreground, #64748b);stroke:var(--background, #ffffff)" text-anchor="middle" dominant-baseline="central" stroke-width="5" stroke-linejoin="round" paint-order="stroke">N</text><text x="538.0" y="284.0" font-size="16" style="fill:var(--muted-foreground, #64748b);stroke:var(--background, #ffffff)" text-anchor="start" dominant-baseline="central" stroke-width="5" stroke-linejoin="round" paint-order="stroke">1</text><text x="538.0" y="328.0" font-size="16" style="fill:var(--muted-foreground, #64748b);stroke:var(--background, #ffffff)" text-anchor="start" dominant-baseline="central" stroke-width="5" stroke-linejoin="round" paint-order="stroke">N</text><text x="28" y="541.2" font-size="16" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">图例</text><path d="M80.00,536.60 C80.00,533.53 81.53,532.00 84.60,532.00 C89.53,532.00 94.47,532.00 99.40,532.00 C102.47,532.00 104.00,533.53 104.00,536.60 C104.00,539.67 104.00,542.73 104.00,545.80 C104.00,548.87 102.47,550.40 99.40,550.40 C94.47,550.40 89.53,550.40 84.60,550.40 C81.53,550.40 80.00,548.87 80.00,545.80 C80.00,542.73 80.00,539.67 80.00,536.60 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="112.0" y="541.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">业务表</text><path d="M188.00,536.60 C188.00,533.53 189.53,532.00 192.60,532.00 C197.53,532.00 202.47,532.00 207.40,532.00 C210.47,532.00 212.00,533.53 212.00,536.60 C212.00,539.67 212.00,542.73 212.00,545.80 C212.00,548.87 210.47,550.40 207.40,550.40 C202.47,550.40 197.53,550.40 192.60,550.40 C189.53,550.40 188.00,548.87 188.00,545.80 C188.00,542.73 188.00,539.67 188.00,536.60 Z" style="fill:color-mix(in srgb, var(--muted-foreground, #64748b) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--muted-foreground, #64748b) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="220.0" y="541.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">明细表</text></svg>

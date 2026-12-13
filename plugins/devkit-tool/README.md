@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 8.1.0
+**版本**: 8.2.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -13,6 +13,10 @@
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
 
 ---
+
+## 8.2.0 文档与图共用设计令牌
+
+`tech-doc` 的文档和简报默认采用现代极简。需要调整时修改模板 `:root` 中的令牌值。打包时本地 SVG 会内联，颜色和字体跟随页面，图源可用 `html_pack.py extract` 取回。修改圆角后需要重新渲染图稿。Markdown 继续引用 SVG 或 PNG 文件。
 
 ## 8.1.0：tech-doc 前置问题分两档，临时文档不再打断
 
@@ -181,7 +185,7 @@
 - 决策汇报的第二页固定是「一页结论」：建议、三个理由、要拍板的事；之后每页支撑其中一句，标题写结论句，各页标题串起来读就是整个汇报。
 - 每页有字数与组件预算（标题 22 字、导语一行 54 字、正文 220 字（一页结论页 260 字）、卡片 4 张 × 4 条、表格 6 行 × 5 列）。`scripts/deck.py check` 先静态检查预算，再用 Chromium 逐页测内容是否被裁掉、是否压到页脚、图是否缩得太小，并出逐页截图与一张总览图；`deck.py new` 按 `assets/deck-template.html` 起稿。
 - 只标例外：已证实的不标，未定的加「待定」角标，依据写进页脚；代码标识符不上正文页。
-- 复杂图交给 svg-diagram（mac 主题，与模板同一套配色），打包复用 `tech-doc` 的 `html_pack.py`。
+- 复杂图交给 svg-diagram（样式跟随模板令牌，内联 SVG），打包复用 `tech-doc` 的 `html_pack.py`。
 
 `tech-doc` 第零步加一条路由：用户要简版、汇报版、讲稿，或明说拿去给上级汇报时，改调 `tech-doc-lite`；只是有事等拍板的方案仍走 `tech-doc`。description 补一句分工。
 
@@ -201,11 +205,11 @@
 
 ## 6.43.0：默认出图从 Excalidraw 改为 svg-diagram
 
-`show-me`、`tech-doc`、`new-thing-understand`、`new-thing-leverage` 里「默认 / 一律 Excalidraw」的地方，改为默认调 `devkit-svg-diagram:svg-diagram`（JSON 描述加脚本渲染成 SVG 与 PNG，默认 mac 主题）。Excalidraw 只在用户点名要 Excalidraw、`.excalidraw` 文件，或要能拖拽编辑的白板图时才用。降级链：未装 svg-diagram 退到 devkit-excalidraw-diagram，两者都没装或渲染跑不通再退 mermaid。`tech-doc` 的 `html_pack.py` 同步支持 svg-diagram：`pack` 时图片本身或同名 `.svg` 里内嵌的描述（没有时取同名 `.json`）嵌进 `<script class="diagram-src">`，`<img>` 记 `data-diagram`；`extract` 还原成 `<名>.json`；同名 `.excalidraw` 仍优先按 Excalidraw 源稿处理。`references/html.md`、`figures.md`（配色表加 svg-diagram `role` 一列）、`SKILL.md` 第零步表格同步。
+`show-me`、`tech-doc`、`new-thing-understand`、`new-thing-leverage` 里「默认 / 一律 Excalidraw」的地方，改为默认调 `devkit-svg-diagram:svg-diagram`（JSON 描述加脚本渲染成 SVG 与 PNG，样式跟随文档令牌）。Excalidraw 只在用户点名要 Excalidraw、`.excalidraw` 文件，或要能拖拽编辑的白板图时才用。降级链：未装 svg-diagram 退到 devkit-excalidraw-diagram，两者都没装或渲染跑不通再退 mermaid。`tech-doc` 的 `html_pack.py` 同步支持 svg-diagram：`pack` 时图片本身或同名 `.svg` 里内嵌的描述（没有时取同名 `.json`）嵌进 `<script class="diagram-src">`，`<img>` 记 `data-diagram`；`extract` 还原成 `<名>.json`；同名 `.excalidraw` 仍优先按 Excalidraw 源稿处理。`references/html.md`、`figures.md`（配色表加 svg-diagram `role` 一列）、`SKILL.md` 第零步表格同步。
 
 同版新增 `diagram-types`（图型选型）：要画图时，按「读者要看到什么」从软件与业务八类、行业十六类图型里挑一种，说清它擅长表达什么、为什么胜过次优候选；只管选哪种图，不涉及用什么工具画。`SKILL.md` 放选型步骤、主索引（读者要看到什么 → 候选图型 → 区分判据）、常见误选、跨领域借法（运行图、地铁图、爆炸图、洛伦兹曲线等借给软件话题）；全量目录在 `references/software.md`（第一～八类）与 `references/cross-domain.md`（第九～二十四类）。`show-me` 第一节加一句：要出成品图时先调它定图型。
 
-同版并入外来「图谱与风格引擎」规范（决定见仓根 `docs/adr/0001-diagram-style-catalogue-integration.md`）：`diagram-types` 的完成判据多附一项「拓扑」，「把图型再抽象一层」加一条「指令图换风格只动载体层」；`show-me` 加一段：泳道、甘特、ER、组织架构树、四象限按 svg-diagram 的布局表选，表里没有的用其 `canvas` 自由坐标模式，配色仍走主题（默认 mac），不因缺预制布局改走 Excalidraw 或 mermaid。
+同版并入外来「图谱与风格引擎」规范（决定见仓根 `docs/adr/0001-diagram-style-catalogue-integration.md`）：`diagram-types` 的完成判据多附一项「拓扑」，「把图型再抽象一层」加一条「指令图换风格只动载体层」；`show-me` 加一段：泳道、甘特、ER、组织架构树、四象限按 svg-diagram 的布局表选，表里没有的用其 `canvas` 自由坐标模式，样式跟随文档令牌，无页面时用缺省令牌，不因缺预制布局改走 Excalidraw 或 mermaid。
 
 ---
 

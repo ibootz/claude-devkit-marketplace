@@ -1,5 +1,4 @@
 {
-  "theme": "mac",
   "title": "考试域数据模型",
   "entities": [
     {"id": "exam", "title": "exam", "role": "primary", "row": 0, "col": 0, "fields": [

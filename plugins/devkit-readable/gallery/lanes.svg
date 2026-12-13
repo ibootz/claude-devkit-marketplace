@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 599" width="1080" height="599" style="font-family:var(--font-sans, &quot;Helvetica Neue&quot;,Helvetica,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" role="img"><metadata id="diagram-spec"><![CDATA[{
+ "title": "成绩复核流程",
+ "lanes": [
+  {
+   "id": "stu",
+   "title": "学员"
+  },
+  {
+   "id": "sys",
+   "title": "智测平台"
+  },
+  {
+   "id": "tch",
+   "title": "老师"
+  }
+ ],
+ "steps": [
+  {
+   "id": "apply",
+   "title": "申请复核",
+   "lane": "stu",
+   "col": 0,
+   "role": "start",
+   "shape": "pill"
+  },
+  {
+   "id": "check",
+   "title": "校验时限",
+   "desc": "成绩公布 7 天内",
+   "lane": "sys",
+   "col": 0,
+   "role": "primary"
+  },
+  {
+   "id": "assign",
+   "title": "派给阅卷老师",
+   "lane": "sys",
+   "col": 1,
+   "role": "primary"
+  },
+  {
+   "id": "review",
+   "title": "重新评阅",
+   "lane": "tch",
+   "col": 1,
+   "role": "manual"
+  },
+  {
+   "id": "notify",
+   "title": "通知结果",
+   "lane": "sys",
+   "col": 2,
+   "role": "primary"
+  },
+  {
+   "id": "done",
+   "title": "查看新成绩",
+   "lane": "stu",
+   "col": 2,
+   "role": "success",
+   "shape": "pill"
+  }
+ ],
+ "edges": [
+  {
+   "from": "apply",
+   "to": "check"
+  },
+  {
+   "from": "check",
+   "to": "assign"
+  },
+  {
+   "from": "assign",
+   "to": "review"
+  },
+  {
+   "from": "review",
+   "to": "notify"
+  },
+  {
+   "from": "notify",
+   "to": "done",
+   "accent": "success"
+  }
+ ],
+ "legend": [
+  {
+   "role": "start",
+   "label": "起点"
+  },
+  {
+   "role": "primary",
+   "label": "系统"
+  },
+  {
+   "role": "manual",
+   "label": "人工"
+  },
+  {
+   "role": "success",
+   "label": "结束"
+  }
+ ]
+}]]></metadata><defs></defs><rect width="100%" height="100%" style="fill:var(--background, #ffffff)"/><text x="28" y="46.2" font-size="28" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">成绩复核流程</text><path d="M28.00,98.40 C28.00,91.73 31.33,88.40 38.00,88.40 C372.67,88.40 707.33,88.40 1042.00,88.40 C1048.67,88.40 1052.00,91.73 1052.00,98.40 C1052.00,131.73 1052.00,165.07 1052.00,198.40 C1052.00,205.07 1048.67,208.40 1042.00,208.40 C707.33,208.40 372.67,208.40 38.00,208.40 C31.33,208.40 28.00,205.07 28.00,198.40 C28.00,165.07 28.00,131.73 28.00,98.40 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="126.4" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">学员</text><path d="M28.00,242.40 C28.00,235.73 31.33,232.40 38.00,232.40 C372.67,232.40 707.33,232.40 1042.00,232.40 C1048.67,232.40 1052.00,235.73 1052.00,242.40 C1052.00,282.13 1052.00,321.87 1052.00,361.60 C1052.00,368.27 1048.67,371.60 1042.00,371.60 C707.33,371.60 372.67,371.60 38.00,371.60 C31.33,371.60 28.00,368.27 28.00,361.60 C28.00,321.87 28.00,282.13 28.00,242.40 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="270.4" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">智测平台</text><path d="M28.00,405.60 C28.00,398.93 31.33,395.60 38.00,395.60 C372.67,395.60 707.33,395.60 1042.00,395.60 C1048.67,395.60 1052.00,398.93 1052.00,405.60 C1052.00,438.93 1052.00,472.27 1052.00,505.60 C1052.00,512.27 1048.67,515.60 1042.00,515.60 C707.33,515.60 372.67,515.60 38.00,515.60 C31.33,515.60 28.00,512.27 28.00,505.60 C28.00,472.27 28.00,438.93 28.00,405.60 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="52.0" y="433.6" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">老师</text><g class="edges"><path d="M328.00,184.40 C328.00,204.93 328.00,225.47 328.00,246.00" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M328.00,254.40 L321.56,240.40 L334.44,240.40 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M428.00,302.00 C457.87,302.00 487.73,302.00 517.60,302.00" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M526.00,302.00 L512.00,308.44 L512.00,295.56 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M628.00,338.00 C628.00,361.73 628.00,385.47 628.00,409.20" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M628.00,417.60 L621.56,403.60 L634.44,403.60 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M728.00,455.60 C794.67,455.60 861.33,455.60 928.00,455.60 C928.00,419.87 928.00,384.13 928.00,348.40" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M928.00,340.00 L934.44,354.00 L921.56,354.00 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M928.00,266.00 C928.00,242.27 928.00,218.53 928.00,194.80" style="fill:none;stroke:var(--chart-3, #0f766e)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M928.00,186.40 L934.44,200.40 L921.56,200.40 Z" style="fill:var(--chart-3, #0f766e);stroke:var(--chart-3, #0f766e)" stroke-width="2" stroke-linejoin="round"/></g><path d="M228.00,148.40 C228.00,128.52 244.12,112.40 264.00,112.40 C306.67,112.40 349.33,112.40 392.00,112.40 C411.88,112.40 428.00,128.52 428.00,148.40 C428.00,168.28 411.88,184.40 392.00,184.40 C349.33,184.40 306.67,184.40 264.00,184.40 C244.12,184.40 228.00,168.28 228.00,148.40 Z" style="fill:color-mix(in srgb, var(--chart-4, #ad560e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-4, #ad560e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="328.0" y="148.4" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">申请复核</text><path d="M828.00,148.40 C828.00,128.52 844.12,112.40 864.00,112.40 C906.67,112.40 949.33,112.40 992.00,112.40 C1011.88,112.40 1028.00,128.52 1028.00,148.40 C1028.00,168.28 1011.88,184.40 992.00,184.40 C949.33,184.40 906.67,184.40 864.00,184.40 C844.12,184.40 828.00,168.28 828.00,148.40 Z" style="fill:color-mix(in srgb, var(--chart-3, #0f766e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-3, #0f766e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="928.0" y="148.4" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">查看新成绩</text><path d="M228.00,266.40 C228.00,259.73 231.33,256.40 238.00,256.40 C298.00,256.40 358.00,256.40 418.00,256.40 C424.67,256.40 428.00,259.73 428.00,266.40 C428.00,290.13 428.00,313.87 428.00,337.60 C428.00,344.27 424.67,347.60 418.00,347.60 C358.00,347.60 298.00,347.60 238.00,347.60 C231.33,347.60 228.00,344.27 228.00,337.60 C228.00,313.87 228.00,290.13 228.00,266.40 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="328.0" y="287.4" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">校验时限</text><text x="328.0" y="318.0" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="middle" dominant-baseline="central" data-maxw="162">成绩公布 7 天内</text><path d="M528.00,276.00 C528.00,269.33 531.33,266.00 538.00,266.00 C598.00,266.00 658.00,266.00 718.00,266.00 C724.67,266.00 728.00,269.33 728.00,276.00 C728.00,293.33 728.00,310.67 728.00,328.00 C728.00,334.67 724.67,338.00 718.00,338.00 C658.00,338.00 598.00,338.00 538.00,338.00 C531.33,338.00 528.00,334.67 528.00,328.00 C528.00,310.67 528.00,293.33 528.00,276.00 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="628.0" y="302.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">派给阅卷老师</text><path d="M828.00,276.00 C828.00,269.33 831.33,266.00 838.00,266.00 C898.00,266.00 958.00,266.00 1018.00,266.00 C1024.67,266.00 1028.00,269.33 1028.00,276.00 C1028.00,293.33 1028.00,310.67 1028.00,328.00 C1028.00,334.67 1024.67,338.00 1018.00,338.00 C958.00,338.00 898.00,338.00 838.00,338.00 C831.33,338.00 828.00,334.67 828.00,328.00 C828.00,310.67 828.00,293.33 828.00,276.00 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="928.0" y="302.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">通知结果</text><path d="M528.00,429.60 C528.00,422.93 531.33,419.60 538.00,419.60 C598.00,419.60 658.00,419.60 718.00,419.60 C724.67,419.60 728.00,422.93 728.00,429.60 C728.00,446.93 728.00,464.27 728.00,481.60 C728.00,488.27 724.67,491.60 718.00,491.60 C658.00,491.60 598.00,491.60 538.00,491.60 C531.33,491.60 528.00,488.27 528.00,481.60 C528.00,464.27 528.00,446.93 528.00,429.60 Z" style="fill:color-mix(in srgb, var(--chart-5, #db2777) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-5, #db2777) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="628.0" y="455.6" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="162">重新评阅</text><text x="28" y="561.2" font-size="16" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">图例</text><path d="M80.00,556.60 C80.00,553.53 81.53,552.00 84.60,552.00 C89.53,552.00 94.47,552.00 99.40,552.00 C102.47,552.00 104.00,553.53 104.00,556.60 C104.00,559.67 104.00,562.73 104.00,565.80 C104.00,568.87 102.47,570.40 99.40,570.40 C94.47,570.40 89.53,570.40 84.60,570.40 C81.53,570.40 80.00,568.87 80.00,565.80 C80.00,562.73 80.00,559.67 80.00,556.60 Z" style="fill:color-mix(in srgb, var(--chart-4, #ad560e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-4, #ad560e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="112.0" y="561.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">起点</text><path d="M172.00,556.60 C172.00,553.53 173.53,552.00 176.60,552.00 C181.53,552.00 186.47,552.00 191.40,552.00 C194.47,552.00 196.00,553.53 196.00,556.60 C196.00,559.67 196.00,562.73 196.00,565.80 C196.00,568.87 194.47,570.40 191.40,570.40 C186.47,570.40 181.53,570.40 176.60,570.40 C173.53,570.40 172.00,568.87 172.00,565.80 C172.00,562.73 172.00,559.67 172.00,556.60 Z" style="fill:color-mix(in srgb, var(--primary, #36454f) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--primary, #36454f) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="204.0" y="561.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">系统</text><path d="M264.00,556.60 C264.00,553.53 265.53,552.00 268.60,552.00 C273.53,552.00 278.47,552.00 283.40,552.00 C286.47,552.00 288.00,553.53 288.00,556.60 C288.00,559.67 288.00,562.73 288.00,565.80 C288.00,568.87 286.47,570.40 283.40,570.40 C278.47,570.40 273.53,570.40 268.60,570.40 C265.53,570.40 264.00,568.87 264.00,565.80 C264.00,562.73 264.00,559.67 264.00,556.60 Z" style="fill:color-mix(in srgb, var(--chart-5, #db2777) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-5, #db2777) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="296.0" y="561.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">人工</text><path d="M356.00,556.60 C356.00,553.53 357.53,552.00 360.60,552.00 C365.53,552.00 370.47,552.00 375.40,552.00 C378.47,552.00 380.00,553.53 380.00,556.60 C380.00,559.67 380.00,562.73 380.00,565.80 C380.00,568.87 378.47,570.40 375.40,570.40 C370.47,570.40 365.53,570.40 360.60,570.40 C357.53,570.40 356.00,568.87 356.00,565.80 C356.00,562.73 356.00,559.67 356.00,556.60 Z" style="fill:color-mix(in srgb, var(--chart-3, #0f766e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-3, #0f766e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="388.0" y="561.2" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">结束</text></svg>

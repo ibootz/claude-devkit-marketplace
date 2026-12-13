@@ -62,7 +62,7 @@
 DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 ```
 
-起稿只带一页封面，其余各页写进 `#stage`，紧跟在封面之后。照 [`pages.md`](pages.md) 的页型抄结构改字：样式全在模板里，不写行内 `style`、不加 CSS、不改模板里的 `<script>`。
+起稿只带一页封面，其余各页写进 `#stage`，紧跟在封面之后。照 [`pages.md`](pages.md) 的页型抄结构改字：模板默认采用现代极简。用户指定风格时只调整 `:root` 令牌值。正文沿用模板类名，保留模板脚本和内联 SVG 的样式。
 
 写每页时：
 
@@ -87,7 +87,7 @@ DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 
 附页不受字数预算约束，只查内容是否超出页面。
 
-**配图**：4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，调 `devkit-readable:svg-diagram` 画（args 以「图型已定：<图型>」开头；mac 主题，与模板同一套配色），JSON、SVG 写进 `$TMPDIR/tech-doc-deck/<名>/figures/`，文件名 `<序号>-<主题>`；幻灯片出图的尺寸与字数要求见 `pages.md`「图页」。3～6 步的直线流程用模板的 `.steps`，不出图。
+**配图**：4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，调 `devkit-readable:svg-diagram` 画（args 以「图型已定：<图型>」开头；传 `--inline --tokens <简报 HTML>`，样式跟随模板令牌，内联 SVG），JSON、SVG 写进 `$TMPDIR/tech-doc-deck/<名>/figures/`，文件名 `<序号>-<主题>`；幻灯片出图的尺寸与字数要求见 `pages.md`「图页」。3～6 步的直线流程用模板的 `.steps`，不出图。
 
 **完成判据**：提纲里每一页都写成了 `<section class="slide">`；全文没有 `TODO:`。
 

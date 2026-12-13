@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 809 924" width="809" height="924" style="font-family:var(--font-sans, &quot;Helvetica Neue&quot;,Helvetica,&quot;PingFang SC&quot;,&quot;Hiragino Sans GB&quot;,&quot;Microsoft YaHei&quot;,sans-serif)" role="img"><metadata id="diagram-spec"><![CDATA[{
+ "title": "需求优先级",
+ "matrix": {
+  "x": {
+   "label": "投入",
+   "low": "小",
+   "high": "大"
+  },
+  "y": {
+   "label": "价值",
+   "low": "低",
+   "high": "高"
+  },
+  "quadrants": [
+   {
+    "title": "马上做",
+    "role": "success"
+   },
+   {
+    "title": "规划做"
+   },
+   {
+    "title": "顺手做"
+   },
+   {
+    "title": "不做",
+    "role": "warn"
+   }
+  ],
+  "items": [
+   {
+    "id": "a",
+    "title": "AI 预评分",
+    "role": "ai",
+    "x": 0.25,
+    "y": 0.72
+   },
+   {
+    "id": "b",
+    "title": "题库迁移",
+    "x": 0.78,
+    "y": 0.68
+   },
+   {
+    "id": "c",
+    "title": "导出 PDF",
+    "x": 0.22,
+    "y": 0.22
+   },
+   {
+    "id": "d",
+    "title": "自建图表引擎",
+    "x": 0.75,
+    "y": 0.2
+   }
+  ]
+ },
+ "legend": [
+  {
+   "role": "success",
+   "label": "优先"
+  },
+  {
+   "role": "warn",
+   "label": "放弃"
+  },
+  {
+   "role": "ai",
+   "label": "AI"
+  }
+ ]
+}]]></metadata><defs></defs><rect width="100%" height="100%" style="fill:var(--background, #ffffff)"/><text x="28" y="46.2" font-size="28" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">需求优先级</text><path d="M72.80,98.40 C72.80,91.73 76.13,88.40 82.80,88.40 C192.13,88.40 301.47,88.40 410.80,88.40 C417.47,88.40 420.80,91.73 420.80,98.40 C420.80,207.73 420.80,317.07 420.80,426.40 C420.80,433.07 417.47,436.40 410.80,436.40 C301.47,436.40 192.13,436.40 82.80,436.40 C76.13,436.40 72.80,433.07 72.80,426.40 C72.80,317.07 72.80,207.73 72.80,98.40 Z" style="fill:color-mix(in srgb, var(--chart-3, #0f766e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-3, #0f766e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="96.8" y="126.4" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="300">马上做</text><path d="M432.80,98.40 C432.80,91.73 436.13,88.40 442.80,88.40 C552.13,88.40 661.47,88.40 770.80,88.40 C777.47,88.40 780.80,91.73 780.80,98.40 C780.80,207.73 780.80,317.07 780.80,426.40 C780.80,433.07 777.47,436.40 770.80,436.40 C661.47,436.40 552.13,436.40 442.80,436.40 C436.13,436.40 432.80,433.07 432.80,426.40 C432.80,317.07 432.80,207.73 432.80,98.40 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="456.8" y="126.4" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="300">规划做</text><path d="M72.80,458.40 C72.80,451.73 76.13,448.40 82.80,448.40 C192.13,448.40 301.47,448.40 410.80,448.40 C417.47,448.40 420.80,451.73 420.80,458.40 C420.80,567.73 420.80,677.07 420.80,786.40 C420.80,793.07 417.47,796.40 410.80,796.40 C301.47,796.40 192.13,796.40 82.80,796.40 C76.13,796.40 72.80,793.07 72.80,786.40 C72.80,677.07 72.80,567.73 72.80,458.40 Z" style="fill:var(--muted, #f1f2f3);stroke:none"/><text x="96.8" y="486.4" font-size="20" font-weight="400" style="fill:var(--foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="300">顺手做</text><path d="M432.80,458.40 C432.80,451.73 436.13,448.40 442.80,448.40 C552.13,448.40 661.47,448.40 770.80,448.40 C777.47,448.40 780.80,451.73 780.80,458.40 C780.80,567.73 780.80,677.07 780.80,786.40 C780.80,793.07 777.47,796.40 770.80,796.40 C661.47,796.40 552.13,796.40 442.80,796.40 C436.13,796.40 432.80,793.07 432.80,786.40 C432.80,677.07 432.80,567.73 432.80,458.40 Z" style="fill:color-mix(in srgb, var(--destructive, #b42318) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--destructive, #b42318) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="456.8" y="486.4" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="start" dominant-baseline="central" data-maxw="300">不做</text><path d="M72.80,808.40 C305.33,808.40 537.87,808.40 770.40,808.40" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M778.80,808.40 L764.80,814.84 L764.80,801.96 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><path d="M60.80,796.40 C60.80,563.87 60.80,331.33 60.80,98.80" style="fill:none;stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M60.80,90.40 L67.24,104.40 L54.36,104.40 Z" style="fill:var(--muted-foreground, #64748b);stroke:var(--muted-foreground, #64748b)" stroke-width="2" stroke-linejoin="round"/><text x="72.8" y="827.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central">小</text><text x="766.8" y="827.6" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central">大</text><text x="426.8" y="827.6" font-size="16" font-weight="400" style="fill:var(--foreground, #36454f)" text-anchor="middle" dominant-baseline="central">投入</text><text x="39.2" y="796.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="start" dominant-baseline="central" transform="rotate(-90 39.2 796.4)">低</text><text x="39.2" y="102.4" font-size="16" style="fill:var(--muted-foreground, #64748b)" text-anchor="end" dominant-baseline="central" transform="rotate(-90 39.2 102.4)">高</text><text x="39.2" y="442.4" font-size="16" font-weight="400" style="fill:var(--foreground, #36454f)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 39.2 442.4)">价值</text><g class="edges"></g><path d="M172.56,260.64 C172.56,253.97 175.89,250.64 182.56,250.64 C227.39,250.64 272.21,250.64 317.04,250.64 C323.71,250.64 327.04,253.97 327.04,260.64 C327.04,277.97 327.04,295.31 327.04,312.64 C327.04,319.31 323.71,322.64 317.04,322.64 C272.21,322.64 227.39,322.64 182.56,322.64 C175.89,322.64 172.56,319.31 172.56,312.64 C172.56,295.31 172.56,277.97 172.56,260.64 Z" style="fill:color-mix(in srgb, var(--chart-1, #2563eb) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-1, #2563eb) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="249.8" y="286.6" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="116">AI 预评分</text><path d="M557.04,288.96 C557.04,282.29 560.37,278.96 567.04,278.96 C605.71,278.96 644.37,278.96 683.04,278.96 C689.71,278.96 693.04,282.29 693.04,288.96 C693.04,306.29 693.04,323.63 693.04,340.96 C693.04,347.63 689.71,350.96 683.04,350.96 C644.37,350.96 605.71,350.96 567.04,350.96 C560.37,350.96 557.04,347.63 557.04,340.96 C557.04,323.63 557.04,306.29 557.04,288.96 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="625.0" y="315.0" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="98">题库迁移</text><path d="M155.50,614.64 C155.50,607.97 158.83,604.64 165.50,604.64 C207.54,604.64 249.58,604.64 291.62,604.64 C298.29,604.64 301.62,607.97 301.62,614.64 C301.62,631.97 301.62,649.31 301.62,666.64 C301.62,673.31 298.29,676.64 291.62,676.64 C249.58,676.64 207.54,676.64 165.50,676.64 C158.83,676.64 155.50,673.31 155.50,666.64 C155.50,649.31 155.50,631.97 155.50,614.64 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="228.6" y="640.6" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="108">导出 PDF</text><path d="M513.80,628.80 C513.80,622.13 517.13,618.80 523.80,618.80 C577.13,618.80 630.47,618.80 683.80,618.80 C690.47,618.80 693.80,622.13 693.80,628.80 C693.80,646.13 693.80,663.47 693.80,680.80 C693.80,687.47 690.47,690.80 683.80,690.80 C630.47,690.80 577.13,690.80 523.80,690.80 C517.13,690.80 513.80,687.47 513.80,680.80 C513.80,663.47 513.80,646.13 513.80,628.80 Z" style="fill:var(--card, #ffffff);stroke:var(--border, #d3d3d3)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="603.8" y="654.8" font-size="20" font-weight="400" style="fill:var(--card-foreground, #36454f)" text-anchor="middle" dominant-baseline="central" data-maxw="142">自建图表引擎</text><text x="28" y="886.0" font-size="16" font-weight="400" style="fill:var(--foreground, #36454f)" dominant-baseline="central">图例</text><path d="M80.00,881.40 C80.00,878.33 81.53,876.80 84.60,876.80 C89.53,876.80 94.47,876.80 99.40,876.80 C102.47,876.80 104.00,878.33 104.00,881.40 C104.00,884.47 104.00,887.53 104.00,890.60 C104.00,893.67 102.47,895.20 99.40,895.20 C94.47,895.20 89.53,895.20 84.60,895.20 C81.53,895.20 80.00,893.67 80.00,890.60 C80.00,887.53 80.00,884.47 80.00,881.40 Z" style="fill:color-mix(in srgb, var(--chart-3, #0f766e) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-3, #0f766e) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="112.0" y="886.0" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">优先</text><path d="M172.00,881.40 C172.00,878.33 173.53,876.80 176.60,876.80 C181.53,876.80 186.47,876.80 191.40,876.80 C194.47,876.80 196.00,878.33 196.00,881.40 C196.00,884.47 196.00,887.53 196.00,890.60 C196.00,893.67 194.47,895.20 191.40,895.20 C186.47,895.20 181.53,895.20 176.60,895.20 C173.53,895.20 172.00,893.67 172.00,890.60 C172.00,887.53 172.00,884.47 172.00,881.40 Z" style="fill:color-mix(in srgb, var(--destructive, #b42318) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--destructive, #b42318) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="204.0" y="886.0" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">放弃</text><path d="M264.00,881.40 C264.00,878.33 265.53,876.80 268.60,876.80 C273.53,876.80 278.47,876.80 283.40,876.80 C286.47,876.80 288.00,878.33 288.00,881.40 C288.00,884.47 288.00,887.53 288.00,890.60 C288.00,893.67 286.47,895.20 283.40,895.20 C278.47,895.20 273.53,895.20 268.60,895.20 C265.53,895.20 264.00,893.67 264.00,890.60 C264.00,887.53 264.00,884.47 264.00,881.40 Z" style="fill:color-mix(in srgb, var(--chart-1, #2563eb) 12%, var(--card, #ffffff));stroke:color-mix(in srgb, var(--chart-1, #2563eb) 48%, var(--card, #ffffff))" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><text x="296.0" y="886.0" font-size="16" style="fill:var(--muted-foreground, #64748b)" dominant-baseline="central">AI</text></svg>

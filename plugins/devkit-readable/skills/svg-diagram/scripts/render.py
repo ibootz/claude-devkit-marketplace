@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Render a diagram spec (JSON) to a themed SVG. Standard library only.
+"""Render a diagram spec (JSON) to an SVG using document design tokens.
 
 Usage:
     python3 render.py spec.json -o out.svg            # render; lint findings go to stderr
-    python3 render.py spec.json -o out.svg --theme brutal   # override the spec's theme
+    python3 render.py spec.json -o out.svg --tokens page.html
     python3 render.py --extract out.svg               # print the spec embedded in a rendered SVG
-    python3 render.py --themes                        # list theme names
 
 Exit codes: 0 ok, 1 bad input, 2 rendered but lint found problems (read stderr, fix the spec, re-run).
 Windows: replace python3 with python or py -3.
@@ -13,18 +12,108 @@ Windows: replace python3 with python or py -3.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import math
 import re
 import sys
-import zlib
 from pathlib import Path
 
 from outline import snap_ends
 
 HERE = Path(__file__).resolve().parent
-THEMES = json.loads((HERE.parent / "themes" / "themes.json").read_text(encoding="utf-8"))
+DEFAULT_TOKENS = json.loads((HERE.parent / "tokens" / "default.json").read_text(encoding="utf-8"))
+ROLE_TOKENS = {
+    "plain": "--border", "primary": "--primary", "ai": "--chart-1", "platform": "--chart-2",
+    "success": "--chart-3", "start": "--chart-4", "warn": "--destructive",
+    "manual": "--chart-5", "data": "--muted-foreground", "external": "--border",
+}
+LAYOUT = {
+    "canvas_pad": 28, "title_gap": 24, "diagram_title_size": 28, "title_size": 20,
+    "desc_size": 16, "zone_title_size": 20, "label_size": 16, "card_pad_x": 20,
+    "card_pad_y": 18, "desc_gap": 6, "card_min_h": 72, "col_min": 200, "col_max": 300,
+    "gap_x": 40, "gutter": 200, "zone_pad": 24, "zone_gap": 24, "grid_gap_x": 100,
+    "grid_gap_y": 80, "section_gap": 36,
+}
+CARD = {"stroke_width": 1, "dash": "8 9", "dash_width": 1.5, "radius_ratio": 0.25}
+EDGE = {"width": 2, "head": 14, "dash": "8 10"}
+DEPRECATED = "theme 已废弃，样式跟随令牌"
+
+
+def read_tokens(path: Path | None) -> dict:
+    """Return overrides only so rasterizing with a partial file preserves other SVG fallbacks."""
+    if not path:
+        return {}
+    text = path.read_text(encoding="utf-8-sig")
+    if path.suffix.lower() == ".json" or text.lstrip().startswith("{"):
+        raw = json.loads(text)
+        if not isinstance(raw, dict):
+            raise SpecError("expected a JSON object of token values")
+    else:
+        styles = re.findall(r"<style\b[^>]*>(.*?)</style\s*>", text, re.S | re.I)
+        css = re.sub(r"/\*.*?\*/", "", "\n".join(styles) if styles else text, flags=re.S)
+        raw = {}
+        for block in re.findall(r":root\s*\{([^{}]*)\}", css):
+            for key, value in re.findall(r"(?:^|;)\s*(--[\w-]+)\s*:\s*([^;]+)", block):
+                raw[key] = re.sub(r"\s*!important\s*$", "", value.strip(), flags=re.I)
+
+    def resolve(name, seen=()):
+        if name in seen:
+            raise SpecError(f"cyclic token reference {name}")
+        value = str(raw.get(name, DEFAULT_TOKENS.get(name, ""))).strip()
+        if not value or re.search(r"[;{}<>]", value):
+            raise SpecError(f"invalid token value for {name}")
+
+        def substitute(match):
+            ref, fallback = match.groups()
+            if ref not in raw and fallback is not None:
+                return fallback
+            return resolve(ref, seen + (name,))
+
+        return re.sub(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^()]+))?\)", substitute, value)
+
+    return {k: resolve(k) for k in DEFAULT_TOKENS if k in raw}
+
+
+def radius_px(value):
+    """Resolve CSS lengths using a 16px root size for em/rem values."""
+    m = re.fullmatch(r"\s*(\d*\.?\d+)\s*(px|rem|em)?\s*", str(value))
+    if not m:
+        raise SpecError(f"unsupported --radius {value!r}, use a nonnegative px, rem, em or unitless length")
+    return float(m[1]) * (16 if m[2] in ("rem", "em") else 1)
+
+
+def drawing_config(values):
+    def var(name):
+        return f"var(--{name}, {html.escape(str(values['--' + name]))})"
+
+    radius = radius_px(values["--radius"])
+    card, fg, muted = var("card"), var("foreground"), var("muted-foreground")
+    roles = {}
+    for role, token in ROLE_TOKENS.items():
+        base = var(token[2:])
+        neutral = role in ("plain", "external")
+        roles[role] = {
+            "fill": card if neutral else f"color-mix(in srgb, {base} 12%, {card})",
+            "stroke": base if neutral else f"color-mix(in srgb, {base} 48%, {card})",
+            "accent": base, "text": var("card-foreground"), "desc": muted,
+            "dashed": role == "external",
+        }
+    return {
+        "bg": var("background"), "layout": LAYOUT, "roles": roles,
+        "card": {**CARD, "radius": radius},
+        "zone": {"fill": var("muted"), "stroke": "none", "radius": radius,
+                 "radius_ratio": 0.25, "dash_stroke": muted},
+        "edge": {**EDGE, "color": muted}, "edge_label": {"text": muted},
+        "text": {"title": fg, "desc": muted, "zone": fg, "accent": var("primary")},
+        "code": {"bg": var("muted"), "stroke": var("border"), "text": fg,
+                 "comment": muted, "radius": radius},
+        "font": {"family": var("font-sans"), "code": var("font-mono"), "latin_w": 0.62,
+                 "title_weight": 400, "zone_weight": 400, "diagram_title_weight": 400},
+    }
+
+
 META_RE = re.compile(r'<metadata id="diagram-spec"><!\[CDATA\[(.*?)\]\]></metadata>', re.S)
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -318,13 +407,13 @@ def top_offset(spec, th):
     if spec.get("title"):
         y += L["diagram_title_size"] * 1.3
     if spec.get("subtitle"):
-        y += L["desc_size"] * 1.6 + (th["title_rule"] + 10 if th.get("title_rule") else 0)
+        y += L["desc_size"] * 1.6
     return y + (L["title_gap"] if spec.get("title") else 0)
 
 
 # ---------------------------------------------------------------- edge routing
 DETOUR_GAP = 20  # px between a detouring edge and the cards it goes around; draw_edges passes half the
-# theme's zone_pad instead, so a detour runs between card and zone border rather than on the border
+# configured zone_pad instead, so a detour runs between card and zone border rather than on the border
 
 
 def _route_candidates(a: Box, b: Box, mode: str, blockers: list, gap: float = DETOUR_GAP) -> list[list[tuple[float, float]]]:
@@ -396,10 +485,7 @@ def seg_hits_box(p, q, box: Box, pad=2) -> bool:
 
 
 # ---------------------------------------------------------------- geometry
-# A shape is a list of cubic segments (p0, c1, c2, p3). Crisp themes print it as one path. Themes with
-# "rough" redraw every segment twice with small seeded offsets and fill one wobbly outline -- the way
-# Excalidraw's hand-drawn export draws -- so the wobble is real geometry, not a filter, and the same
-# spec always produces byte-identical SVG.
+# Shapes use cubic segments (p0, c1, c2, p3).
 K_QUAD = 2 / 3      # Excalidraw's corner: a quadratic curve through the corner point
 K_CIRCLE = 0.5523   # quarter circle, for pill ends
 
@@ -456,7 +542,7 @@ def ellipse_segs(cx, cy, rx, ry):
 
 
 def corner_radius(spec, w, h):
-    """`radius` is a fixed radius, or the cap when `radius_ratio` is set (Excalidraw: 25% of the short side, at most 32)."""
+    """Cap the token radius at the configured fraction of the short side."""
     r = spec.get("radius", 0)
     ratio = spec.get("radius_ratio")
     return min(r, ratio * min(w, h)) if ratio else r
@@ -467,60 +553,11 @@ def seg_path(segs, closed=True):
     return d + (" Z" if closed else "")
 
 
-class Rnd:
-    """xorshift32 seeded from the element key with crc32, so re-renders are deterministic."""
-
-    def __init__(self, key: str):
-        self.s = zlib.crc32(key.encode("utf-8")) or 1
-
-    def __call__(self) -> float:
-        s = self.s
-        s ^= (s << 13) & 0xFFFFFFFF
-        s ^= s >> 17
-        s ^= (s << 5) & 0xFFFFFFFF
-        self.s = s
-        return s / 4294967296
-
-    def jit(self, p, a):
-        return (p[0] + (self() * 2 - 1) * a, p[1] + (self() * 2 - 1) * a)
-
-
-def _rough_pass(segs, rnd, amp, ends):
-    out = []
-    for p0, c1, c2, p3 in segs:
-        a = min(amp, _dist(p0, p3) / 20 + 0.5)  # short segments (corners, arrowheads) wobble less
-        out.append(f"M{_p(rnd.jit(p0, a * ends))} C{_p(rnd.jit(c1, a))} {_p(rnd.jit(c2, a))} {_p(rnd.jit(p3, a * ends))}")
-    return " ".join(out)
-
-
-def _rough_fill(segs, rnd, amp):
-    d = "M" + _p(segs[0][0])
-    for p0, c1, c2, p3 in segs:
-        a = min(amp * 2, _dist(p0, p3) / 12 + 0.5)
-        d += f" C{_p(rnd.jit(c1, a))} {_p(rnd.jit(c2, a))} {_p(p3)}"
-    return d + " Z"
-
-
-def draw_shape(segs, th, key, fill="none", stroke="none", sw=1.0, dash=None, closed=True, opacity=None, ends=0.0):
-    """One shape, crisp or rough. `ends` > 0 also wobbles segment end points (open lines)."""
-    op = f' opacity="{opacity}"' if opacity is not None else ""
+def draw_shape(segs, th, key, fill="none", stroke="none", sw=1.0, dash=None, closed=True):
+    """Draw one shape with deterministic geometry."""
     da = f' stroke-dasharray="{dash}"' if dash else ""
-    has_stroke = stroke not in (None, "none")
-    R = th.get("rough")
-    if not R:
-        st = f' stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round" stroke-linecap="round"' if has_stroke else ""
-        return f'<path d="{seg_path(segs, closed)}" fill="{fill if closed else "none"}"{st}{da}{op}/>'
-    rnd, amp = Rnd(key), R.get("amp", 2)
-    parts = []
-    if closed and fill not in (None, "none"):
-        parts.append(f'<path d="{_rough_fill(segs, rnd, amp)}" fill="{fill}"/>')
-    if has_stroke:
-        d = _rough_pass(segs, rnd, amp, ends)
-        if not dash:  # dashed strokes get one pass, like Excalidraw; two would fill the gaps
-            d += " " + _rough_pass(segs, rnd, amp, ends)
-        parts.append(f'<path d="{d}" fill="none" stroke="{stroke}" stroke-width="{sw}" stroke-linecap="round"{da}/>')
-    s = "".join(parts)
-    return f"<g{op}>{s}</g>" if op else s
+    st = f' stroke-width="{sw}" stroke-linejoin="round" stroke-linecap="round"' if stroke not in (None, "none") else ""
+    return f'<path d="{seg_path(segs, closed)}" style="fill:{fill if closed else "none"};stroke:{stroke or "none"}"{st}{da}/>'
 
 
 def arrow_head(tip, frm, th, color, sw, key):
@@ -532,10 +569,7 @@ def arrow_head(tip, frm, th, color, sw, key):
     ux, uy = (tip[0] - frm[0]) / d, (tip[1] - frm[1]) / d
     bx, by = tip[0] - ux * length, tip[1] - uy * length
     b1, b2 = (bx - uy * half, by + ux * half), (bx + uy * half, by - ux * half)
-    if th.get("rough"):
-        segs = [line_seg(tip, b1), line_seg(b1, b2), line_seg(b2, tip)]
-        return draw_shape(segs, th, key, fill=color, stroke=color, sw=sw, ends=0.4)
-    return f'<path d="M{_p(tip)} L{_p(b1)} L{_p(b2)} Z" fill="{color}" stroke="{color}" stroke-width="{sw}" stroke-linejoin="round"/>'
+    return f'<path d="M{_p(tip)} L{_p(b1)} L{_p(b2)} Z" style="fill:{color};stroke:{color}" stroke-width="{sw}" stroke-linejoin="round"/>'
 
 
 def draw_arrow(pts, th, color, width, key, dashed=False, both=False):
@@ -553,7 +587,7 @@ def draw_arrow(pts, th, color, width, key, dashed=False, both=False):
         line[0] = _towards(line[0], line[1], head * 0.6)
     segs = [line_seg(p, q) for p, q in zip(line, line[1:]) if _dist(p, q) > 0.01]
     dash = E.get("dash", "8 8") if dashed else None
-    out = draw_shape(segs, th, key, stroke=color, sw=width, dash=dash, closed=False, ends=0.6) if segs else ""
+    out = draw_shape(segs, th, key, stroke=color, sw=width, dash=dash, closed=False) if segs else ""
     out += arrow_head(pts[-1], pts[-2], th, color, width, key + ">")
     if both:
         out += arrow_head(pts[0], pts[1], th, color, width, key + "<")
@@ -566,7 +600,7 @@ def draw_sequence(spec, th, boxes, bottom, findings):
     E, L = th["edge"], th["layout"]
     body, labels = [], []
     for b in boxes.values():
-        body.append(f'<path d="M{b.cx:.1f},{b.b:.1f} L{b.cx:.1f},{bottom:.1f}" stroke="{th["zone"].get("dash_stroke", E["color"])}" stroke-width="1" stroke-dasharray="4 4" fill="none"/>')
+        body.append(f'<path d="M{b.cx:.1f},{b.b:.1f} L{b.cx:.1f},{bottom:.1f}" style="stroke:{th["zone"]["dash_stroke"]}" stroke-width="1" stroke-dasharray="4 4" fill="none"/>')
     if not boxes:
         return body, labels, []
     step = L["grid_gap_y"] * 0.8
@@ -594,13 +628,13 @@ def draw_sequence(spec, th, boxes, bottom, findings):
             num = f'{i + 1}. ' if spec.get("numbered", True) else ""
             text = num + m["label"]
             ly = y - ls * 0.95 if a is not b else y
-            labels.append(f'<text x="{lx:.1f}" y="{ly:.1f}" font-size="{ls}" fill="{th["edge_label"]["text"]}" text-anchor="{anchor}" dominant-baseline="central" stroke="{th["bg"]}" stroke-width="5" stroke-linejoin="round" paint-order="stroke">{esc(text)}</text>')
+            labels.append(f'<text x="{lx:.1f}" y="{ly:.1f}" font-size="{ls}" style="fill:{th["edge_label"]["text"]};stroke:{th["bg"]}" text-anchor="{anchor}" dominant-baseline="central" stroke-width="5" stroke-linejoin="round" paint-order="stroke">{esc(text)}</text>')
             if a is not b and text_w(text, ls, th["font"]["latin_w"]) > abs(b.cx - a.cx) - 12:
                 findings.append(f"message label {text!r} is wider than the gap between its lifelines; shorten it or raise col_width")
         # desc: the technical detail (endpoint, table, field) in the secondary color under the arrow
         dy = y + dsz * 0.95 if a is not b else y + ls * 1.25
         for line in dl:
-            labels.append(f'<text x="{lx:.1f}" y="{dy:.1f}" font-size="{dsz}" fill="{th["text"]["desc"]}" text-anchor="{anchor}" dominant-baseline="central" stroke="{th["bg"]}" stroke-width="5" stroke-linejoin="round" paint-order="stroke">{esc(line)}</text>')
+            labels.append(f'<text x="{lx:.1f}" y="{dy:.1f}" font-size="{dsz}" style="fill:{th["text"]["desc"]};stroke:{th["bg"]}" text-anchor="{anchor}" dominant-baseline="central" stroke-width="5" stroke-linejoin="round" paint-order="stroke">{esc(line)}</text>')
             dy += dsz * 1.4
         y += step + extra
     return body, labels, []
@@ -620,7 +654,7 @@ def shape_segs(n, b: Box, th):
     C = th["card"]
     if shape == "diamond":
         pts = [(b.cx, b.y), (b.r, b.cy), (b.cx, b.b), (b.x, b.cy)]
-        cut = _dist(pts[0], pts[1]) * 0.25 if C.get("radius_ratio") else C.get("radius", 0) * 1.2
+        cut = min(_dist(pts[0], pts[1]) * 0.25, C.get("radius", 0) * 1.2)
         return round_poly(pts, cut)
     if shape == "pill":
         return rect_segs(b.x, b.y, b.w, b.h, b.h / 2, K_CIRCLE)
@@ -641,34 +675,18 @@ def draw_node(n, b: Box, th, findings):
     dashed = n.get("dashed") or st.get("dashed")
     C = th["card"]
     sw = C.get("dash_width", C["stroke_width"]) if dashed else C["stroke_width"]
-    sw = st.get("stroke_width", sw)  # roles told apart by line weight (ligne)
+    sw = st.get("stroke_width", sw)
     dash = st.get("dash") or (C.get("dash", "8 9") if dashed else None)
-    bare = n.get("shape") == "text"  # free text: no outline, no shadow
+    bare = n.get("shape") == "text"  # free text: no outline
     back, parts = [], []
-    shadow = th.get("shadow", {})
-    kind = shadow.get("kind")
     key = f"node:{n['id']}"
-    # back layer: offset shadow (mac: faint, brutal: solid) or isometric side face
-    if kind == "offset" and not dashed and not bare:
-        sb = Box("", b.x + shadow.get("dx", 0), b.y + shadow.get("dy", 0), b.w, b.h)
-        back.append(draw_shape(shape_segs(n, sb, th), th, key + ":sh", fill=shadow["color"], opacity=shadow.get("opacity", 1)))
-    if kind == "extrude" and not dashed and n.get("shape", "card") == "card":
-        d = shadow["depth"]
-        side = st.get("side", shadow.get("color", "#d1d1d6"))
-        pts = [(b.r, b.y + 4), (b.r + d, b.y + 4 + d), (b.r + d, b.b + d), (b.x + 4 + d, b.b + d), (b.x + 4, b.b), (b.r, b.b)]
-        back.append(draw_shape(round_poly(pts, 0), th, key + ":side", fill=side, stroke=st["stroke"], sw=sw))
     if not bare:
         parts.append(draw_shape(shape_segs(n, b, th), th, key, fill=st["fill"], stroke=st.get("stroke"), sw=sw, dash=dash))
-    if C.get("accent_bar") and not dashed and not bare:  # swiss
-        parts.append(f'<rect x="{b.x:.1f}" y="{b.y:.1f}" width="{C["accent_bar"]}" height="{b.h:.1f}" fill="{st.get("accent", st["stroke"])}"/>')
     # text
     tl, dl = n.get("_lines", ([n.get("title", "")], []))
     ts, ds = L["title_size"], L["desc_size"]
     block = len(tl) * ts * 1.3 + ((L["desc_gap"] + len(dl) * ds * 1.45) if dl else 0)
-    align = C.get("text_align", "middle")
-    if n.get("shape") in ("diamond", "pill", "text") + ROUND_SHAPES:
-        align = "middle"
-    tx = b.cx if align == "middle" else b.x + L["card_pad_x"] + (C.get("accent_bar") or 0)
+    align, tx = "middle", b.cx
     maxw = b.w - 2 * L["card_pad_x"] + 2
     if n.get("shape") == "diamond":
         maxw = b.w * 0.62 + 4
@@ -690,7 +708,7 @@ def draw_node(n, b: Box, th, findings):
     for line in tl:
         y += ts * 1.3 / 2
         parts.append(
-            f'<text x="{tx:.1f}" y="{y:.1f}" font-size="{ts}" font-weight="{F["title_weight"]}" fill="{tcol}" '
+            f'<text x="{tx:.1f}" y="{y:.1f}" font-size="{ts}" font-weight="{F["title_weight"]}" style="fill:{tcol}" '
             f'text-anchor="{align}" dominant-baseline="central" data-maxw="{maxw:.0f}">{esc(line)}</text>')
         y += ts * 1.3 / 2
     if dl:
@@ -698,7 +716,7 @@ def draw_node(n, b: Box, th, findings):
         for line in dl:
             y += ds * 1.45 / 2
             parts.append(
-                f'<text x="{tx:.1f}" y="{y:.1f}" font-size="{ds}" fill="{dcol}" text-anchor="{align}" '
+                f'<text x="{tx:.1f}" y="{y:.1f}" font-size="{ds}" style="fill:{dcol}" text-anchor="{align}" '
                 f'dominant-baseline="central" data-maxw="{maxw:.0f}">{esc(line)}</text>')
             y += ds * 1.45 / 2
     return "".join(back), "".join(parts)
@@ -709,30 +727,21 @@ def draw_zone(zb: Box, th):
     parts = []
     dashed = z.get("dashed")
     key = f"zone:{zb.id}"
-    if Z.get("style") == "rule":  # swiss: heavy top rule, no box
-        parts.append(f'<rect x="{zb.x}" y="{zb.y}" width="{zb.w}" height="{Z["rule"]}" fill="{Z["stroke"]}"/>')
+    segs = rect_segs(zb.x, zb.y, zb.w, zb.h, corner_radius(Z, zb.w, zb.h))
+    if dashed:
+        parts.append(draw_shape(segs, th, key, stroke=Z["dash_stroke"], sw=1.5, dash="8 9"))
     else:
-        segs = rect_segs(zb.x, zb.y, zb.w, zb.h, corner_radius(Z, zb.w, zb.h))
-        if dashed:
-            parts.append(draw_shape(segs, th, key, stroke=Z.get("dash_stroke", "#aeaeb2"), sw=1.5, dash="8 9"))
-        else:
-            parts.append(draw_shape(segs, th, key, fill=Z["fill"], stroke=Z.get("stroke"), sw=Z.get("stroke_width", 1)))
+        parts.append(draw_shape(segs, th, key, fill=Z["fill"], stroke=Z["stroke"], sw=1))
     ts = L["zone_title_size"]
     tx, ty = zb.x + L["zone_pad"], zb.y + L["zone_pad"] + ts * 0.7
-    if Z.get("style") == "rule":
-        ty = zb.y + Z["rule"] + L["zone_pad"] * 0.5 + ts * 0.7
-    if Z.get("highlight") and z.get("title"):  # sketchnote: marker swipe behind the title
-        w = text_w(z["title"], ts, th["font"]["latin_w"]) + 12
-        hl = draw_shape(rect_segs(tx - 6, ty - ts * 0.55, w, ts * 1.1, 3), th, key + ":hl", fill=Z["highlight"])
-        parts.append(f'<g transform="rotate(-1 {tx:.1f} {ty:.1f})">{hl}</g>')
     if z.get("title"):
-        parts.append(f'<text x="{tx:.1f}" y="{ty:.1f}" font-size="{ts}" font-weight="{th["font"]["zone_weight"]}" fill="{th["text"]["zone"]}" dominant-baseline="central">{esc(z["title"])}</text>')
+        parts.append(f'<text x="{tx:.1f}" y="{ty:.1f}" font-size="{ts}" font-weight="{th["font"]["zone_weight"]}" style="fill:{th["text"]["zone"]}" dominant-baseline="central">{esc(z["title"])}</text>')
     if z.get("desc") and not z.get("_grid"):
         maxw = L["gutter"] - L["zone_pad"] - 8
         y = ty + ts * 0.9
         for line in wrap(z["desc"], L["desc_size"], th["font"]["latin_w"], maxw):
             y += L["desc_size"] * 1.45 / 2
-            parts.append(f'<text x="{tx:.1f}" y="{y:.1f}" font-size="{L["desc_size"]}" fill="{th["text"]["desc"]}" dominant-baseline="central" data-maxw="{maxw:.0f}">{esc(line)}</text>')
+            parts.append(f'<text x="{tx:.1f}" y="{y:.1f}" font-size="{L["desc_size"]}" style="fill:{th["text"]["desc"]}" dominant-baseline="central" data-maxw="{maxw:.0f}">{esc(line)}</text>')
             y += L["desc_size"] * 1.45 / 2
     return "".join(parts)
 
@@ -744,7 +753,7 @@ def zone_title_boxes(zboxes, th) -> list:
     for zb in zboxes:
         if not zb.zone.get("title"):
             continue
-        ty = zb.y + (Z["rule"] + L["zone_pad"] * 0.5 if Z.get("style") == "rule" else L["zone_pad"]) + ts * 0.7
+        ty = zb.y + L["zone_pad"] + ts * 0.7
         out.append(Box(f"title:{zb.id}", zb.x + L["zone_pad"] - 4, ty - ts * 0.65, text_w(zb.zone["title"], ts, th["font"]["latin_w"]) + 8, ts * 1.3))
     return out
 
@@ -784,14 +793,13 @@ def draw_edges(spec, th, boxes, mode, findings, avoid=(), extent=None):
         col = E["color"]
         if e.get("accent"):
             col = role_style(th, e["accent"] if isinstance(e["accent"], str) else "primary", findings, f"edge {i}").get("accent", E["color"])
-        width = E["width"] * (1.5 if e.get("accent") and E.get("accent_wider") else 1)
+        width = E["width"]
         body.append(draw_arrow(pts, th, col, width, f"edge:{e['from']}>{e['to']}:{i}", dashed=e.get("dashed"), both=e.get("both")))
         if e.get("label"):
             segs = sorted(zip(pts, pts[1:]), key=lambda s: -(abs(s[0][0] - s[1][0]) + abs(s[0][1] - s[1][1])))
             ls = th["layout"]["label_size"]
             tw = text_w(e["label"], ls, th["font"]["latin_w"])
-            chip = Lb.get("style") == "chip"
-            w, h = tw + (16 if chip else 12), ls * (1.7 if chip else 1.5)
+            w, h = tw + 12, ls * 1.5
             # on the line at a segment midpoint, longest segment first; then beside the line (a detour runs
             # close to the cards it goes round, leaving no room on it); else on the longest segment
             spots = [((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in segs]
@@ -815,11 +823,8 @@ def draw_edges(spec, th, boxes, mode, findings, avoid=(), extent=None):
                 if seg_hits_box((lb.x, lb.y), (lb.r, lb.b), ob, pad=0):
                     findings.append(f"label {e['label']!r} overlaps another label")
             label_boxes.append(lb)
-            if chip:
-                labels.append(f'<rect x="{lb.x:.1f}" y="{lb.y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{Lb.get("radius", 4)}" fill="{Lb["fill"]}" stroke="{Lb.get("stroke", Lb["fill"])}" stroke-width="1"/>')
-            else:
-                holes.append(f'<rect x="{lb.x:.1f}" y="{lb.y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="4" fill="#000"/>')
-            labels.append(f'<text x="{mx:.1f}" y="{my:.1f}" font-size="{ls}" fill="{Lb["text"]}" text-anchor="middle" dominant-baseline="central">{esc(e["label"])}</text>')
+            holes.append(f'<rect x="{lb.x:.1f}" y="{lb.y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="4" fill="black"/>')
+            labels.append(f'<text x="{mx:.1f}" y="{my:.1f}" font-size="{ls}" style="fill:{Lb["text"]}" text-anchor="middle" dominant-baseline="central">{esc(e["label"])}</text>')
     return body, labels, holes
 
 
@@ -831,7 +836,7 @@ def draw_legend(spec, th, x, y, findings):
     ls = L["label_size"]
     latin = th["font"]["latin_w"]
     my = y + ls * 0.6
-    parts = [f'<text x="{x}" y="{my:.1f}" font-size="{ls}" font-weight="{th["font"]["zone_weight"]}" fill="{th["text"]["zone"]}" dominant-baseline="central">图例</text>']
+    parts = [f'<text x="{x}" y="{my:.1f}" font-size="{ls}" font-weight="{th["font"]["zone_weight"]}" style="fill:{th["text"]["zone"]}" dominant-baseline="central">图例</text>']
     cx = x + text_w("图例", ls, latin) + 20
     sw_w, sw_h = ls * 1.5, ls * 1.15
     for k, it in enumerate(items):
@@ -845,7 +850,7 @@ def draw_legend(spec, th, x, y, findings):
             segs = rect_segs(cx, my - sw_h / 2, sw_w, sw_h, min(corner_radius(th["card"], sw_w, sw_h), 6))
             parts.append(draw_shape(segs, th, f"legend:{k}", fill=st["fill"], stroke=stroke, sw=min(st.get("stroke_width", 1), 2.5), dash=dash))
             cx += sw_w + 8
-        parts.append(f'<text x="{cx:.1f}" y="{my:.1f}" font-size="{ls}" fill="{th["text"]["desc"]}" dominant-baseline="central">{esc(it["label"])}</text>')
+        parts.append(f'<text x="{cx:.1f}" y="{my:.1f}" font-size="{ls}" style="fill:{th["text"]["desc"]}" dominant-baseline="central">{esc(it["label"])}</text>')
         cx += text_w(it["label"], ls, latin) + 28
     return "".join(parts), cx
 
@@ -860,17 +865,14 @@ def draw_code(spec, th, x, y):
     for k, blk in enumerate(blocks):
         lines = [blk["title"]] + blk.get("lines", []) if blk.get("title") else blk.get("lines", [])
         w = max(text_w(l, size, 0.6) for l in lines) + 40
-        h = len(lines) * size * 1.5 + (44 if C.get("dots") else 30)
+        h = len(lines) * size * 1.5 + 30
         r = min(C["radius"], 0.25 * min(w, h))
         parts.append(draw_shape(rect_segs(x, y, w, h, r), th, f"code:{k}", fill=C["bg"], stroke=C["stroke"], sw=1))
-        if C.get("dots"):
-            for i, c in enumerate(("#ff5f57", "#febc2e", "#28c840")):
-                parts.append(f'<circle cx="{x + 18 + i * 15}" cy="{y + 16}" r="4.5" fill="{c}"/>')
-        ty = y + (30 if C.get("dots") else 15)
+        ty = y + 15
         for i, l in enumerate(lines):
             ty += size * 1.5 / 2
             col = C["comment"] if (i == 0 and blk.get("title")) or l.lstrip().startswith(("//", "#", "--")) else C["text"]
-            parts.append(f'<text x="{x + 20}" y="{ty:.1f}" font-size="{size}" fill="{col}" font-family="{esc(th["font"]["code"])}" dominant-baseline="central" xml:space="preserve">{esc(l)}</text>')
+            parts.append(f'<text x="{x + 20}" y="{ty:.1f}" font-size="{size}" style="fill:{col};font-family:{th["font"]["code"]}" dominant-baseline="central" xml:space="preserve">{esc(l)}</text>')
             ty += size * 1.5 / 2
         right = max(right, x + w)
         y += h + L["zone_gap"]
@@ -903,12 +905,13 @@ def _strip_lines(o):
             _strip_lines(v)
 
 
-def render(spec: dict, theme_name: str | None = None) -> tuple[str, list[str]]:
+def render(spec: dict, tokens: dict | None = None, inline: bool = False) -> tuple[str, list[str]]:
     findings: list[str] = []
-    name = theme_name or spec.get("theme") or "mac"
-    if name not in THEMES:
-        raise SpecError(f"unknown theme {name!r}; known: {', '.join(THEMES)}")
-    th = THEMES[name]
+    values = dict(DEFAULT_TOKENS)
+    values.update(tokens or {})
+    th = drawing_config(values)
+    if "theme" in spec:
+        findings.append(DEPRECATED)
     L, F = th["layout"], th["font"]
     present = [k for k in LAYOUT_KEYS if spec.get(k)]
     if len(present) > 1:
@@ -971,12 +974,10 @@ def render(spec: dict, theme_name: str | None = None) -> tuple[str, list[str]]:
     title_svg = ""
     if spec.get("title"):
         ty = pad + L["diagram_title_size"] * 0.65
-        title_svg += f'<text x="{pad}" y="{ty:.1f}" font-size="{L["diagram_title_size"]}" font-weight="{F["diagram_title_weight"]}" fill="{th["text"]["title"]}" dominant-baseline="central" font-family="{esc(F.get("display", F["family"]))}">{esc(spec["title"])}</text>'
-        if th.get("title_rule"):
-            title_svg += f'<rect x="{pad}" y="{ty + L["diagram_title_size"] * 0.75:.1f}" width="56" height="{th["title_rule"]}" fill="{th["text"].get("accent", th["text"]["title"])}"/>'
+        title_svg += f'<text x="{pad}" y="{ty:.1f}" font-size="{L["diagram_title_size"]}" font-weight="{F["diagram_title_weight"]}" style="fill:{th["text"]["title"]}" dominant-baseline="central">{esc(spec["title"])}</text>'
     if spec.get("subtitle"):
-        sy = pad + L["diagram_title_size"] * 1.3 + L["desc_size"] * 0.8 + (th["title_rule"] + 10 if th.get("title_rule") else 0)
-        title_svg += f'<text x="{pad}" y="{sy:.1f}" font-size="{L["desc_size"]}" fill="{th["text"]["desc"]}" dominant-baseline="central">{esc(spec["subtitle"])}</text>'
+        sy = pad + L["diagram_title_size"] * 1.3 + L["desc_size"] * 0.8
+        title_svg += f'<text x="{pad}" y="{sy:.1f}" font-size="{L["desc_size"]}" style="fill:{th["text"]["desc"]}" dominant-baseline="central">{esc(spec["subtitle"])}</text>'
     zones_svg = "".join(draw_zone(z, th) for z in zboxes)
     if custom_nodes is not None:  # layouts that draw their own boxes (entities, gantt rows)
         backs_svg, nodes_svg = custom_nodes
@@ -987,37 +988,33 @@ def render(spec: dict, theme_name: str | None = None) -> tuple[str, list[str]]:
     # an objectBoundingBox mask on a group holding one straight line has zero height and hides it.
     mask_def, mask_attr = "", ""
     if holes:
-        mask_def = (f'<mask id="edge-gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="{width:.0f}" height="{height:.0f}">'
-                    f'<rect width="{width:.0f}" height="{height:.0f}" fill="#fff"/>{"".join(holes)}</mask>')
-        mask_attr = ' mask="url(#edge-gaps)"'
+        # Distinct diagrams may share an HTML document.
+        mask_id = "edge-gaps-" + hashlib.sha256(str((width, height, holes)).encode()).hexdigest()[:12]
+        mask_def = (f'<mask id="{mask_id}" maskUnits="userSpaceOnUse" x="0" y="0" width="{width:.0f}" height="{height:.0f}">'
+                    f'<rect width="{width:.0f}" height="{height:.0f}" fill="white"/>{"".join(holes)}</mask>')
+        mask_attr = f' mask="url(#{mask_id})"'
     clean = json.loads(json.dumps(spec, ensure_ascii=False, default=str))
-    clean["theme"] = name  # 记下实际用的主题：--theme 覆盖过时，回取的描述照样复现同一张图
+    clean.pop("theme", None)
     _strip_lines(clean)
     meta = json.dumps(clean, ensure_ascii=False, indent=1).replace("]]>", "]]]]><![CDATA[>")
-    fonts = f' data-fonts="{" ".join(F["embed"])}"' if F.get("embed") else ""
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0f} {height:.0f}" width="{width:.0f}" height="{height:.0f}" '
-        f'font-family="{esc(F["family"])}" data-theme="{name}"{fonts}>'
+        f'style="font-family:{F["family"]}" role="img">'
         f'<metadata id="diagram-spec"><![CDATA[{meta}]]></metadata>'
-        f'<defs>{mask_def}</defs><rect width="100%" height="100%" fill="{th["bg"]}"/>'
+        f'<defs>{mask_def}</defs><rect width="100%" height="100%" style="fill:{th["bg"]}"/>'
         f'{title_svg}{zones_svg}{under}{backs_svg}<g class="edges"{mask_attr}>{"".join(edges)}</g>{nodes_svg}{"".join(labels)}{over}{code_svg}{legend_svg}</svg>'
     )
-    return svg, findings
-
+    return (svg if inline else '<?xml version="1.0" encoding="UTF-8"?>\n' + svg), findings
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Render a diagram spec JSON to a themed SVG")
+    ap = argparse.ArgumentParser(description="Render a diagram spec JSON to an SVG using document tokens")
     ap.add_argument("spec", nargs="?", type=Path)
     ap.add_argument("-o", "--output", type=Path)
-    ap.add_argument("--theme")
+    ap.add_argument("--tokens", type=Path, help="JSON tokens or CSS/HTML :root declarations")
+    ap.add_argument("--inline", action="store_true", help="emit an SVG fragment for HTML")
     ap.add_argument("--extract", type=Path, help="print the spec embedded in a rendered SVG")
-    ap.add_argument("--themes", action="store_true", help="list themes")
     a = ap.parse_args()
-    if a.themes:
-        for k, v in THEMES.items():
-            print(f"{k}\t{v.get('label', '')}")
-        return 0
     if a.extract:
         m = META_RE.search(a.extract.read_text(encoding="utf-8"))
         if not m:
@@ -1029,8 +1026,8 @@ def main() -> int:
         ap.error("spec is required")
     try:
         spec = load_spec(a.spec)
-        svg, findings = render(spec, a.theme)
-    except SpecError as e:
+        svg, findings = render(spec, read_tokens(a.tokens), a.inline)
+    except (SpecError, OSError, ValueError) as e:
         print(f"ERROR {e}", file=sys.stderr)
         return 1
     out = a.output or a.spec.with_suffix(".svg")
@@ -1038,7 +1035,7 @@ def main() -> int:
     print(out)
     for f in findings:
         print(f"LINT {f}", file=sys.stderr)
-    return 2 if findings else 0
+    return 2 if any(f != DEPRECATED for f in findings) else 0
 
 
 if __name__ == "__main__":

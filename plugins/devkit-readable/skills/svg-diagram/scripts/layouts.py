@@ -1,6 +1,6 @@
 """Layouts beyond layers / grid / sequence: tree, lanes, tasks, entities, matrix, canvas.
 
-render.py imports this module lazily and calls LAYOUTS[mode](spec, theme, findings). Each layout
+render.py imports this module lazily and calls LAYOUTS[mode](spec, config, findings). Each layout
 returns a scene dict:
     boxes   {id: Box}  cards drawn by render.draw_node (and checked by edge-crossing lint)
     zboxes  [Box]      zone-style bands drawn behind everything
@@ -8,7 +8,7 @@ returns a scene dict:
     edges, labels, holes   edge paths, edge label svg, label holes cut out of the edges
     under, over        extra svg drawn behind the cards / above the labels
     nodes   (backs, fronts) svg, only when the layout draws its own boxes instead of draw_node
-Every color comes from the theme: roles, edge, zone, text. Standard library only.
+Every color comes from document tokens: roles, edge, zone, text. Standard library only.
 """
 from __future__ import annotations
 
@@ -28,10 +28,11 @@ def _f(v):
     return f"{v:.1f}"
 
 
-def _text(x, y, s, size, fill, anchor="start", weight=None, maxw=None, extra=""):
+def _text(x, y, s, size, fill, anchor="start", weight=None, maxw=None, extra="", stroke=None):
     w = f' font-weight="{weight}"' if weight else ""
     m = f' data-maxw="{maxw:.0f}"' if maxw else ""
-    return (f'<text x="{_f(x)}" y="{_f(y)}" font-size="{size}"{w} fill="{fill}" text-anchor="{anchor}" '
+    halo = f";stroke:{stroke}" if stroke else ""
+    return (f'<text x="{_f(x)}" y="{_f(y)}" font-size="{size}"{w} style="fill:{fill}{halo}" text-anchor="{anchor}" '
             f'dominant-baseline="central"{m}{extra}>{esc(s)}</text>')
 
 
@@ -44,13 +45,13 @@ def _inside(a: Box, outer: Box) -> bool:
 
 
 def _color_lint(items, what, findings):
-    """Colors come from roles. A literal color in the spec would break theme switching, so it is reported."""
+    """Colors come from roles. A literal color in the spec would break document token inheritance, so it is reported."""
     for it in items:
         if not isinstance(it, dict):
             continue
         for k, v in it.items():
             if k in COLOR_KEYS or (isinstance(v, str) and COLOR_RE.match(v.strip())):
-                findings.append(f"{what} {it.get('id', '?')!r}: {k!r} sets a color; colors come from the theme, use 'role' instead")
+                findings.append(f"{what} {it.get('id', '?')!r}: {k!r} sets a color; colors come from the token configuration, use 'role' instead")
 
 
 class Links:
@@ -72,13 +73,13 @@ class Links:
         col = E["color"]
         if accent:
             col = role_style(th, accent if isinstance(accent, str) else "primary", self.findings, key).get("accent", col)
-        width = E["width"] * (1.5 if accent and E.get("accent_wider") else 1)
+        width = E["width"]
         if head:
             self.body.append(draw_arrow(pts, th, col, width, key, dashed=dashed, both=both))
         else:
             segs = [line_seg(p, q) for p, q in zip(pts, pts[1:]) if _dist(p, q) > 0.01]
             if segs:
-                self.body.append(draw_shape(segs, th, key, stroke=col, sw=width, dash=E.get("dash", "8 8") if dashed else None, closed=False, ends=0.6))
+                self.body.append(draw_shape(segs, th, key, stroke=col, sw=width, dash=E.get("dash", "8 8") if dashed else None, closed=False))
         if label:
             segs = list(zip(pts, pts[1:]))
             p, q = segs[label_seg] if label_seg is not None else max(segs, key=lambda s: abs(s[0][0] - s[1][0]) + abs(s[0][1] - s[1][1]))
@@ -88,8 +89,7 @@ class Links:
         th, Lb = self.th, self.th["edge_label"]
         ls = th["layout"]["label_size"]
         tw = text_w(text, ls, th["font"]["latin_w"])
-        chip = Lb.get("style") == "chip"
-        w, h = tw + (16 if chip else 12), ls * (1.7 if chip else 1.5)
+        w, h = tw + 12, ls * 1.5
         lb = Box("", mx - w / 2, my - h / 2, w, h)
         for other in self.boxes.values():
             if _overlap(lb, other):
@@ -98,10 +98,7 @@ class Links:
             if _overlap(lb, ob):
                 self.findings.append(f"label {text!r} overlaps another label")
         self.label_boxes.append(lb)
-        if chip:
-            self.labels.append(f'<rect x="{_f(lb.x)}" y="{_f(lb.y)}" width="{_f(w)}" height="{_f(h)}" rx="{Lb.get("radius", 4)}" fill="{Lb["fill"]}" stroke="{Lb.get("stroke", Lb["fill"])}" stroke-width="1"/>')
-        else:
-            self.holes.append(f'<rect x="{_f(lb.x)}" y="{_f(lb.y)}" width="{_f(w)}" height="{_f(h)}" rx="4" fill="#000"/>')
+        self.holes.append(f'<rect x="{_f(lb.x)}" y="{_f(lb.y)}" width="{_f(w)}" height="{_f(h)}" rx="4" fill="black"/>')
         self.labels.append(_text(mx, my, text, ls, Lb["text"], "middle"))
 
     def scene(self, **kw):
@@ -499,15 +496,13 @@ def layout_entities(spec, th, findings):
         r, c = pos[e["id"]]
         boxes[e["id"]] = Box(e["id"], x0 + c * (colw + gx), row_y[r], colw, hts[e["id"]], node=e)
     backs, fronts = [], []
-    C, shadow = th["card"], th.get("shadow", {})
+    C = th["card"]
     plain = th["roles"]["plain"]
     for e in ents:
         b = boxes[e["id"]]
         st = role_style(th, e.get("role", "plain"), findings, f"entity {e['id']!r}")
         key = f"entity:{e['id']}"
         rad = corner_radius(C, b.w, min(b.h, head_h * 2))
-        if shadow.get("kind") == "offset":
-            backs.append(draw_shape(rect_segs(b.x + shadow.get("dx", 0), b.y + shadow.get("dy", 0), b.w, b.h, rad), th, key + ":sh", fill=shadow["color"], opacity=shadow.get("opacity", 1)))
         outline = st.get("stroke") if st.get("stroke") not in (None, "none") else st["fill"]
         body_fill = plain["fill"] if plain["fill"] != st["fill"] else th["bg"]
         sw = st.get("stroke_width", C["stroke_width"])
@@ -555,7 +550,7 @@ def layout_entities(spec, th, findings):
             else:  # horizontal segment: above the line, near the card
                 cx, cy, anchor = p[0] + ux * 18, p[1] - ls * 0.8, "middle"
             links.labels.append(_text(cx, cy, card, ls, th["edge_label"]["text"], anchor,
-                                      extra=f' stroke="{th["bg"]}" stroke-width="5" stroke-linejoin="round" paint-order="stroke"'))
+                                      stroke=th["bg"], extra=' stroke-width="5" stroke-linejoin="round" paint-order="stroke"'))
     right = max([b.r for b in boxes.values()] + [p[0] for p in rel_pts] + [0])
     bottom = max([b.b for b in boxes.values()] + [p[1] for p in rel_pts] + [0])
     return links.scene(boxes=boxes, zboxes=[], right=right, bottom=bottom, nodes=("".join(backs), "".join(fronts)))
@@ -648,10 +643,10 @@ def layout_matrix(spec, th, findings):
             over.append(draw_shape(ellipse_segs(cx, cy, r, r), th, f"dot:{it['id']}", fill=dotc, stroke=dotc, sw=1))
             tw = text_w(it.get("title", ""), ds, latin)
             over.append(_text(cx + r + 6, cy, it.get("title", ""), ds, th["text"]["title"],
-                              extra=f' stroke="{th["bg"]}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"'))
+                              stroke=th["bg"], extra=' stroke-width="4" stroke-linejoin="round" paint-order="stroke"'))
             bb = Box(it["id"], cx - r, cy - ds * 0.75, 2 * r + 6 + tw, ds * 1.5)
         else:
-            w = it.get("w") or min(max(text_w(it.get("title", ""), ts, latin), text_w(str(it.get("desc", "")), ds, latin)) * 1.1 + 2 * L["card_pad_x"] + 8, L["col_max"])  # 10% slack: the estimate runs narrow for handwriting fonts
+            w = it.get("w") or min(max(text_w(it.get("title", ""), ts, latin), text_w(str(it.get("desc", "")), ds, latin)) * 1.1 + 2 * L["card_pad_x"] + 8, L["col_max"])  # 10% slack keeps estimates conservative across system fonts
             tl, dl, h = node_metrics(it, th, w)
             it["_lines"] = (tl, dl)
             bb = Box(it["id"], cx - w / 2, cy - h / 2, w, h, node=it)
@@ -681,7 +676,7 @@ LINE_SHAPES = ("line", "arrow")
 
 
 def layout_canvas(spec, th, findings):
-    """Fallback: every element sets its own x/y/w/h. Colors still come from roles, geometry from the theme."""
+    """Fallback: every element sets its own x/y/w/h. Colors still come from roles, geometry from the token configuration."""
     L = th["layout"]
     c = spec.get("canvas") or {}
     els = c.get("elements") or []
@@ -779,7 +774,7 @@ def layout_canvas(spec, th, findings):
             edges.append(draw_arrow(pts, th, col, E["width"], key, dashed=el.get("dashed"), both=el.get("both")))
         else:
             segs = [line_seg(p, q) for p, q in zip(pts, pts[1:]) if _dist(p, q) > 0.01]
-            edges.append(draw_shape(segs, th, key, stroke=col, sw=E["width"], dash=E.get("dash") if el.get("dashed") else None, closed=False, ends=0.6))
+            edges.append(draw_shape(segs, th, key, stroke=col, sw=E["width"], dash=E.get("dash") if el.get("dashed") else None, closed=False))
     right = ox + W if W else max([b.r for b in sized] + [p[0] for _, ps in lines for p in ps] + [ox, ext.get("right", 0)])
     bottom = oy + H if H else max([b.b for b in sized] + [p[1] for _, ps in lines for p in ps] + [oy, ext.get("bottom", 0)])
     return dict(boxes=boxes, zboxes=zboxes, right=right, bottom=bottom, edges=edges, labels=labels, holes=holes)

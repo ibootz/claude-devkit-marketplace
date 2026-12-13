@@ -1,6 +1,6 @@
 # devkit-readable — 让 AI 的输出更容易读
 
-**版本**：1.0.0
+**版本**：2.0.0
 **作者**：zhangq
 **许可证**：MIT（`skills/excalidraw-diagram` 移植自上游 MIT 项目，见 [历史 · excalidraw-diagram](docs/history/excalidraw-diagram.md#许可)）
 
@@ -36,10 +36,10 @@ macOS + iTerm2 要先配一步才能点开，见 [历史 · clickable-paths「�
 |---|---|---|
 | `devkit-readable:show-me` | 按要讲的东西挑最小够用的视图（伪代码、调用树、文件树、对比表、时间线、SVG 图……），定好放正文、写进 md 还是做成 HTML，以及落在哪 | 用户说「画出来 / 图解一下 / show me」，或 `devkit-discipline` 每轮注入的画图规则命中 |
 | `devkit-readable:diagram-types` | 从各行业的数百种图型里挑最贴切的一种，说清它为什么胜过次优候选 | 出成品图之前；用户问「该用什么图」 |
-| `devkit-readable:svg-diagram` | 默认出图工具：写一份简短 JSON，脚本按主题渲染成 SVG 与 PNG，自带重叠与溢出检查；九种布局、七套主题 | `show-me` 判定要出成品图，或用户点名架构图、流程图、时序图等 |
+| `devkit-readable:svg-diagram` | 默认出图工具，按文档令牌渲染 SVG 或 PNG，支持九种布局和重叠、溢出检查 | `show-me` 判定要出成品图，或用户点名架构图、流程图、时序图等 |
 | `devkit-readable:excalidraw-diagram` | 生成可在 excalidraw.com / Obsidian 里继续拖拽编辑的 `.excalidraw` 图，并渲染成 PNG 回看 | 用户点名 Excalidraw 或要能拖拽改的白板图 |
 
-`gallery/` 里是 `svg-diagram` 九种布局的样例图，[mac 主题分层架构图](gallery/layers-mac.svg) 是其中一张。
+`gallery/` 里是 `svg-diagram` 九种布局的样例图，[分层架构样例图](gallery/layers.svg) 是其中一张。
 
 ### 画图闸
 
@@ -82,6 +82,12 @@ macOS + iTerm2 要先配一步才能点开，见 [历史 · clickable-paths「�
 
 ---
 
+## 2.0.0（2026-12-13）文档与图共用设计令牌
+
+SVG 和 Excalidraw 从页面 `:root` 取颜色、字体和圆角。无页面时用 [缺省令牌](skills/svg-diagram/tokens/default.json)。[角色映射与传参](skills/svg-diagram/references/tokens.md) 由两个技能共用。
+
+渲染器移除了旧的主题参数和内置字体。渲染 HTML 配图时传 `--tokens page.html --inline`，将 SVG 内联到页面。旧图源仍可读取，重新渲染时会提示弃用字段。
+
 ## 1.0.0（2026-12-10）：五个插件与两个技能合并
 
 起因：使用者 2026-12-10 精简插件拍板（决定记录在仓根 `.scratch/plugin-slim/decisions.md`，Q10、Q16b、Q21、Q26）。
@@ -103,6 +109,6 @@ macOS + iTerm2 要先配一步才能点开，见 [历史 · clickable-paths「�
 - [clickable-paths.md](docs/history/clickable-paths.md)：文件链接的三段机制、各宿主实测、Windows 终端超链接检查的成因。
 - [readable-citations.md](docs/history/readable-citations.md)：章节引用为什么要自足、锚点怎么算、三种阅读场景的表现。
 - [insight.md](docs/history/insight.md)：为什么不直接用官方 explanatory-output-style、触发判据。
-- [svg-diagram.md](docs/history/svg-diagram.md)：九种布局、七套主题、自带检查、版本记录。
-- [excalidraw-diagram.md](docs/history/excalidraw-diagram.md)：相对上游的改动、风格、参考图库、素材库、许可。
+- [svg-diagram.md](docs/history/svg-diagram.md)：九种布局、自带检查、版本记录。
+- [excalidraw-diagram.md](docs/history/excalidraw-diagram.md)：相对上游的改动、参考图库、素材库、许可。
 - [show-me-and-diagram-types.md](docs/history/show-me-and-diagram-types.md)：两个技能在 `devkit-tool` 时的说明；逐版本改动记录在 [`devkit-tool` 的 README](../devkit-tool/README.md)（6.20.0 起各节）。
