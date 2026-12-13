@@ -78,3 +78,39 @@ def assertions(text):
             line = start + block[:m.start()].count('\n')
             out.append((line, m.group(1), bool(REF_RE.search(seg)), seg.replace('\n', ' ')[:40]))
     return out
+
+
+def replace_refs(text, fn):
+    """把正文里的 [[ID]] 逐个换成 fn(ID) 的返回值（代码块与行内 code 里的不换）。供交接包与 export 生成
+    不含插件专有语法的 md。"""
+    out, fence = [], None
+    for line in text.splitlines(keepends=True):
+        m = FENCE_RE.match(line)
+        if m:
+            if fence is None:
+                fence = m.group(1)
+            elif m.group(1) == fence:
+                fence = None
+            out.append(line)
+            continue
+        if fence is not None:
+            out.append(line)
+            continue
+        parts = re.split(r'(`[^`\n]*`)', line)
+        out.append(''.join(p if p.startswith('`') and p.endswith('`') and len(p) > 1
+                           else REF_RE.sub(lambda mm: fn(mm.group(1).strip()), p) for p in parts))
+    return ''.join(out)
+
+
+def demote_headings(text, by):
+    """正文嵌进别的文档时把标题降 by 级（最多到 ######），代码块里的不动。"""
+    out, fence = [], None
+    for line in text.splitlines(keepends=True):
+        m = FENCE_RE.match(line)
+        if m:
+            fence = m.group(1) if fence is None else (None if m.group(1) == fence else fence)
+        elif fence is None and re.match(r'^#{1,6}\s', line):
+            n = len(line) - len(line.lstrip('#'))
+            line = '#' * min(6, n + by) + line[n:]
+        out.append(line)
+    return ''.join(out)

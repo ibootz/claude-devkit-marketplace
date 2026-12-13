@@ -1,7 +1,7 @@
 {
   "name": "devkit-design",
-  "version": "0.2.0",
-  "description": "接入方案设计 - 设计空间数据经 scripts/dd.py 读写校验，含引用图分析、过时检查与 md 视图；开发中",
+  "version": "0.3.0",
+  "description": "接入方案设计 - 设计空间数据经 scripts/dd.py 读写校验与分析，含上游快照脱敏、交接门禁与交接包、收尾检查与导出；开发中",
   "author": {
     "name": "zhangq"
   }

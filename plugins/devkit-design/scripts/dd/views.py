@@ -32,10 +32,14 @@ def esc(s):
 
 
 def target(o, root=None):
-    """相对 views/ 的链接目标。单元、过程记录的正文文件存在时链正文，否则链数据 JSON（免得出死链）。"""
+    """相对 views/ 的链接目标。单元、过程记录的正文文件存在时链正文，交接包的 md 存在时链 md，
+    否则链数据 JSON（免得出死链）。"""
     t, b = o.get('type'), o.get('body')
+    hmd = f'handoffs/{o.get("id")}.md'
     if t == 'space':
         p = 'space.json'
+    elif t == 'handoff' and root is not None and os.path.isfile(os.path.join(root, hmd)):
+        p = hmd
     elif t in ('unit', 'record') and isinstance(b, str) and b and \
             (root is None or os.path.isfile(os.path.join(root, b))):
         p = b
@@ -45,17 +49,20 @@ def target(o, root=None):
 
 
 class Ctx:
-    def __init__(self, space):
+    """targeter：对象 -> 相对 views/ 的链接目标；缺省用 target（链 data JSON 与正文），export 换成链导出的 md。"""
+
+    def __init__(self, space, targeter=None):
         self.space = space
         self.objects = space.objects
         self.g = Graph(space)
+        self.targeter = targeter or (lambda o: target(o, space.root))
 
     def link(self, oid):
         o = self.objects.get(oid)
         if o is None:
             return f'不存在({esc(oid)})'
         # <...> 包住目标：路径里的空格、括号不会截断链接
-        return f'[{esc(o.get("title"))}({esc(oid)})](<{target(o, self.space.root)}>)'
+        return f'[{esc(o.get("title"))}({esc(oid)})](<{self.targeter(o)}>)'
 
     def links(self, ids):
         return '、'.join(self.link(x) for x in ids) if ids else '—'
@@ -259,9 +266,12 @@ def view_handoffs(c):
         sup = [e.dst for e in c.g.out_.get(h['id'], []) if e.rel == 'supersedes']
         by = sorted(e.src for e in c.g.in_.get(h['id'], []) if e.rel == 'supersedes')
         units = h.get('units') if isinstance(h.get('units'), list) else []
-        rows.append([c.link(h['id']), esc(h.get('version')), c.links(units), c.links(sup), c.links(by),
+        back = [u for u in units if status(c.objects.get(u, {})) != '已交接']
+        state = '已被取代' if by else ('待更换（有单元已退回）' if back else '现行')
+        rows.append([c.link(h['id']), esc(h.get('version')), state, c.links(units), c.links(sup), c.links(by),
                      esc(h.get('diff_summary'))])
-    return page('交接包', table(['交接包', '版本', '单元', '取代', '被取代', '差异摘要'], rows))
+    return page('交接包', ['现行状态：被别的交接包 supersedes 的为已被取代；现行版里有单元不再是已交接的为待更换（问42）。', ''] +
+                table(['交接包', '版本', '现行状态', '单元', '取代', '被取代', '差异摘要'], rows))
 
 
 def view_terms(c):
@@ -277,9 +287,9 @@ BUILDERS = {
 }
 
 
-def build(space):
+def build(space, targeter=None):
     """文件名 -> 内容，不落盘。"""
-    c = Ctx(space)
+    c = Ctx(space, targeter)
     return {name: BUILDERS[name](c) for name in VIEW_FILES}
 
 

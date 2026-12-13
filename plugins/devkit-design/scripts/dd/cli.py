@@ -5,21 +5,24 @@ import os
 import sys
 from datetime import datetime
 
-from . import analysis, ops, query, store, textout, views
+from . import analysis, closing, export, handoff, migrate, ops, query, scan, store, textout, upstream, views
 from .schema import MACHINES, RELS, TYPE_LABEL, TYPES
 from .validate import validate_data, validate_prose
 
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
-READ_ONLY = {'show', 'list', 'graph', 'impact', 'stale', 'coverage', 'clock', 'brief'}
+READ_ONLY = {'show', 'list', 'graph', 'impact', 'stale', 'coverage', 'clock', 'brief', 'gate', 'close-check',
+             'health', 'snapshot diff'}
+FINDING_CMDS = {'check', 'scan'}  # 有发现即退出码 1
 
-DESCRIPTION = """devkit-design 设计空间的数据工具：对象读写与校验、引用图分析、md 视图生成。
+DESCRIPTION = """devkit-design 设计空间的数据工具：对象读写与校验、引用图分析、md 视图、上游快照、交接与收尾。
 data/ 下的 JSON 一律经本工具改，不要手编；写命令落盘前先做数据层校验，不过就拒绝写入；
 写成功后自动重新生成 views/ 下的 md 视图（views/ 也不要手改）。
 
-只读命令（show、list、graph、impact、stale、coverage、clock、brief）在数据被手改坏时照常运行，
+只读命令（show、list、graph、impact、stale、coverage、clock、brief、gate、close-check、health、snapshot diff）
+在数据被手改坏时照常运行，
 发现的问题放在 result 里、退出码仍为 0；数据层不合规时 warnings 里另有 DATA_INVALID，提示先跑 check。
 
-退出码：0 成功；1 被拒绝或 check 发现错误（原因逐条列出，每条带稳定的 code）；2 用法错误。
+退出码：0 成功；1 被拒绝、check 发现错误或 scan 命中疑似密钥（原因逐条列出，每条带稳定的 code）；2 用法错误。
 加 --json 输出 {"ok", "command", "result", "errors", "warnings", "hint"}，供程序解析。
 空间根目录：--space <目录>；不给时从当前目录向上找 space.json。"""
 
@@ -105,7 +108,97 @@ def build_parser():
                                '有错误时退出码 1；警告不影响退出码。',
                    formatter_class=argparse.RawDescriptionHelpFormatter)
     _analysis_parsers(sub, common)
+    _step3_parsers(sub, common)
     return ap
+
+
+def _step3_parsers(sub, common):
+    p = sub.add_parser('snapshot', parents=[common], help='上游快照：add 复制本地材料并脱敏扫描；diff 比对两份快照',
+                       description='snapshot add 与 snapshot diff，见各自 --help。')
+    ss = p.add_subparsers(dest='action', metavar='<add|diff>')
+    ss.required = True
+    a = ss.add_parser('add', parents=[common], help='从本地路径复制一份上游材料到 snapshots/<上游ID>/<快照ID>/',
+                      description='先对源路径跑 scan；命中疑似密钥时拒绝落盘，逐条列出 文件:行号 与规则名（不回显命中值）。\n'
+                                  '处理：把源材料里的凭据换成占位符后重跑；人确认命中都不是敏感内容时加 --confirm-clean 放行，'
+                                  '命中位置与确认人记进快照的 scan 字段。\n'
+                                  '只从本地复制，不联网、不调 git；跳过 .git/.hg/.svn 与符号链接。源路径与空间互相包含时拒绝。',
+                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument('upstream', help='上游来源 ID（US-…）')
+    a.add_argument('source', help='本地文件或目录')
+    a.add_argument('--version', required=True, help='上游版本（自由文本，如 commit 短 hash、tag、日期）')
+    a.add_argument('--title', help='标题，缺省「<上游标题> <版本>」')
+    a.add_argument('--owner', help='负责人，缺省取上游的 owner')
+    a.add_argument('--confirm-clean', action='store_true', help='人已确认命中都不是敏感内容，放行落盘')
+    a.add_argument('--by', help='确认人，缺省取负责人')
+    a.add_argument('--entropy', action='store_true', help='另开高熵长串规则（误报多，默认关）')
+    a.add_argument('--now', help='快照时刻，带时区的 ISO 8601；缺省取本机当前时刻')
+    d = ss.add_parser('diff', parents=[common], help='比对两份快照：新增 / 修改 / 删除，移动与术语改名候选',
+                      description='给两个 ID 时前旧后新；只给一个时它是新快照，旧的取同一上游快照时刻更早的最近一份。\n'
+                                  '改名候选：同一位置一删一增的两行，除一个词外完全相同（汉字词去掉公共前后缀）；'
+                                  'consistent=true 表示旧词在新快照里已消失且新词在旧快照里没出现。候选都要人确认，'
+                                  '确认后 new term --set renamed_from=旧词 记下对应。命中密钥规则的行不出候选。',
+                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    d.add_argument('ids', nargs='+', metavar='快照ID', help='一个或两个快照 ID')
+
+    p = sub.add_parser('scan', parents=[common], help='脱敏扫描文件或目录，命中时退出码 1',
+                       description='按规则表找常见密钥形态：' + '、'.join(scan.RULE_NAMES) + '；--entropy 另开 HIGH_ENTROPY。\n'
+                                   '只报 文件:行号 与规则名，不回显命中值。占位符（<SET_ME>、${VAR}、*** 等）不算命中。\n'
+                                   '是否真的敏感由人确认（问67）。不需要设计空间。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('paths', nargs='+', metavar='路径')
+    p.add_argument('--entropy', action='store_true', help='另开高熵长串规则（误报多，默认关）')
+
+    p = sub.add_parser('gate', parents=[common], help='对一个单元判交接门禁：无条件 / 有条件 / 不能交接',
+                       description='机械判 01 §2.3 的条件 1、3、5、6，外加单元状态与其余阻塞两项；条件 2、4 输出「需人判」'
+                                   '和判断用的数据（已收敛的兄弟单元与相关契约；未处置的拍板级事项及提出它的记录）。\n'
+                                   '任一机械项不满足 → 不能交接；否则按依赖事实的最低成熟度：全部已实现 → 无条件，含实现中 → 有条件。'
+                                   '没写 maturity 的事实按未表态算。只读，退出码 0，按 result.verdict 分支。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('id', help='设计单元 ID')
+    p.add_argument('--now', help='判时钟到期的基准时刻，带时区；缺省取本机当前时刻')
+
+    p = sub.add_parser('handoff', parents=[common], help='为一组可交接的单元生成新一版交接包',
+                       description='逐个重跑门禁，任一单元不能交接就整体拒绝。通过后：新建交接包对象（supersedes 取代链、'
+                                   'baseline 上游快照与成熟度、left_to_impl 留给实施期的事项、diff_summary 与上一版的差异），'
+                                   '单元可交接 → 已交接并写 handoff_tier，另写一份自足 md 到 handoffs/<交接包ID>.md（冻结，不随数据更新）。\n'
+                                   '只收可交接的单元，以及被取代那一版里仍为已交接的单元；被取代版里仍已交接的单元必须带上。\n'
+                                   '取代哪一版：缺省取唯一的现行版；有多条链时用 --supersedes 指定，--supersedes none 另起一条链。'
+                                   '只有方案交接型空间能出交接包。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('units', nargs='+', metavar='单元ID')
+    p.add_argument('--title', help='标题，缺省「交接包 v<版本>」')
+    p.add_argument('--owner', help='负责人，缺省取空间负责人')
+    p.add_argument('--version', help='版本，缺省上一版 +1，首版 1')
+    p.add_argument('--supersedes', help='取代的交接包 ID，或 none')
+    p.add_argument('--now', help='生成时刻，带时区；也是判时钟到期的基准；缺省取本机当前时刻')
+
+    p = sub.add_parser('close-check', parents=[common], help='检查空间能否收尾，列结转清单',
+                       description='交接型按问37：单元全为已交接或作废、现行交接包无退回单元、暂缓的转出、错位与诉求关闭或转交、'
+                                   '过程记录全部已吸收 / 作废 / 已归档留证、快照留档。非交接型按问54：答案被采纳由人认定。\n'
+                                   '结论三档：可收尾 / 需人确认（只剩要人判的项）/ 不可收尾（有机械项不满足）。只读，退出码 0。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--now', help='判时钟到期的基准时刻，带时区；缺省取本机当前时刻')
+
+    sub.add_parser('health', parents=[common], help='健康度量统计（问64），只统计不判优劣',
+                   description='依据过期、未验证假设、未处置的拍板级事项（重大评审发现候选）、交接后回流、各方法被采纳的结论、'
+                               '规则豁免（按临时绕行计）、〔判断〕断言占比。不按人排名。只读，退出码 0。')
+
+    p = sub.add_parser('export', parents=[common], help='把整个空间导出成不装插件也能读的普通 md 目录',
+                       description='输出 README.md、objects/<类型>.md、design/、records/、handoffs/、views/；[[ID]] 改写成普通链接，'
+                                   '不写导出时刻，同样的数据导出两次字节相同，可直接 diff。不导出快照内容，只列快照元数据。\n'
+                                   '数据层有错误时拒绝。目标目录非空时拒绝；它是上一次导出的结果时可加 --overwrite 覆盖。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('out', help='输出目录，不能在空间里')
+    p.add_argument('--overwrite', action='store_true', help='覆盖上一次导出（只认 README.md 首行带导出标记的目录）')
+
+    p = sub.add_parser('migrate', parents=[common], help='按 schema 版本把数据迁到当前版本',
+                       description=f'当前版本 schema={migrate.SCHEMA_VERSION}。逐级套用迁移函数，迁移后全量校验通过才落盘。'
+                                   '比当前版本新、不是整数或缺迁移路径的版本一律拒绝，不改任何文件。')
+    p.add_argument('--dry-run', action='store_true', help='只列要迁移的文件，不写')
+
+
+def _now_str(args):
+    return analysis.parse_now(args.now).isoformat() if getattr(args, 'now', None) else None
 
 
 def _now_opts(p):
@@ -204,6 +297,8 @@ def _summary(obj):
 
 def run(args):
     c = args.cmd
+    if c == 'scan':
+        return _scan(args)
     if c == 'init':
         obj = ops.init(args.dir, args.title, args.owner, args.kind, args.set)
         return {'space': os.path.abspath(args.dir), 'object': obj}, [], f'已立项：{_summary(obj)}'
@@ -213,6 +308,29 @@ def run(args):
         perrs, warns = validate_prose(sp)
         return {'objects': len(sp.objects)}, errs + perrs, warns
     sp = _space(args)
+    if c == 'snapshot':
+        c = 'snapshot ' + args.action
+    if c == 'snapshot add':
+        obj = upstream.snapshot_add(sp, args.upstream, args.source, args.version, args.title, args.owner,
+                                    args.confirm_clean, args.by, args.entropy, _now_str(args))
+        n = len(obj['scan']['hits'])
+        return {'object': obj}, [], (f'已落盘快照：{_summary(obj)} → {obj["path"]}；复制 {obj["scan"]["files_copied"]} 个文件，'
+                                     f'扫描结果：{obj["scan"]["result"]}' + (f'（{n} 处，已记入 scan.hits）' if n else ''))
+    if c == 'handoff':
+        r = handoff.handoff(sp, args.units, args.title, args.owner, args.version, args.supersedes, _now_str(args))
+        return r, [], handoff.text_handoff(r)
+    if c == 'export':
+        bad = validate_data(sp)
+        if bad:
+            raise ops.DDError(bad, ops.FIX_HINT)
+        r = export.export(sp, args.out, args.overwrite)
+        return r, [], f'已导出到 {r["out"]}：{len(r["files"])} 个 md'
+    if c == 'migrate':
+        r = migrate.migrate(sp.root, dry_run=args.dry_run)
+        if r['migrated'] and not args.dry_run:
+            ops.after_write(store.Space.load(sp.root))
+        text = r.get('message') or ('将' if args.dry_run else '已') + f'迁移 {len(r["migrated"])} 个文件到 schema={r["target"]}'
+        return r, [], text
     if c == 'new':
         obj = ops.new(sp, args.type, args.title, args.owner, args.status, args.set)
         return {'object': obj}, [], f'已新建：{_summary(obj)}'
@@ -263,6 +381,20 @@ def run(args):
         _nonneg(args, 'days', 'recent')
         r = analysis.brief(sp, _now(args), args.days, args.recent)
         return r, [], textout.brief(r)
+    if c == 'snapshot diff':
+        if len(args.ids) > 2:
+            raise analysis.AnalysisError('USAGE', ' '.join(args.ids), 'snapshot diff 只收一个或两个快照 ID')
+        r = upstream.diff(sp, *args.ids)
+        return r, [], upstream.text_diff(r)
+    if c == 'gate':
+        r = handoff.gate(sp, args.id, _now(args))
+        return r, [], handoff.text_gate(r)
+    if c == 'close-check':
+        r = closing.close_check(sp, _now(args))
+        return r, [], closing.text_close(r)
+    if c == 'health':
+        r = closing.health(sp)
+        return r, [], closing.text_health(r)
     if c == 'render':
         errs = validate_data(sp)
         if errs:
@@ -270,6 +402,26 @@ def run(args):
         r = views.render(sp)
         return r, [], f'已生成 views/：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个'
     raise AssertionError(c)
+
+
+def _scan(args):
+    files, hits, skipped = 0, [], []
+    for p in args.paths:
+        if not os.path.exists(p):
+            raise ops.DDError([{'code': 'USAGE', 'where': p, 'message': '路径不存在'}])
+        r = scan.scan_path(p, args.entropy)
+        prefix = p if os.path.isdir(p) else os.path.dirname(p)
+        files += r['files']
+        for h in r['hits']:
+            hits.append(dict(scan.hit_dict(h), path=os.path.join(prefix, h.path).replace(os.sep, '/') if prefix else h.path))
+        skipped += r['skipped']
+    errors = [{'code': 'SCAN_HIT', 'where': f'{h["path"]}:{h["line"]}', 'message': f'疑似密钥：{h["rule"]}（{h["label"]}）'}
+              for h in hits]
+    result = {'files': files, 'hits': hits, 'skipped': skipped}
+    text = f'scan：扫描 {files} 个文件，命中 {len(hits)} 处，跳过 {len(skipped)} 个'
+    if hits:
+        text += '\n处理：把命中处的凭据换成占位符；人确认不是敏感内容的可忽略（snapshot add 用 --confirm-clean 放行）'
+    return result, errors, text
 
 
 def _emit(as_json, payload, errors, warnings, hint, text):
@@ -293,7 +445,7 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding='utf-8')
         sys.stderr.reconfigure(encoding='utf-8')
     args = build_parser().parse_args(argv)
-    payload = {'command': args.cmd}
+    payload = {'command': args.cmd + (' ' + args.action if args.cmd == 'snapshot' else '')}
     ops.WARNINGS.clear()
     try:
         result, errors, extra = run(args)
@@ -314,6 +466,9 @@ def main(argv=None):
         warns = extra
         text = f'check：{result["objects"]} 个对象，{len(errors)} 个错误，{len(warns)} 个警告'
         _emit(args.json, payload, errors, warns, None, text)
+        return EXIT_REFUSED if errors else EXIT_OK
+    if args.cmd in FINDING_CMDS:
+        _emit(args.json, payload, errors, list(ops.WARNINGS), None, extra)
         return EXIT_REFUSED if errors else EXIT_OK
     _emit(args.json, payload, [], list(ops.WARNINGS), None, extra)
     return EXIT_OK
