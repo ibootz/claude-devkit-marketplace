@@ -38,7 +38,7 @@
 | 2 盘点已知 | 已知、待查、盲区三栏 | `new fact`、`new assumption`；正文的盘点一节 |
 | 3 挖掘未知 | 先发散提问，再排序 | 问题经 [decision-filter.md](decision-filter.md) 分级后 `new issue` |
 | 4 画全景 | 我方与各上游的上下文关系 | 正文的全景一节；关系类型见 [space-and-upstream.md](space-and-upstream.md) |
-| 5 分块 | 按易变的设计决定来分 | 每块 `new unit`，`link` 写 `supersedes` 或 `split_from` |
+| 5 分块 | 按易变的设计决定来分 | 拆分：每块 `new unit --set split_from=<原 ID>`；合并：新单元 `link` 写 `supersedes` 指向被合并的单元 |
 | 6 逐块逐层细化 | 近期部分写细，远期部分写粗 | 各单元正文 |
 | 7 回头校对需求 | 用方案得出的约束修正需求和范围 | `coverage`；缺口按本节下文处理 |
 | 8 压力测试 | 备选方案、兔子洞、事前验尸、多视角审视、多模型旁审 | 交给 `design-review`，用户点头才跑 |
