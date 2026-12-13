@@ -71,6 +71,8 @@ COMMON_FIELDS = {
 }
 CLOCK_FIELDS = {'deadline': 'when', 'trigger': 'str', 'on_expire': 'str'}
 REF_ITEM_FIELDS = {'rel', 'to', 'note'}
+# 设计单元 conditions 每项：fact 指向上游事实；limit 使用限制、recheck_at 重核时点、fallback 失败退路（02 §15）
+CONDITION_ITEM_FIELDS = {'fact': ('ref', ('FA',)), 'limit': 'str', 'recheck_at': 'when', 'fallback': 'str'}
 HISTORY_ITEM_FIELDS = {'at', 'from', 'to', 'by', 'note'}
 
 # 专有字段（02 §3）。规格没给必填与类型：类型按字段含义定（推断）；
@@ -97,6 +99,7 @@ SPECIFIC = {
     'unit': {
         'body': 'str', 'parent': ref('unit'), 'split_from': reflist('unit'),
         'handoff_tier': enum('无条件', '有条件'),
+        'conditions': 'list',     # 有条件交接三项，逐项形状见 CONDITION_ITEM_FIELDS（02 §15）
     },
     'contract': {
         'scope': enum('单元间', '团队间', '空间间'), 'level': enum('红线', '可协商'),
@@ -119,6 +122,7 @@ SPECIFIC = {
     'handoff': {
         'version': 'scalar', 'units': reflist('unit'), 'baseline': 'list',
         'left_to_impl': reflist('issue'), 'diff_summary': 'str',
+        'unit_conditions': 'dict',  # 有条件单元的三项快照：{单元ID: [条目]}（02 §15）
     },
     'term': {'ours': 'str', 'product': 'str', 'platform': 'str', 'renamed_from': 'str'},
 }

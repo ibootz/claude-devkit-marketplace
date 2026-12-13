@@ -15,7 +15,7 @@ from datetime import date, datetime
 
 from . import body as bodymod
 from . import ids as idsmod
-from .schema import (BODY_DIR, ID_ALPHABET, CLOCK_FIELDS, COMMON_FIELDS, COMMON_REQUIRED, HISTORY_ITEM_FIELDS,
+from .schema import (BODY_DIR, ID_ALPHABET, CLOCK_FIELDS, CONDITION_ITEM_FIELDS, COMMON_FIELDS, COMMON_REQUIRED, HISTORY_ITEM_FIELDS,
                      MACHINES, PREFIX, REF_ITEM_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
                      SPECIFIC_REQUIRED, TYPE_LABEL, TYPES, TYPE_OF_PREFIX, field_spec)
 
@@ -140,7 +140,7 @@ def validate_object(obj, known, root=None):
             allowed = sorted(set(COMMON_FIELDS) | set(SPECIFIC[t]))
             E('FIELD_UNKNOWN', f'{TYPE_LABEL[t]}没有字段 {k}；允许的字段：{", ".join(allowed)}')
             continue
-        if k in ('refs', 'history', 'clock', 'status'):
+        if k in ('refs', 'history', 'clock', 'status') or (t == 'unit' and k == 'conditions'):
             continue
         why = _type_ok(spec, v)
         if why:
@@ -169,6 +169,8 @@ def validate_object(obj, known, root=None):
             E('BODY_PATH', f'body={b!r} 应为空间根下 {BODY_DIR[t]}/ 里的 .md 相对路径')
 
     errs += _validate_clock(obj, oid)
+    if t == 'unit':
+        errs += _validate_conditions(obj, oid, known)
     errs += _validate_status_and_history(obj, oid, t)
     errs += _validate_refs(obj, oid, t, known)
     return errs
@@ -190,6 +192,45 @@ def _validate_clock(obj, oid):
             errs.append(problem('FIELD_TYPE', oid, f'clock.{k}={v!r} 不合格，应为{why}'))
     if not ('deadline' in c or 'trigger' in c):
         errs.append(problem('FIELD_MISSING', oid, 'clock 至少要有 deadline（最晚时点）或 trigger（触发信号）之一'))
+    return errs
+
+
+def _validate_conditions(obj, oid, known):
+    """设计单元 conditions：[{fact, limit, recheck_at, fallback}]，四项必填，fact 指向存在的上游事实且不重复（02 §15）。"""
+    if 'conditions' not in obj:
+        return []
+    c = obj['conditions']
+    shape = '[{"fact": "FA-…", "limit": "使用限制", "recheck_at": "YYYY-MM-DD", "fallback": "失败退路"}]'
+    if not isinstance(c, list):
+        return [problem('FIELD_TYPE', oid, f'conditions 应为数组，每项 {{fact, limit, recheck_at, fallback}}：{shape}')]
+    errs, seen = [], set()
+    for i, item in enumerate(c):
+        at = f'conditions[{i}]'
+        if not isinstance(item, dict):
+            errs.append(problem('FIELD_TYPE', oid, f'{at} 应为对象 {{fact, limit, recheck_at, fallback}}'))
+            continue
+        extra = sorted(set(item) - set(CONDITION_ITEM_FIELDS))
+        missing = [k for k in CONDITION_ITEM_FIELDS if k not in item]
+        if extra:
+            errs.append(problem('FIELD_UNKNOWN', oid, f'{at} 没有字段 {", ".join(extra)}；只允许 fact / limit / recheck_at / fallback'))
+        if missing:
+            errs.append(problem('FIELD_MISSING', oid, f'{at} 缺 {", ".join(missing)}；四项都必填'))
+        for k, spec in CONDITION_ITEM_FIELDS.items():
+            if k not in item:
+                continue
+            why = _type_ok(spec, item[k])
+            if why:
+                errs.append(problem('FIELD_TYPE', oid, f'{at}.{k}={item[k]!r} 不合格，应为{why}'))
+        f = item.get('fact')
+        if not isinstance(f, str) or not idsmod.is_id(f):
+            continue
+        if f not in known:
+            errs.append(problem('REF_BROKEN', oid, f'{at}.fact 指向的 {f} 不存在'))
+        elif known[f] != 'fact':
+            errs.append(problem('REF_TYPE', oid, f'{at}.fact 指向的 {f} 是{TYPE_LABEL.get(known[f], known[f])}；只能指向上游事实'))
+        if f in seen:
+            errs.append(problem('COND_DUP', oid, f'{at}.fact={f} 与前面某条重复；同一事实只写一条'))
+        seen.add(f)
     return errs
 
 

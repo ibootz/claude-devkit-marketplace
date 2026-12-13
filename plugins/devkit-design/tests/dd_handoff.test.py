@@ -44,6 +44,11 @@ def ready_unit(root, title, maturity='已实现', body='正文\n'):
     return un, rq, fa
 
 
+def set_cond(root, un, *facts, recheck='2027-01-10'):
+    items = [{'fact': f, 'limit': '只读调用，不依赖新字段', 'recheck_at': recheck, 'fallback': '退回旧接口'} for f in facts]
+    return ops.set_fields(load(root), un, ['conditions=' + json.dumps(items, ensure_ascii=False)], now=NOW)
+
+
 def cond(r, no):
     return [c for c in r['conditions'] if c['no'] == no][0]
 
@@ -65,7 +70,13 @@ with tempfile.TemporaryDirectory() as T:
 
     u2, _, fa2 = ready_unit(root, '含实现中', maturity='实现中')
     r = handoff.gate(load(root), u2, NOW_DT)
-    expect('含实现中 → 有条件', r['verdict'] == '有条件' and cond(r, 6)['data']['tier'] == '有条件', r['verdict'])
+    expect('含实现中但没写 conditions → 不能交接，原因 COND_MISSING，data.tier 仍为有条件',
+           r['verdict'] == '不能交接' and cond(r, 6)['data']['tier'] == '有条件'
+           and [p['code'] for p in cond(r, 6)['data']['conditions_check']['problems']] == ['COND_MISSING']
+           and fa2 in cond(r, 6)['reasons'][0], cond(r, 6))
+    set_cond(root, u2, fa2)
+    r = handoff.gate(load(root), u2, NOW_DT)
+    expect('含实现中且 conditions 三项齐全 → 有条件', r['verdict'] == '有条件' and cond(r, 6)['result'] == '满足', cond(r, 6))
 
     for m in ('蓝图', '明确不支持', '未表态'):
         u, _, _ = ready_unit(root, f'含{m}', maturity=m)
@@ -91,6 +102,7 @@ with tempfile.TemporaryDirectory() as T:
     # 正文 [[ID]] 提到的事实也算依赖
     fm = mk(root, 'fact', 'maturity=实现中', title='正文提到的事实')
     u5, _, _ = ready_unit(root, '正文提到', body=f'〔事实〕平台支持 [[{fm}]]\n')
+    set_cond(root, u5, fm)
     r = handoff.gate(load(root), u5, NOW_DT)
     expect('正文 [[ID]] 提到的实现中事实 → 有条件', r['verdict'] == '有条件'
            and fm in [f['id'] for f in cond(r, 6)['data']['facts']], r['verdict'])
@@ -194,6 +206,8 @@ with tempfile.TemporaryDirectory() as T:
     ops.set_fields(load(root), faa, [f'upstream={us}', f'snapshot={s1["id"]}'], now=NOW)
     b, _, fab = ready_unit(root, '单元乙', maturity='实现中')
     ops.set_fields(load(root), fab, [f'upstream={us}'], now=NOW)
+    ops.set_fields(load(root), b, ['conditions=' + json.dumps([{'fact': fab, 'limit': '只用分页|不用排序', 'recheck_at': '2027-01-10',
+                                                               'fallback': '退回全量拉取\n由负责人拍板'}], ensure_ascii=False)], now=NOW)
     c, _, _ = ready_unit(root, '单元丙', maturity='蓝图')
     move(root, a, '可交接')
     move(root, b, '可交接')
@@ -234,6 +248,15 @@ with tempfile.TemporaryDirectory() as T:
     expect('交接包 md 自足：不含 [[、内联正文与基线、留给实施期', '[[' not in md and '平台已支持 甲的旁证(' in md
            and '## 上游基线' in md and '分页大小' in md and '有条件交接' in md, md[:400])
     expect('内联正文的标题降级', '##### 甲' in md, md)
+    expect('交接包数据存 unit_conditions 快照（只含有条件单元，带事实名与成熟度）',
+           h1.get('unit_conditions') == {b: [{'fact': fab, 'fact_title': '单元乙的事实', 'maturity': '实现中',
+                                              'limit': '只用分页|不用排序', 'recheck_at': '2027-01-10',
+                                              'fallback': '退回全量拉取\n由负责人拍板'}]}, h1.get('unit_conditions'))
+    expect('交接包 md 逐条渲染三项（事实名(ID)、使用限制、重核时点、失败退路，换行压成一行）',
+           f'  - 单元乙的事实({fab})（成熟度 实现中）' in md and '    - 使用限制：只用分页|不用排序' in md
+           and '    - 重核时点：2027-01-10' in md and '    - 失败退路：退回全量拉取 由负责人拍板' in md
+           and '须写在下面的正文里' not in md, md)
+    expect('重核项一栏带重核时点', f'- 重核：单元乙的事实({fab}) 成熟度为实现中，重核时点 2027-01-10（单元乙({b})）' in md, md)
     expect('check 全过（交接后数据合规）', cli('--space', root, 'check')[0] == 0)
     with open(os.path.join(root, 'views', 'handoffs.md'), encoding='utf-8') as f:
         hv = f.read()
@@ -493,5 +516,106 @@ with tempfile.TemporaryDirectory() as T:
         code, j = cli_json('--space', root, *args)
         expect(f'数据层坏了 {args[0]} 仍退出码 0，另给 DATA_INVALID 警告',
                code == 0 and 'DATA_INVALID' in [w['code'] for w in j['warnings']], j.get('warnings'))
+
+print('\n[8] 有条件交接三项 conditions：字段校验、gate 规则、clock 同步、引用图（02 §15）')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    un, rq, fa = ready_unit(root, '双依赖', maturity='实现中')
+    fb = mk(root, 'fact', 'maturity=实现中', title='第二条实现中')
+    fd = mk(root, 'fact', 'maturity=已实现', title='已实现的依赖')
+    link(root, un, 'relies_on', fb)
+    link(root, un, 'relies_on', fd)
+    ok_item = lambda f, d='2027-01-10': {'fact': f, 'limit': '限制', 'recheck_at': d, 'fallback': '退路'}
+    J = lambda items: 'conditions=' + json.dumps(items, ensure_ascii=False)
+
+    def codes(items):
+        return refused(ops.set_fields, load(root), un, [J(items)], now=NOW)
+
+    expect('fact 不存在 → REF_BROKEN', codes([ok_item('FA-ZZZZ')]) == ['REF_BROKEN'], codes([ok_item('FA-ZZZZ')]))
+    expect('fact 指向非事实（需求）→ REF_TYPE', 'REF_TYPE' in (codes([ok_item(rq)]) or []), codes([ok_item(rq)]))
+    expect('limit 为空串 → FIELD_TYPE', codes([dict(ok_item(fa), limit='  ')]) == ['FIELD_TYPE'])
+    expect('fallback 缺失 → FIELD_MISSING', codes([{k: v for k, v in ok_item(fa).items() if k != 'fallback'}]) == ['FIELD_MISSING'])
+    expect('recheck_at 日期格式错 → FIELD_TYPE', codes([ok_item(fa, '2027/01/10')]) == ['FIELD_TYPE'])
+    expect('recheck_at 非法日期 → FIELD_TYPE', codes([ok_item(fa, '2027-02-30')]) == ['FIELD_TYPE'])
+    expect('同一 fact 重复 → COND_DUP', codes([ok_item(fa), ok_item(fa, '2027-02-01')]) == ['COND_DUP'])
+    expect('多余字段 → FIELD_UNKNOWN', codes([dict(ok_item(fa), owner='某人')]) == ['FIELD_UNKNOWN'])
+    expect('conditions 不是数组 → FIELD_TYPE', codes({'fact': fa}) == ['FIELD_TYPE'])
+
+    r = handoff.gate(load(root), un, NOW_DT)
+    pr = cond(r, 6)['data']['conditions_check']['problems']
+    expect('两条实现中依赖都没条目 → 不能交接，逐条列 COND_MISSING', r['verdict'] == '不能交接'
+           and [(p['code'], fa in p['message'] or fb in p['message']) for p in pr] == [('COND_MISSING', True)] * 2, pr)
+    ops.set_fields(load(root), un, [J([ok_item(fa, '2027-02-01')])], now=NOW)
+    r = handoff.gate(load(root), un, NOW_DT)
+    pr = cond(r, 6)['data']['conditions_check']['problems']
+    expect('只补一条 → 仍不能交接，只剩另一条的 COND_MISSING', r['verdict'] == '不能交接'
+           and len(pr) == 1 and fb in pr[0]['message'] and fa not in pr[0]['message'], pr)
+    expect('写入 conditions 后 clock.deadline 同步为最早的 recheck_at', load(root).objects[un].get('clock') == {'deadline': '2027-02-01'},
+           load(root).objects[un].get('clock'))
+
+    ops.set_fields(load(root), un, ['clock={"deadline": "2027-03-01", "trigger": "平台 v2 发布", "on_expire": "按退路执行"}'], now=NOW)
+    ops.WARNINGS.clear()
+    ops.set_fields(load(root), un, [J([ok_item(fa, '2027-02-01'), ok_item(fb, '2027-01-20'), ok_item(fd, '2027-03-15')])], now=NOW)
+    expect('clock 原 deadline 更晚 → 改成最早的 recheck_at，trigger / on_expire 原样保留',
+           load(root).objects[un]['clock'] == {'deadline': '2027-01-20', 'trigger': '平台 v2 发布', 'on_expire': '按退路执行'},
+           load(root).objects[un]['clock'])
+    expect('同步时给 CLOCK_SYNCED 提示', [w['code'] for w in ops.WARNINGS] == ['CLOCK_SYNCED'], ops.WARNINGS)
+    ops.set_fields(load(root), un, ['clock={"deadline": "2027-01-05", "trigger": "平台 v2 发布"}'], now=NOW)
+    ops.set_fields(load(root), un, [J([ok_item(fa, '2027-02-01'), ok_item(fb, '2027-01-20'), ok_item(fd, '2027-03-15')])], now=NOW)
+    expect('clock 已有更早的 deadline → 保留更早者', load(root).objects[un]['clock'] == {'deadline': '2027-01-05', 'trigger': '平台 v2 发布'},
+           load(root).objects[un]['clock'])
+
+    r = handoff.gate(load(root), un, NOW_DT)
+    hints = [h['code'] for h in cond(r, 6)['data']['conditions_check']['hints']]
+    expect('条目齐全 → 有条件通过', r['verdict'] == '有条件' and cond(r, 6)['result'] == '满足', cond(r, 6))
+    expect('已实现事实的多余条目只提示 COND_EXTRA，不挡', hints == ['COND_EXTRA'] and any('COND_EXTRA' in w for w in r['warnings']), hints)
+
+    ops.set_fields(load(root), un, ['clock={"deadline": "2027-06-01"}'], now=NOW)
+    r = handoff.gate(load(root), un, NOW_DT)
+    expect('事后把 clock 手改得比最早重核时点晚 → 提示 CLOCK_LATER，不挡', r['verdict'] == '有条件'
+           and 'CLOCK_LATER' in [h['code'] for h in cond(r, 6)['data']['conditions_check']['hints']], r['warnings'])
+
+    # 手改坏数据：limit 为空，写入层拦不到时 gate 报 COND_INCOMPLETE
+    p = os.path.join(root, 'data', 'unit', un + '.json')
+    with open(p, encoding='utf-8') as f:
+        raw = json.load(f)
+    raw['conditions'][1]['limit'] = ''
+    with open(p, 'w', encoding='utf-8') as f:
+        json.dump(raw, f, ensure_ascii=False)
+    r = handoff.gate(load(root), un, NOW_DT)
+    pr = cond(r, 6)['data']['conditions_check']['problems']
+    expect('手改出空的使用限制 → COND_INCOMPLETE，不能交接', r['verdict'] == '不能交接'
+           and [p['code'] for p in pr] == ['COND_INCOMPLETE'] and '使用限制' in pr[0]['message'], pr)
+    raw['conditions'][1]['limit'] = '限制'
+    with open(p, 'w', encoding='utf-8') as f:
+        json.dump(raw, f, ensure_ascii=False)
+
+    # 无条件单元带残留 conditions、以及 conditions 指向非依赖事实：只提示
+    u2, _, fa2 = ready_unit(root, '全已实现')
+    fx = mk(root, 'fact', 'maturity=实现中', title='没被依赖的事实')
+    ops.set_fields(load(root), u2, [J([ok_item(fx)])], now=NOW)
+    r = handoff.gate(load(root), u2, NOW_DT)
+    hints = [h['code'] for h in cond(r, 6)['data']['conditions_check']['hints']]
+    expect('无条件单元的残留 conditions 只提示 COND_UNUSED，结论仍无条件', r['verdict'] == '无条件' and hints == ['COND_UNUSED'], hints)
+    expect('conditions 不让事实变成依赖（不进条件 6 的事实）', fx not in [f['id'] for f in cond(r, 6)['data']['facts']])
+
+    # 引用图：只经 conditions 可达的事实 → impact 走到单元
+    from dd.analysis import impact
+    im = {x['id']: x for x in impact(load(root), fx)['affected']}
+    expect('impact 从事实经 conditions 边走到单元', u2 in im and im[u2]['path'][0]['rel'] == 'conditions'
+           and im[u2]['path'][0]['via'] == 'field:conditions', im.get(u2))
+
+    # CLI：set 写列表 JSON、show 显示
+    code, j = cli_json('--space', root, 'set', u2, 'conditions=' + json.dumps([ok_item(fx, '2026-12-31')]))
+    expect('CLI set <UN> conditions=<JSON> 写入，回执带 CLOCK_SYNCED', code == 0
+           and j['result']['object']['clock'] == {'deadline': '2026-12-31'}
+           and 'CLOCK_SYNCED' in [w['code'] for w in j['warnings']], j)
+    code, j = cli_json('--space', root, 'show', u2)
+    expect('CLI show 显示 conditions 与 conditions 边', code == 0 and j['result']['object']['conditions'][0]['fact'] == fx
+           and any(e['rel'] == 'conditions' and e['id'] == fx for e in j['result']['outgoing']), j.get('result', {}).get('outgoing'))
+    code, out = cli('--space', root, 'gate', un, '--now', NOW)
+    expect('gate 文本输出列出三项', '三项 ' + fb in out and '失败退路「退路」' in out, out)
+    expect('check 全过', cli('--space', root, 'check')[0] == 0, cli('--space', root, 'check')[1])
 
 finish()

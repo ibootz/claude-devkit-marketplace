@@ -29,6 +29,7 @@ REL_LABEL = {
     'covers': '承接需求', 'relies_on': '依赖事实', 'assumes': '依赖假设', 'decided_by': '内容由拍板定',
     'binds': '约束单元', 'blocks': '阻塞', 'corrects': '修正', 'amends': '补充或更正', 'supersedes': '取代',
     'absorbed_into': '结论吸收到', 'raises': '冒出', 'about': '关联', 'basis': '依据', 'mentions': '正文提到',
+    'conditions': '有条件交接三项涉及',
 }
 FIELD_LABEL = {
     'status': '状态', 'owner': '负责人', 'created': '创建于', 'updated': '更新于', 'basis': '依据',
@@ -38,7 +39,8 @@ FIELD_LABEL = {
     'upstream': '上游', 'version': '版本', 'taken_at': '快照时刻', 'path': '快照路径', 'scan': '脱敏扫描结果',
     'coordinate': '坐标', 'verify_method': '核实方式', 'confidence': '印证程度', 'maturity': '成熟度',
     'verified_at': '核实于', 'snapshot': '快照', 'withdrawn': '已撤回', 'body': '正文', 'parent': '上级单元',
-    'split_from': '拆自', 'handoff_tier': '交接档位', 'scope': '范围', 'level': '级别', 'producer': '提供方',
+    'split_from': '拆自', 'handoff_tier': '交接档位',
+    'conditions': '有条件交接三项（事实 fact / 使用限制 limit / 重核时点 recheck_at / 失败退路 fallback）', 'scope': '范围', 'level': '级别', 'producer': '提供方',
     'consumer': '使用方', 'examples': '正反例', 'frozen': '已冻结', 'grade': '分级', 'exit': '出口',
     'default_value': '默认取值', 'awaiting': '等的信号', 'decider': '拍板人', 'content': '内容',
     'delegate': '下放', 'reopen_when': '重开条件', 'condition': '条件', 'verify_by': '验证方式',
@@ -46,6 +48,7 @@ FIELD_LABEL = {
     'target': '对象', 'sent': '已发出', 'reply': '答复', 'outcome': '结果', 'landed': '已落地',
     'breaks': '突破到哪层', 'risk_owner': '风险负责人', 'exit_condition': '退出条件', 'return_to': '回到',
     'units': '单元', 'baseline': '上游基线', 'left_to_impl': '留给实施期', 'diff_summary': '差异摘要',
+    'unit_conditions': '有条件单元的三项快照',
     'ours': '本组叫法', 'product': '产品叫法', 'platform': '平台叫法', 'renamed_from': '曾用名',
 }
 SKIP_FIELDS = {'schema', 'id', 'type', 'title', 'refs', 'history'}

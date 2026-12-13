@@ -26,7 +26,7 @@ when_to_use: 用户说「这个单元能交接了吗」「出交接包」「实�
 1. `dd stale --json`：本单元相关的 `BASIS_OUTDATED`、`STATE_CONFLICT` 先处理（过时事实走 design-resume 重核）。
 2. `dd coverage`：本单元承接的需求没有缺口。
 3. `dd gate <UN-ID> --json`：退出码恒为 0，按 `result.verdict` 分支——`无条件`、`有条件`、`不能交接`；`result.conditions` 是六条逐条结果（`no`、`result`、`reasons`、`data`），`result.extra` 是单元状态与其余阻塞两项附加检查，`result.pending_human` 列出要人判的条件号（2、4），判断用的数据在 `conditions` 对应条目的 `data` 里。
-4. `不能交接`：把不满足的条目逐条列给负责人，回到对应 skill 处理：需求缺口走 design-write「5. 回头校对需求」；阻塞型假设未处置走 design-decide「3. 吸收答复」里的假设流转；到期时钟项走 design-resume「5. 到期项与重开条件」；依赖 `蓝图`、`明确不支持`、`未表态` 的能力，换兜底、暂缓或登记错位（design-decide「4. 错位、诉求、绕行、对外稿」）。本节到此为止。
+4. `不能交接`：把不满足的条目逐条列给负责人，回到对应 skill 处理：需求缺口走 design-write「5. 回头校对需求」；阻塞型假设未处置走 design-decide「3. 吸收答复」里的假设流转；到期时钟项走 design-resume「5. 到期项与重开条件」；依赖 `蓝图`、`明确不支持`、`未表态` 的能力，换兜底、暂缓或登记错位（design-decide「4. 错位、诉求、绕行、对外稿」）；条件 6 的原因里只有 `COND_MISSING`、`COND_INCOMPLETE`（`data.tier` 仍为 `有条件`）的，不回别的 skill，按下面第 2 步第 3 节补三项后重跑 `gate`。其余情况本节到此为止。
 
 完成判据：拿到 `verdict`；`不能交接` 时每条原因都已列给负责人。
 
@@ -36,10 +36,10 @@ when_to_use: 用户说「这个单元能交接了吗」「出交接包」「实�
 
 - 第 1 节（门禁第 2 条）：对条件 2 的 `data` 给出的已收敛兄弟单元与契约，逐条比对接口与事件约定、调用时序、「明确不做」与对方前提。只写在正文里的跨单元约定先 `dd new contract` 补登记、`dd link <CT-ID> binds <UN-ID>`，再比对。有冲突即不能交接，冲突按 design-decide 分级。
 - 第 2 节（门禁第 4 条）：对未处置的拍板级事项看实质处置；状态是已处置、实质没处置的按未处置算，告诉负责人是哪一条。
-- 第 3 节（`verdict` 为 `有条件` 时）：对每个 `实现中` 的依赖写使用限制、重核时点、失败退路，写进单元正文；单元只有一个 `clock`，取各依赖里最早的重核时点挂上去，其余时点只写在正文里：`dd set <UN-ID> clock='{"deadline":"<最早日期>","trigger":"<上游版本>","on_expire":"<失败退路>"}'`（单元原有 `clock` 先读出来合并）。
+- 第 3 节（依赖里有 `实现中` 时）：用 `dd set <UN-ID> conditions='[{"fact":"<FA-ID>","limit":"<使用限制>","recheck_at":"<YYYY-MM-DD>","fallback":"<失败退路>"}]'` 给每个 `实现中` 的依赖写一条结构化三项，`gate` 会查齐（缺条目 `COND_MISSING`、缺项 `COND_INCOMPLETE` 都判不能交接）。整体覆盖：追加一条先 `dd show` 读出原数组再合并写回。最早的 `recheck_at` 由脚本并进单元 `clock.deadline`，不用手挂。
 - 第 4 节：`dd list --type issue` 里 `grade` 为留给实施期的事项，每条在 `default_value` 写清自决边界；边界契约写 `examples`（JSON 数组，一正一反），只写到方案层。
 
-完成判据：第 2、4 条的判断能指到具体契约或事项；有条件交接的每个 `实现中` 依赖三项齐全，最早的重核时点挂进了单元 `clock`；每条留给实施期的事项都有边界。
+完成判据：第 2、4 条的判断能指到具体契约或事项；有条件交接的每个 `实现中` 依赖在 `conditions` 里三项齐全，重跑 `gate` 结论为 `有条件`；每条留给实施期的事项都有边界。
 
 ### 3. 出交接包
 

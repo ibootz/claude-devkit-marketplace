@@ -152,6 +152,8 @@ def _step3_parsers(sub, common):
                        description='机械判 01 §2.3 的条件 1、3、5、6，外加单元状态与其余阻塞两项；条件 2、4 输出「需人判」'
                                    '和判断用的数据（已收敛的兄弟单元与相关契约；未处置的拍板级事项及提出它的记录）。\n'
                                    '任一机械项不满足 → 不能交接；否则按依赖事实的最低成熟度：全部已实现 → 无条件，含实现中 → 有条件。'
+                                   '有条件时每个实现中的依赖都要在单元 conditions 里有一条 {fact, limit, recheck_at, fallback}，'
+                                   '缺条目（COND_MISSING）或缺项（COND_INCOMPLETE）→ 不能交接。'
                                    '没写 maturity 的事实按未表态算。只读，退出码 0，按 result.verdict 分支。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('id', help='设计单元 ID')
@@ -159,7 +161,8 @@ def _step3_parsers(sub, common):
 
     p = sub.add_parser('handoff', parents=[common], help='为一组可交接的单元生成新一版交接包',
                        description='逐个重跑门禁，任一单元不能交接就整体拒绝。通过后：新建交接包对象（supersedes 取代链、'
-                                   'baseline 上游快照与成熟度、left_to_impl 留给实施期的事项、diff_summary 与上一版的差异），'
+                                   'baseline 上游快照与成熟度、left_to_impl 留给实施期的事项、diff_summary 与上一版的差异、'
+                                   'unit_conditions 有条件单元的三项快照），'
                                    '单元可交接 → 已交接并写 handoff_tier，另写一份自足 md 到 handoffs/<交接包ID>.md（冻结，不随数据更新）。\n'
                                    '只收可交接的单元，以及被取代那一版里仍为已交接的单元；被取代版里仍已交接的单元必须带上。\n'
                                    '取代哪一版：缺省取唯一的现行版；有多条链时用 --supersedes 指定，--supersedes none 另起一条链。'

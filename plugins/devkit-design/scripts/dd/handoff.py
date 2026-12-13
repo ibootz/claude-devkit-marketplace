@@ -13,7 +13,7 @@ from . import body as bodymod
 from . import ops, store
 from .analysis import AnalysisError, deadline_dt, stale
 from .graph import Graph, is_closed, is_dead, label, sorted_objs, status
-from .schema import MATURITY, SCHEMA_VERSION, TYPE_LABEL
+from .schema import CONDITION_ITEM_FIELDS as CONDITION_SPEC, MATURITY, SCHEMA_VERSION, TYPE_LABEL
 from .validate import problem, validate_data
 
 OK, FAIL, HUMAN = '满足', '不满足', '需人判'
@@ -76,6 +76,56 @@ def unit_facts(space, g, uid):
 def fact_maturity(o):
     m = o.get('maturity')
     return m if m in MATURITY else UNKNOWN_MATURITY
+
+
+def _cond_entries(o):
+    c = o.get('conditions')
+    return [x for x in c if isinstance(x, dict)] if isinstance(c, list) else []
+
+
+def check_conditions(space, o, facts, tier6, now):
+    """有条件交接三项的机械检查（02 §15）。facts 是条件 6 收集的依赖事实（含间接）。
+    返回 {problems, hints, entries}：problems 让条件 6 不满足，hints 只提示。"""
+    from .ops import earliest_recheck
+    from .validate import _type_ok
+    entries = _cond_entries(o)
+    by_fact = {}
+    for x in entries:
+        if isinstance(x.get('fact'), str):
+            by_fact.setdefault(x['fact'], x)
+    dep = {f['id']: f for f in facts}
+    problems, hints = [], []
+    P = lambda code, msg: problems.append({'code': code, 'message': msg})
+    H = lambda code, msg: hints.append({'code': code, 'message': msg})
+    if tier6 == TIER_COND:
+        for f in facts:
+            if f['maturity'] != '实现中':
+                continue
+            x = by_fact.get(f['id'])
+            if x is None:
+                P('COND_MISSING', f'依赖的事实 {f["title"]}({f["id"]}) 处于实现中，conditions 里没有它的条目；'
+                                  f'用 set {o["id"]} conditions=… 写使用限制、重核时点、失败退路')
+                continue
+            lack = [name for k, name in (('limit', '使用限制'), ('recheck_at', '重核时点'), ('fallback', '失败退路'))
+                    if _type_ok(CONDITION_SPEC[k], x.get(k)) is not None]
+            if lack:
+                P('COND_INCOMPLETE', f'事实 {f["title"]}({f["id"]}) 的 conditions 条目缺{"、".join(lack)}（或不合格）')
+        for fid, x in sorted(by_fact.items()):
+            if fid not in dep:
+                H('COND_NOT_DEPENDENCY', f'conditions 里的 {label(space.objects.get(fid), fid)} 不在本单元依赖的事实里；'
+                                         '多余就删掉，真依赖就补 relies_on')
+            elif dep[fid]['maturity'] != '实现中':
+                H('COND_EXTRA', f'conditions 里的 {label(space.objects.get(fid), fid)} 已是「{dep[fid]["maturity"]}」，'
+                                '这条可以删掉')
+        v, d = earliest_recheck(entries, now.tzinfo)
+        ck = o.get('clock') if isinstance(o.get('clock'), dict) else {}
+        od = deadline_dt(ck.get('deadline'), now.tzinfo) if 'deadline' in ck else None
+        if v is not None and (od is None or od > d):
+            H('CLOCK_LATER', f'clock.deadline（{ck.get("deadline") or "未写"}）晚于 conditions 里最早的重核时点 {v}；'
+                             '把 clock.deadline 改为它（读出 clock 合并后整体写回）')
+    elif entries and tier6 == TIER_FREE:
+        H('COND_UNUSED', f'单元判为「{tier6}」，用不上 conditions（{len(entries)} 条）；确认不再需要就 set --unset conditions')
+    return {'problems': problems, 'hints': hints, 'entries': entries}
 
 
 def gate(space, uid, now, graph=None):
@@ -181,8 +231,11 @@ def gate(space, uid, now, graph=None):
                + ('' if f['maturity_recorded'] else '（没写 maturity，按未表态算）')
                + '；先换兜底方案、暂缓或登记错位' for f in bad]
     tier6 = TIER_NO if bad else (TIER_COND if pending else TIER_FREE)
-    cond(6, FAIL if bad else OK, reasons, {'facts': facts, 'tier': tier6,
-                                           'note': '没有依赖任何事实时按「全部已实现」算' if not facts else None})
+    cc = check_conditions(space, o, facts, tier6, now)
+    reasons += [f'{p["code"]}：{p["message"]}' for p in cc['problems']]
+    cond(6, FAIL if (bad or cc['problems']) else OK, reasons,
+         {'facts': facts, 'tier': tier6, 'conditions_check': cc,
+          'note': '没有依赖任何事实时按「全部已实现」算' if not facts else None})
     conds.sort(key=lambda c: c['no'])
 
     extra = []
@@ -201,7 +254,8 @@ def gate(space, uid, now, graph=None):
     st_items = stale(space, g)['items']
     warns = [f'事实 {f["title"]}({f["id"]}) 的快照已被更新的快照取代，尚未重核；成熟度可能已变'
              for f in facts if any(x['code'] == 'BASIS_OUTDATED' and x['id'] == f['id'] for x in st_items)]
-    return {'unit': dict(_brief(o), handoff_tier=o.get('handoff_tier')), 'verdict': verdict,
+    warns += [f'{h["code"]}：{h["message"]}' for h in cc['hints']]
+    return {'unit': dict(_brief(o), handoff_tier=o.get('handoff_tier'), conditions=cc['entries']), 'verdict': verdict,
             'mechanical': '不满足' if failed else '满足', 'pending_human': [2, 4],
             'conditions': conds, 'extra': extra, 'warnings': warns,
             'note': '结论只含脚本可判的部分；条件 2、4 由人或 AI 按 reference 另判，判过再 move 到可交接'}
@@ -215,6 +269,8 @@ def text_gate(r):
         lines += [f'       - {x}' for x in c['reasons']]
         if c['no'] == 6:
             lines += [f'       · {f["title"]}({f["id"]}) {f["maturity"]}  〔{f["via"]}〕' for f in c['data']['facts']]
+            lines += [f'       · 三项 {x.get("fact")}：使用限制「{x.get("limit")}」；重核时点 {x.get("recheck_at")}；'
+                      f'失败退路「{x.get("fallback")}」' for x in c['data']['conditions_check']['entries']]
         if c['no'] == 2:
             d = c['data']
             lines.append(f'       · 已收敛的兄弟单元：{"、".join(label(s) for s in d["converged_siblings"]) or "（无）"}')
@@ -414,6 +470,20 @@ def handoff(space, unit_ids, title=None, owner=None, version=None, supersedes=No
     hobj = {'schema': SCHEMA_VERSION, 'id': hid, 'type': 'handoff', 'title': title or f'交接包 v{version}',
             'owner': owner or sp.get('owner'), 'created': now_s, 'updated': now_s, 'version': version,
             'units': units, 'baseline': baseline, 'left_to_impl': left, 'diff_summary': summary}
+    uc = {}
+    for u in units:
+        if tiers[u] != TIER_COND:
+            continue
+        rows = []
+        for x in _cond_entries(space.objects[u]):
+            f = space.objects.get(x.get('fact'))
+            rows.append({'fact': x.get('fact'), 'fact_title': f.get('title') if f else None,
+                         'maturity': fact_maturity(f) if f else None, 'limit': x.get('limit'),
+                         'recheck_at': x.get('recheck_at'), 'fallback': x.get('fallback')})
+        if rows:
+            uc[u] = rows
+    if uc:
+        hobj['unit_conditions'] = uc
     if prev:
         hobj['refs'] = [{'rel': 'supersedes', 'to': prev['id']}]
     changed = [hobj]
@@ -451,6 +521,11 @@ def _cell(s):
     return str(s).replace('|', '\\|').replace('\n', ' ')
 
 
+def _line(s):
+    """列表项里的自由文本：换行压成空格，保持一条一行。"""
+    return '—' if s is None or s == '' else ' '.join(str(s).split())
+
+
 def _plain(space, oid):
     o = space.objects.get(oid)
     return f'{o.get("title")}({oid})' if o else f'不存在({oid})'
@@ -484,7 +559,12 @@ def handoff_md(space, h, gates, diff, now_s):
         if r['verdict'] == TIER_COND:
             pend = [f for f in facts if f['maturity'] == '实现中']
             L.append('- 有条件交接：依赖实现中的能力 ' + '、'.join(P(f['id']) for f in pend) +
-                     '。使用限制、重核时点、失败退路须写在下面的正文里（01 §2.3）。')
+                     '。逐条的使用限制、重核时点、失败退路：')
+            for x in (h.get('unit_conditions') or {}).get(u, []):
+                L += [f'  - {P(x["fact"])}（成熟度 {x.get("maturity") or "—"}）',
+                      f'    - 使用限制：{_line(x.get("limit"))}',
+                      f'    - 重核时点：{_line(x.get("recheck_at"))}',
+                      f'    - 失败退路：{_line(x.get("fallback"))}']
         L.append('')
         bp = os.path.join(space.root, o.get('body', ''))
         if os.path.isfile(bp):
@@ -522,7 +602,12 @@ def handoff_md(space, h, gates, diff, now_s):
             + (f'；条件：{space.objects[a]["condition"]}' if space.objects[a].get('condition') else '')
             + (f'；验证方式：{space.objects[a]["verify_by"]}' if space.objects[a].get('verify_by') else '')
             for a in sorted(asm)]
-    rows += [f'- 重核：{P(fid)} 成熟度为实现中，上线前重核' for fid in fids if fact_maturity(space.objects[fid]) == '实现中']
+    rechk = {}
+    for u, xs in (h.get('unit_conditions') or {}).items():
+        for x in xs:
+            rechk.setdefault(x['fact'], []).append(f'{x.get("recheck_at")}（{P(u)}）')
+    rows += [f'- 重核：{P(fid)} 成熟度为实现中，' + (f'重核时点 {"、".join(rechk[fid])}' if fid in rechk else '上线前重核')
+             for fid in fids if fact_maturity(space.objects[fid]) == '实现中']
     L += (rows or ['（无）']) + ['']
     # 拍板索引
     decs = set()
@@ -576,5 +661,5 @@ def text_handoff(r):
              '档位：' + '、'.join(f'{u} {t}' for u, t in r['tiers'].items()),
              '差异摘要：' + h['diff_summary']]
     if any(t == TIER_COND for t in r['tiers'].values()):
-        lines.append('有条件交接的单元要在正文里写明使用限制、重核时点、失败退路（01 §2.3）')
+        lines.append('有条件交接单元的使用限制、重核时点、失败退路已逐条写进交接包 md 与 unit_conditions（02 §15）')
     return '\n'.join(lines)

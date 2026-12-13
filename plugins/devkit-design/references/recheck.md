@@ -104,7 +104,7 @@
 | 选项 | 落到数据 |
 |---|---|
 | 续期 | `set <ID> clock=<JSON>` 改 `deadline`；续期理由写进当轮过程记录 |
-| 启用退路 | 按 `clock.on_expire` 或有条件交接写的失败退路执行 |
+| 启用退路 | 按 `clock.on_expire` 或单元 `conditions` 里对应事实的 `fallback`（失败退路）执行 |
 | 恢复收敛 | 暂缓的单元 `move` 回收敛中，并 `set --unset clock` 清掉时钟 |
 | 作废 | `move` 到作废，`--note` 写原因 |
 

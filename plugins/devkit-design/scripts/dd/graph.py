@@ -4,13 +4,14 @@
 - refs：rel 取 02 §4 表的值；
 - basis：rel 记为 basis；
 - 存 ID 的专有字段（upstream、snapshot、parent、split_from、units、left_to_impl、terms）：rel 记为字段名；
+- 设计单元 conditions 每项的 fact（有条件交接三项，02 §15）：rel 记为 conditions，via 为 field:conditions；
 - 设计单元与过程记录的正文里的 [[ID]]：rel 记为 mentions，发出方是 body 指向该正文的对象。
   没有对象认领的正文（check 报 BODY_ORPHAN）不进图。
 
 每条边是 Edge(src, dst, rel, via)。via 说明边从哪来：refs / basis / field:<字段> / <正文路径>:<行号>。
 
 影响流向（FLOW，02 只给了 rel 的含义，流向是推定，见 02 §10）：
-- 'back'：dst 变了波及 src（src 依赖 dst），如 relies_on、covers、amends、basis、mentions、全部 ID 字段；
+- 'back'：dst 变了波及 src（src 依赖 dst），如 relies_on、covers、amends、basis、mentions、conditions、全部 ID 字段；
 - 'fwd'：src 变了波及 dst，如 blocks（假设推翻 → 被阻塞的单元）、absorbed_into、raises；
 - 'both'：binds（契约与它约束的单元互相牵连）。
 
@@ -32,6 +33,7 @@ FLOW = {
     'binds': 'both', 'blocks': 'fwd', 'corrects': 'back', 'amends': 'back', 'supersedes': 'back',
     'absorbed_into': 'fwd', 'raises': 'fwd', 'about': 'back',
     'basis': 'back', 'mentions': 'back',
+    'conditions': 'back',   # 单元 conditions 里的事实：与 relies_on 同向（02 §15）
 }
 # 存 ID 的专有字段，一律 'back'（持有方依赖被指向方）
 ID_FIELDS = sorted({k for t, fs in SPECIFIC.items() for k, spec in fs.items()
@@ -147,6 +149,13 @@ class Graph:
             for x in vals:
                 if isinstance(x, str) and idsmod.is_id(x):
                     out.append(Edge(oid, x, f, 'field:' + f))
+        conds = o.get('conditions') if o.get('type') == 'unit' else None
+        seen_c = set()
+        for c in conds if isinstance(conds, list) else []:
+            x = c.get('fact') if isinstance(c, dict) else None
+            if isinstance(x, str) and idsmod.is_id(x) and x not in seen_c:
+                seen_c.add(x)
+                out.append(Edge(oid, x, 'conditions', 'field:conditions'))
         if o.get('type') in BODY_DIR:
             p = _safe_body(self.space.root, o.get('body'))
             if p:
