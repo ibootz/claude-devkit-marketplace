@@ -1,37 +1,29 @@
----
-name: tech-doc-lite
-description: "简报：把方案、调研结论或长文档压成由整体进入详细的单文件 HTML 幻灯片，一页一个结论，翻到第二页就知道结论和要拍板什么；带讲稿备注、逐页字数预算、溢出检查与截图，名词处处挂 wiki 式词条，悬停看释义、点开看原文。完整文档走 tech-doc。"
-when_to_use: "触发词：简报 / 简版 / 精简版 / 汇报版 / 给领导汇报 / 要领导拍板 / 一页看懂 / 做成 PPT / 文档太长看不到重点 / 组内同步讲稿 / 名词悬停解释、点开看原文。"
----
-
 # 简报（单文件 HTML 幻灯片）
 
 产出一个 `<名>.html`：16:9 的幻灯片，一页只讲一个结论。
 简报是由整体进入详细的读法：先看结论与全局，卡住时再点进细节；页内称呼叫「简报」。
 决策者翻到第二页（一页结论）就知道建议是什么、要他拍板什么；后面每页是一条支撑理由。
-推导、证据全文、全量清单留在完整版（tech-doc 产物或原文档），本稿只放结论、关键数字、选项和要的决定。
+推导、证据全文、全量清单留在完整版（按 doc.md 写的完整文档或原文档），本稿只放结论、关键数字、选项和要的决定。
 
-**读者假定**按稿型定，写进第一步的「听众」一行：
-- `decision`：上级或决策者，懂业务、不读代码、对本项目零上下文，只肯花几分钟。页面上每句话都是业务说法。
-- `sync`：材料里写明的听众，如组内开发、测试；没写明时按 `decision` 的假定。听众是开发时，页面上可以直接用他们日常说的代码名（服务名、类名、表名），不必先翻成业务说法。
+**读者假定**取自前置答案（技术 / 非技术、熟悉度），写进第一步的「听众」一行。非技术听众：页面上每句话都是业务说法。技术听众：页面上可以直接用他们日常说的代码名（服务名、类名、表名），不必先翻成业务说法。
 
-**和 tech-doc 的分工**：读者要自己读懂全部论证，走 `devkit-tool:tech-doc`；要讲给或递给决策者，走本 skill。两样都要时，先用 tech-doc 写完整版，再用本 skill 压成简报，封面链到完整版。
+**和完整文档的关系**：前置答案是「完整版 + 简报」时，先按 [`doc.md`](doc.md) 写完整版，再按本文件压成简报，封面链到完整版。
 
 **工具**（`uv run` 执行，依赖由脚本头的 PEP 723 声明自动安装，首次要联网）：
 
 - `DECK` = `uv run '<本 skill 目录>/scripts/deck.py'`：`new` 起稿、`check` 检查与截图。首次使用先跑 `DECK install-browser`。
-- `PACK` = `uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py'`：同插件 tech-doc 的打包脚本，把图片转成内嵌数据。这个路径不存在时告诉用户「devkit-tool 插件不完整」，停下。
+- `PACK` = `uv run '<本 skill 目录>/scripts/html_pack.py'`：完整文档与简报共用的打包脚本，把图片转成内嵌数据。
 - `WIKI` = `python3 '<本 skill 目录>/scripts/wiki.py'`：词条，每份简报都挂，见第五步。
 
-**落点**：交付物 `<落点>/<名>.html`。文件名与存放目录按用户的命名约定定；用户没有约定、且装了 `devkit-doc-layout` 插件时按它的 `doc-layout` skill 定，本 skill 不另设规则。文件名里不带「简报」字样。目标路径已有文件时 `DECK new` 报「已存在，不覆盖」、退出码 1：向用户要新名字，不覆盖、不自行改名——压缩 tech-doc 写的 HTML 完整版时最容易撞上同名。
-图与截图放 `$TMPDIR/tech-doc-lite/<名>/` 下的 `figures/`、`shots/`（未设 `$TMPDIR` 用 `/tmp`，Windows 用 `%TEMP%`）。
+**落点**：交付物 `<落点>/<名>.html`。文件名与存放目录按用户的命名约定定；用户没有约定、且装了 `devkit-doc-layout` 插件时按它的 `doc-layout` skill 定，本 skill 不另设规则。文件名里不带「简报」字样。目标路径已有文件时 `DECK new` 报「已存在，不覆盖」、退出码 1：向用户要新名字，不覆盖、不自行改名——压缩本 skill 写的 HTML 完整版时最容易撞上同名。
+图与截图放 `$TMPDIR/tech-doc-deck/<名>/` 下的 `figures/`、`shots/`（未设 `$TMPDIR` 用 `/tmp`，Windows 用 `%TEMP%`）。
 
 ## 第一步：定结论与稿型
 
 1. 读材料。钉钉文档走 dws，本地文件直接读。
 2. 写出**一句话结论**，≤40 字（去掉空白逐字符数）：建议做什么，或现状是什么，加上要对方做的决定。写不出来，说明材料里还没有结论：告诉用户缺什么，停下，不替他编结论。
-   材料有结论、却没写这位听众要拍板什么时：能问用户就问；无人值守时取材料里明写「需要某人确认」「要反馈给某方」的句子，一句都没有就改用 `sync`，拍板框换成「下一步」。
-3. 定稿型，写进 `--kind`：
+   前置答案是拍板、材料却没写这位听众要拍板什么时：能问用户就问；无人值守时取材料里明写「需要某人确认」「要反馈给某方」的句子，一句都没有就改用 `sync`，拍板框换成「下一步」。
+3. 定稿型，写进 `--kind`：前置答案「读完要做什么」是拍板取 `decision`，其余取 `sync`；正文页数再按阅读时间收紧，3 分钟不超过 5 页，15 分钟不超过 10 页。
 
 | 稿型 | 什么时候 | 正文页数 |
 |---|---|---|
@@ -49,7 +41,7 @@ when_to_use: "触发词：简报 / 简版 / 精简版 / 汇报版 / 给领导汇
 
 ## 第二步：排提纲
 
-先列提纲，再写 HTML。每页一行：`页型｜标题`，页型取 [`references/pages.md`](references/pages.md) 第二节的名字。
+先列提纲，再写 HTML。每页一行：`页型｜标题`，页型取 [`pages.md`](pages.md) 第二节的名字。
 
 | 稿型 | 页序 |
 |---|---|
@@ -70,7 +62,7 @@ when_to_use: "触发词：简报 / 简版 / 精简版 / 汇报版 / 给领导汇
 DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 ```
 
-起稿只带一页封面，其余各页写进 `#stage`，紧跟在封面之后。照 [`references/pages.md`](references/pages.md) 的页型抄结构改字：样式全在模板里，不写行内 `style`、不加 CSS、不改模板里的 `<script>`。
+起稿只带一页封面，其余各页写进 `#stage`，紧跟在封面之后。照 [`pages.md`](pages.md) 的页型抄结构改字：样式全在模板里，不写行内 `style`、不加 CSS、不改模板里的 `<script>`。
 
 写每页时：
 
@@ -95,7 +87,7 @@ DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 
 附页不受字数预算约束，只查内容是否超出页面。
 
-**配图**：4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，调 `devkit-readable:svg-diagram` 画（args 以「图型已定：<图型>」开头；mac 主题，与模板同一套配色），JSON、SVG 写进 `$TMPDIR/tech-doc-lite/<名>/figures/`，文件名 `<序号>-<主题>`；幻灯片出图的尺寸与字数要求见 `pages.md`「图页」。3～6 步的直线流程用模板的 `.steps`，不出图。
+**配图**：4 方及以上之间的调用或数据流、带分支的流程、排期甘特图，调 `devkit-readable:svg-diagram` 画（args 以「图型已定：<图型>」开头；mac 主题，与模板同一套配色），JSON、SVG 写进 `$TMPDIR/tech-doc-deck/<名>/figures/`，文件名 `<序号>-<主题>`；幻灯片出图的尺寸与字数要求见 `pages.md`「图页」。3～6 步的直线流程用模板的 `.steps`，不出图。
 
 **完成判据**：提纲里每一页都写成了 `<section class="slide">`；全文没有 `TODO:`。
 
@@ -105,10 +97,10 @@ DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 
 ```bash
 PACK pack '<落点>/<名>.html'
-DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots" --pre-wiki
+DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-deck/<名>/shots" --pre-wiki
 ```
 
-`PACK` 把 `<img src="绝对路径">` 转成内嵌数据（退出码与警告的处理见 tech-doc 的 `references/html.md` 第五节）。`DECK check` 先按上面的预算做静态检查，再用 Chromium 逐页测内容是否被裁掉、是否压到页脚、图是否缩得太小，并逐页截图。
+`PACK` 把 `<img src="绝对路径">` 转成内嵌数据（退出码与警告的处理见 [`html.md`](html.md) 第五节）。`DECK check` 先按上面的预算做静态检查，再用 Chromium 逐页测内容是否被裁掉、是否压到页脚、图是否缩得太小，并逐页截图。
 
 | `DECK check` 退出码 | 含义 | 处理 |
 |---|---|---|
@@ -128,9 +120,9 @@ DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots" --p
 
 词面在页面上每次出现都挂，读者在哪一处卡住都能就地看解释。呈现靠鼠标悬停：平时只留一条淡虚线，悬停才弹出释义卡（标题、释义、第一条原文），点击才打开带全部原文、出处与相关词条的完整词条。所以挂得多也不会压住页面，不要为了版面清爽少挂。
 
-读 [`references/wiki.md`](references/wiki.md) 照做：写词条、两轮审核子代理、`WIKI build` 挂进简报、浏览器里点一遍。此后每次改完按 `WIKI build` → `PACK pack` → `DECK check` 的顺序重跑，不再带 `--pre-wiki`。
+读 [`wiki.md`](wiki.md) 照做：写词条、两轮审核子代理、`WIKI build` 挂进简报、浏览器里点一遍。此后每次改完按 `WIKI build` → `PACK pack` → `DECK check` 的顺序重跑，不再带 `--pre-wiki`。
 
-**完成判据**：`DECK check`（不带 `--pre-wiki`）退出码 0，全稿没有一处词条时它判不合格；逐页「没有可点的词条」提醒已补挂或写了理由；做过 `references/wiki.md` 第 7 步的浏览器点击。
+**完成判据**：`DECK check`（不带 `--pre-wiki`）退出码 0，全稿没有一处词条时它判不合格；逐页「没有可点的词条」提醒已补挂或写了理由；做过 `wiki.md` 第 7 步的浏览器点击。
 
 ## 第六步：交付
 
@@ -141,17 +133,17 @@ DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-lite/<名>/shots" --p
 - 压缩已有文档时，附一张对照表：原文各节 → 简报第几页 / 附页 / 没放（理由），让用户核对有没有漏掉要紧的内容。
 - 没改掉的提醒及理由。
 
-交付后删掉 `$TMPDIR/tech-doc-lite/<名>/`：图已经内嵌进 HTML，源稿与词条库也在文件里（词条库用 `WIKI extract` 取回）。
+交付后删掉 `$TMPDIR/tech-doc-deck/<名>/`：图已经内嵌进 HTML，源稿与词条库也在文件里（词条库用 `WIKI extract` 取回）。
 
 ## 修改已有简报
 
-- 改文字、加页、删页：直接编辑 `#stage` 里的 `<section>`，按 `WIKI build` → `PACK pack` → `DECK check` 重跑（不带 `--pre-wiki`）；旧简报还没有词条的，先按第五步补挂；加删页后按 `references/wiki.md` 第 7 步改 `pages` 的页号。跑过 `PACK pack` 的文件已被重新排版（缩进去掉、`<br>` 变 `<br/>`），先 `Read` 当前文本再定位，不按起稿时的写法去匹配。
-- 改图：按 tech-doc 的 `references/html.md` 第六节，把 `PACK extract` 的目标目录换成 `$TMPDIR/tech-doc-lite/<名>/figures`，取回源稿、改、重新渲染、换 `src`，再按 `WIKI build` → `PACK pack` → `DECK check` 重跑。
+- 改文字、加页、删页：直接编辑 `#stage` 里的 `<section>`，按 `WIKI build` → `PACK pack` → `DECK check` 重跑（不带 `--pre-wiki`）；旧简报还没有词条的，先按第五步补挂；加删页后按 `wiki.md` 第 7 步改 `pages` 的页号。跑过 `PACK pack` 的文件已被重新排版（缩进去掉、`<br>` 变 `<br/>`），先 `Read` 当前文本再定位，不按起稿时的写法去匹配。
+- 改图：按 [`html.md`](html.md) 第六节，把 `PACK extract` 的目标目录换成 `$TMPDIR/tech-doc-deck/<名>/figures`，取回源稿、改、重新渲染、换 `src`，再按 `WIKI build` → `PACK pack` → `DECK check` 重跑。
 
 ## 参考文件
 
-- [`references/pages.md`](references/pages.md)：每页骨架、各页型的 HTML 片段、小件用法、幻灯片出图要求。第三步写页时读。
-- [`references/wiki.md`](references/wiki.md)：词条弹窗的挂链接规则、步骤、审核子代理任务书模板。第五步读。
-- [`scripts/deck.py`](scripts/deck.py)：起稿与检查脚本，预算常量在文件开头。
-- [`scripts/wiki.py`](scripts/wiki.py)：词条取原文、构建、导出审阅材料；`wiki.json` 结构在文件头。弹窗样式与脚本在 `assets/wiki.css`、`assets/wiki.js`，由它注入，不手动改。
-- [`assets/deck-template.html`](assets/deck-template.html)：页面模板，含样式与翻页脚本，由 `DECK new` 复制，不手动改。
+- [`pages.md`](pages.md)：每页骨架、各页型的 HTML 片段、小件用法、幻灯片出图要求。第三步写页时读。
+- [`wiki.md`](wiki.md)：词条弹窗的挂链接规则、步骤、审核子代理任务书模板。第五步读。
+- [`scripts/deck.py`](../scripts/deck.py)：起稿与检查脚本，预算常量在文件开头。
+- [`scripts/wiki.py`](../scripts/wiki.py)：词条取原文、构建、导出审阅材料；`wiki.json` 结构在文件头。弹窗样式与脚本在 `assets/wiki.css`、`assets/wiki.js`，由它注入，不手动改。
+- [`assets/deck-template.html`](../assets/deck-template.html)：页面模板，含样式与翻页脚本，由 `DECK new` 复制，不手动改。

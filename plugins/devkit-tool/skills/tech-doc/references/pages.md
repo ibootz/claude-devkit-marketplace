@@ -1,6 +1,6 @@
 # 页型与组件
 
-SKILL.md 第三步写页时读。每页从下面挑一个页型照抄改字；组件的样式都在模板里（相邻两块之间的间距也是），照抄类名即可，不写行内 `style`、不新增 CSS。
+deck.md 第三步写页时读。每页从下面挑一个页型照抄改字；组件的样式都在模板里（相邻两块之间的间距也是），照抄类名即可，不写行内 `style`、不新增 CSS。
 
 示例内容用的是一个虚构项目（订单库从单机 MySQL 迁到分布式库），只示范形状。
 
@@ -190,7 +190,7 @@ SKILL.md 第三步写页时读。每页从下面挑一个页型照抄改字；�
 <section class="slide" data-sec="方案">
   <h2>迁移期间新旧库同时写</h2>
   <p class="lead">业务照常写旧库，<b>同步组件</b>把每条写入复制到新库，对账服务每天比一次。</p>
-  <figure class="fig"><img src="/tmp/tech-doc-lite/订单库迁移/figures/01-dual-write.svg" alt="双写期间的数据流"></figure>
+  <figure class="fig"><img src="/tmp/tech-doc-deck/订单库迁移/figures/01-dual-write.svg" alt="双写期间的数据流"></figure>
 </section>
 ```
 

@@ -18,7 +18,7 @@ Claude Code / Codex 插件市场，提供精选的开发工具集与生产力插
 
 ### 1. devkit-tool
 
-工具技能集（原 `devkit-core`），覆盖会话起法与交接、提交推送、submodule 同步、技术文档与简报、新事物认知，以及 Claude Code 自身运维辅助工具。13 个技能。
+工具技能集（原 `devkit-core`），覆盖会话起法与交接、提交推送、submodule 同步、技术文档与简报、新事物认知，以及 Claude Code 自身运维辅助工具。12 个技能。
 
 **Skills**:
 - `commit-push` - 提交推送一步做完：先 rebase 再推；在 worktree 里只提交、合回主分支并清理临时分支
@@ -30,8 +30,7 @@ Claude Code / Codex 插件市场，提供精选的开发工具集与生产力插
 - `marketplace-cache-sync` - 插件市场拉取 + 全部已安装插件缓存刷新（含未启用）
 - `cascade-pull` - 带 submodule 的仓库同步拉取（只处理直接声明的一层，不递归）
 - `cascade-push` - 嵌套 submodule 由内向外逐层提交推送（递归全嵌套树）
-- `tech-doc` - 写给人读的技术文档：判类型、套骨架、生手读得懂的写法、图文分工配图、交付自检；6.30.0 新增
-- `tech-doc-lite` - 简报：单文件 HTML 幻灯片，一页一个结论，逐页字数预算与溢出检查；6.46.0 新增
+- `tech-doc` - 写给人读的文档与简报：动笔前先问前置问题（读者、用途、格式、阅读时间等），再按答案出 md、单文件 HTML 或 HTML 幻灯片简报；6.30.0 新增，8.0.0 并入 tech-doc-lite
 - `new-thing-understand` - 看懂一个新事物：多角度专业文章（导读、本质、机制、坐标、融会贯通）+ 检验检查点，分速览 / 标准 / 深入三档；6.38.0 新增
 - `new-thing-leverage` - 萃取访谈后出纳入、融入方案，把新事物接进自己的系统；6.38.0 新增
 

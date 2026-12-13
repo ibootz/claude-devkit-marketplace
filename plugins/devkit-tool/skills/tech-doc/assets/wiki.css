@@ -1,4 +1,4 @@
-/* tech-doc-lite 词条样式，由 scripts/wiki.py build 注入；配色沿用 deck-template 的蓝。
+/* tech-doc 简报词条样式，由 scripts/wiki.py build 注入；配色沿用 deck-template 的蓝。
    每处出现都挂，所以平时只留一条淡虚线，悬停时才加深并弹出悬浮卡。 */
 .wk{color:inherit;border-bottom:1px dotted rgba(47,111,235,.45);cursor:help;text-decoration:none}
 .wk:hover,.wk:focus{border-bottom-color:#2f6feb;background:rgba(47,111,235,.08);outline:none}

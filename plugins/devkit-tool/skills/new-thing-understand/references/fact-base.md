@@ -38,7 +38,7 @@
 - 【目标】写 `<篇号>-<篇位>.md`（交付格式是 HTML 时写正文片段 `<篇号>-<篇位>.html`，片段里的 `id` 以篇号开头），回答分工表里本篇那一行的问题，达到本篇的目标理解层级。
 - 【上下文】
   - 必读：`01-fact-base.md` 全文、`00-sources.md` 的冲突清单、本 skill 的 `references/articles.md` 里本篇篇位那一节。
-  - 写作：先调 `devkit-tool:tech-doc`，按它判类型、套骨架、自检；交付格式是 HTML 时另读它的 `references/html.md` 第三、四、七节（标签写法、配图、片段约定），篇间链接写 `<篇号>-<篇位>.html#id`。
+  - 写作：先调 `devkit-tool:tech-doc`，args 写 `run-log.md` 里那行「前置已定：」，末尾补 `类型=README 与导读`（导读篇）或 `类型=解释`（其余各篇），它就不再发问；按它判类型、套骨架、自检；交付格式是 HTML 时另读它的 `references/html.md` 第三、四、七节（标签写法、配图、片段约定），篇间链接写 `<篇号>-<篇位>.html#id`。
   - 画图：调 `devkit-readable:svg-diagram` 出图（用户点名 Excalidraw 才调 `devkit-readable:excalidraw-diagram`；调用时 args 以「图型已定：<图型>」开头），按事实底稿的图规约配色与命名；渲染后 Read PNG 检查，有缺陷就改；核对 PNG 修改时间晚于本次渲染开始，渲染命令不接 `tail`、`head`；跑不通就原位放文本箭头图、标「待补图」与原因。
   - 资料原文的路径，供核对出处时回读。
 - 【约束】

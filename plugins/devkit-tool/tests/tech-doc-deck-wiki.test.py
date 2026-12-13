@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tech-doc-lite 的 scripts/deck.py 词条判定回归（离线，不开浏览器）。
+"""tech-doc 的 scripts/deck.py 词条判定回归（离线，不开浏览器）。
 
 为什么这份用例存在：一份对客简报连交 4 版都没挂一个词条——词条原是条件式可选步骤，
 上下文压缩后那段说明丢了，而 `deck.py check` 不看词条、退出码 0 提醒 0，没有任何一环拦住。
@@ -9,7 +9,7 @@
 - 有词条时，一处都没挂的正文页逐页提醒，封面与附页不提醒。
 
 跑法（deck.py 依赖 beautifulsoup4）：
-    uv run --with beautifulsoup4 python plugins/devkit-tool/tests/tech-doc-lite-deck-wiki.test.py
+    uv run --with beautifulsoup4 python plugins/devkit-tool/tests/tech-doc-deck-wiki.test.py
 """
 
 import importlib.util
@@ -17,7 +17,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TARGET = os.path.join(HERE, "..", "skills", "tech-doc-lite", "scripts", "deck.py")
+TARGET = os.path.join(HERE, "..", "skills", "tech-doc", "scripts", "deck.py")
 spec = importlib.util.spec_from_file_location("deck", os.path.abspath(TARGET))
 deck = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deck)

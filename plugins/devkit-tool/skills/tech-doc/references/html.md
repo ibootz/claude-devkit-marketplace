@@ -1,6 +1,6 @@
 # 单文件 HTML 文档
 
-SKILL.md 第零步选了 HTML 时读。HTML 是原稿本身：直接写 HTML、直接改 HTML，不经过 md。交付物只有一个 `<名>.html`，图片、样式、图的源稿（svg-diagram 描述或 `.excalidraw`）全在文件里，离线双击即开。
+前置答案定了单文件 HTML（完整文档或简报）时读。HTML 是原稿本身：直接写 HTML、直接改 HTML，不经过 md。交付物只有一个 `<名>.html`，图片、样式、图的源稿（svg-diagram 描述或 `.excalidraw`）全在文件里，离线双击即开。
 
 工具是 `<本 skill 目录>/scripts/html_pack.py`，用 `uv run` 执行，依赖由脚本头的 PEP 723 声明自动安装（首次运行要联网）。下文 `PACK` 指 `uv run '<本 skill 目录>/scripts/html_pack.py'`。
 
@@ -21,7 +21,7 @@ PACK new '<落点>/<名>.html' --title '<标题>'
 
 ## 三、正文写法
 
-SKILL.md 第一到第三步的规则照用，只是落成 HTML 标签：
+doc.md 第一到第三步的规则照用，只是落成 HTML 标签：
 
 | 内容 | 写法 |
 |---|---|
@@ -40,7 +40,7 @@ SKILL.md 第一到第三步的规则照用，只是落成 HTML 标签：
 
 ## 四、配图
 
-SKILL.md 第四步的六条照用。图注写在图前：`<p class="caption-lead">图 N 说的是：……</p>`。按图的复杂度与用户要求三选一：
+doc.md 第四步的六条照用。图注写在图前：`<p class="caption-lead">图 N 说的是：……</p>`。按图的复杂度与用户要求三选一：
 
 **svg-diagram（默认，结构、流程、时序、状态图都用它）**
 1. 先调 `devkit-readable:diagram-types` 定图型，再调 `devkit-readable:svg-diagram`，JSON 描述、`.svg` 与渲染出的同名 PNG 都写进第一节的临时 `figures/`，文件名 `<序号>-<主题>`。

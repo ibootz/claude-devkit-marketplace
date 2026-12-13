@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tech-doc-lite 的 scripts/wiki.py 挂链接与取原文判据回归（离线，只用标准库）。
+"""tech-doc 的 scripts/wiki.py 挂链接与取原文判据回归（离线，只用标准库）。
 
 为什么这份用例存在：这些判据都是一次真实简报里被使用者点名过的漏挂、挂错：
 - 词面每次出现都挂（使用者 2026-12-13 定：处处可悬停看释义）。更早曾「同页只挂第一次」，
@@ -9,7 +9,7 @@
 - 引用式 markdown 链接 [x][y] 曾漏剥，弹窗里露出方括号。
 - 重跑 build 要幂等（PACK 之后还会再跑）。
 
-跑法：python3 plugins/devkit-tool/tests/tech-doc-lite-wiki.test.py
+跑法：python3 plugins/devkit-tool/tests/tech-doc-wiki.test.py
 """
 
 import importlib.util
@@ -19,7 +19,7 @@ import tempfile
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TARGET = os.path.join(HERE, "..", "skills", "tech-doc-lite", "scripts", "wiki.py")
+TARGET = os.path.join(HERE, "..", "skills", "tech-doc", "scripts", "wiki.py")
 spec = importlib.util.spec_from_file_location("wiki", os.path.abspath(TARGET))
 wiki = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wiki)

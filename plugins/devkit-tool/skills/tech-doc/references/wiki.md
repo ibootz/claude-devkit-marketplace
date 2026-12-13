@@ -9,7 +9,7 @@
 - 每份简报都挂，读者熟悉项目也一样（使用者 2026-12-01 定）。全稿没有词条时 `DECK check` 判不合格。
 
 `WIKI` = `python3 '<本 skill 目录>/scripts/wiki.py'`（只用标准库；Windows 换成 `python` 或 `py -3`）。子命令与 `wiki.json` 结构见脚本文件头。
-工作文件放 `$TMPDIR/tech-doc-lite/<名>/`：`wiki.json`、`review/`、`figures/`。`build` 会把 `wiki.json` 整份嵌进简报，交付后删掉工作目录也能改：`WIKI extract` 取回。
+工作文件放 `$TMPDIR/tech-doc-deck/<名>/`：`wiki.json`、`review/`、`figures/`。`build` 会把 `wiki.json` 整份嵌进简报，交付后删掉工作目录也能改：`WIKI extract` 取回。
 
 ## 一、挂链接的规则（脚本执行，写 `pages` 时要知道）
 
@@ -46,7 +46,7 @@
 ### 3. 取原文、定出处链接
 
 ```bash
-WIKI quotes "$TMPDIR/tech-doc-lite/<名>/wiki.json" --root '<原文仓根>' [--root …]
+WIKI quotes "$TMPDIR/tech-doc-deck/<名>/wiki.json" --root '<原文仓根>' [--root …]
 ```
 
 脚本按 `src` + `line` 取整行，去掉 markdown 行内链接与引用式链接 `[文字][标签]`，超 600 字在句号处截断；已有 `text` 的核对它是原文行的子串。退出码 2 时按 stderr 改行号，不手抄原文顶上。
@@ -57,7 +57,7 @@ WIKI quotes "$TMPDIR/tech-doc-lite/<名>/wiki.json" --root '<原文仓根>' [--r
 ### 4. 构建
 
 ```bash
-WIKI build '<落点>/<名>.html' --wiki "$TMPDIR/tech-doc-lite/<名>/wiki.json"
+WIKI build '<落点>/<名>.html' --wiki "$TMPDIR/tech-doc-deck/<名>/wiki.json"
 ```
 
 退出码 2 时 stderr 逐条列出不合格项（`pages` 词面不在该页、指向不存在的词条、图没登记）。两类提醒：「正文里没挂上的词条」——补别名或 `pages`，或删掉这条词条；「pages 某页某词一处都没挂上」——词面跨了标签（一半加粗）、只在 h1 或超链接里，或被更长的词面先匹配走了，换一个落在同一段文字里的词面。
@@ -65,7 +65,7 @@ WIKI build '<落点>/<名>.html' --wiki "$TMPDIR/tech-doc-lite/<名>/wiki.json"
 ### 5. 第一轮审核：逐页名词审计
 
 ```bash
-WIKI review '<落点>/<名>.html' --out "$TMPDIR/tech-doc-lite/<名>/review"
+WIKI review '<落点>/<名>.html' --out "$TMPDIR/tech-doc-deck/<名>/review"
 ```
 
 派一个 `general-purpose` 子代理，任务书照第三节模板填。它只写 `audit.json`，不改简报。
@@ -92,7 +92,7 @@ WIKI review '<落点>/<名>.html' --out "$TMPDIR/tech-doc-lite/<名>/review"
 浏览器验证用 `agent-browser`（本机文件不需要鉴权，带一个临时 `--profile` 目录即可），在一页重点标记里的词上真实悬停、点击，不靠页面脚本模拟：
 
 ```bash
-agent-browser open "file://<绝对路径>/<名>.html#2" --profile "$TMPDIR/tech-doc-lite/<名>/profile"
+agent-browser open "file://<绝对路径>/<名>.html#2" --profile "$TMPDIR/tech-doc-deck/<名>/profile"
 agent-browser wait 800
 agent-browser hover '#p2 h2 .wk'           # 悬停
 agent-browser wait 300

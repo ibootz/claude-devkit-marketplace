@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""tech-doc-lite 简报的词条：把词条库挂进简报，正文里的名词悬停看释义、点开看原文。
+"""tech-doc 简报的词条：把词条库挂进简报，正文里的名词悬停看释义、点开看原文。
 
 只用标准库，`python3 wiki.py …` 与 `uv run wiki.py …` 都能跑。流程与判据见 references/wiki.md。
 
@@ -263,7 +263,7 @@ def split_deck(s: str) -> tuple[int, int]:
     a = next((m.start() for m in SLIDES_START.finditer(s) if _outside(m.start(), cs)), None)
     b = next((m.start() for m in SLIDES_END.finditer(s) if _outside(m.start(), cs)), None)
     if a is None or b is None or b < a:
-        raise Fail("找不到 <section class=\"slide…\"> 或 #crumb：输入不是 tech-doc-lite 起的简报")
+        raise Fail("找不到 <section class=\"slide…\"> 或 #crumb：输入不是 tech-doc 起的简报")
     return a, b
 
 
@@ -485,7 +485,7 @@ def cmd_extract(a) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="tech-doc-lite 简报的词条弹窗")
+    ap = argparse.ArgumentParser(description="tech-doc 简报的词条弹窗")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("quotes"); p.add_argument("wiki"); p.add_argument("--root", action="append", required=True)
     p.set_defaults(f=cmd_quotes)

@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["beautifulsoup4>=4.12", "playwright>=1.40.0", "pillow>=10"]
 # ///
-"""tech-doc-lite 简报（单文件 HTML 幻灯片）的起稿与检查。
+"""tech-doc 简报（单文件 HTML 幻灯片）的起稿与检查。
 
 子命令（uv 按上方 PEP 723 声明自动装依赖）：
     uv run deck.py new <deck.html> --title 标题 [--kind decision|sync]
@@ -358,7 +358,7 @@ def cmd_install(_a) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="tech-doc-lite 简报起稿与检查")
+    ap = argparse.ArgumentParser(description="tech-doc 简报起稿与检查")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new")
     p.add_argument("deck", type=Path)

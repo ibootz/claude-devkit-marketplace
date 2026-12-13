@@ -29,7 +29,7 @@ when_to_use: |
 └── figures/            81-*、82-* 开头的图
 ```
 
-交付格式沿用 `run-log.md` 里 new-thing-understand 记下的那项；没记的按 md。格式是 HTML 时，81、82 两篇写成正文片段 `81-adopt.html`、`82-join.html`（不写 `.md`），第 5 步重新合成 `<新事物名>.html`，把它们并进去。
+前置答案（含交付格式）沿用 `run-log.md` 里 new-thing-understand 记下的「前置已定：」一行；没记的，在第 1 步按 `devkit-tool:tech-doc` 第零步问齐，记进 `run-log.md`。格式是 HTML 时，81、82 两篇写成正文片段 `81-adopt.html`、`82-join.html`（不写 `.md`），第 5 步重新合成 `<新事物名>.html`，把它们并进去。
 
 `run-log.md` 追加本 skill 的开工与结束时刻。产物不 `git add`、不提交。
 
@@ -63,7 +63,7 @@ when_to_use: |
 
 ## 第 4 步：写方案文章
 
-每篇的骨架与规则在 [references/articles.md](references/articles.md)。写法先调 `devkit-tool:tech-doc`，按「设计文档与方案」类型套骨架、自检。
+每篇的骨架与规则在 [references/articles.md](references/articles.md)。写法先调 `devkit-tool:tech-doc`（args 写 `run-log.md` 里那行「前置已定：」，其中用途改成「方案评审」、读完改成「拍板」，末尾补 `类型=设计文档与方案`），按「设计文档与方案」类型套骨架、自检。
 
 - 每篇都有：2～3 条可选路径（每条写做法、代价、风险、能否回退）、推荐及理由、待对齐清单（问谁、问什么、为什么非问不可）、事前验尸、下一步。
 - 每条依据带来源标签与出处，标签沿用认知产物的四种：【资料】【公开】【推断】【空白】；使用者访谈里说的，出处写「访谈 第 n 轮」。
