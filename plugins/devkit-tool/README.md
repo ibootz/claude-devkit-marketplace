@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 7.1.0
+**版本**: 7.2.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,19 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 7.2.0：tech-doc 与 tech-doc-lite 写出的文档减负
+
+起因：使用者 2026-12-13 反馈两个技能生成的文档琐碎、难读下去。经三家旁审定位六个原因，使用者拍板两个技能一次改齐（Q1 选 a，词条一条按使用者意见改），并用「修订直接改正文」替换此前「删除线 + 顶部失效标注」的维护约定（Q2 选 a）。
+
+- `tech-doc`：断言改为只标例外——已证实的不加标签，推断、判断、未核实在句中写明，表格与图里不放强度标签，出处集中进附录。
+- `tech-doc`：新增「修订直接改正文」——现行文档只写当前事实，不用删除线、失效横幅、新旧图并列、追加更正，改动记在文末「修订记录」或版本控制。
+- `tech-doc`：新增「先删后交」——每节问删掉它读者会少知道什么；检索、核对过程与工具原始输出不进正文；正文超过约 2 万字符先查是否一篇服务两个目的。
+- `tech-doc`：原名只在读者后面用得上时括注，旧称集中进附录术语表；图后文字只补图上看不出来的，不逐框复述（`references/figures.md`、`references/doc-types.md` 同步）。自检清单按以上改写。
+- `tech-doc-lite`：词面每次出现都挂词条（原先普通正文同页只挂第一次）；呈现改为鼠标悬停——平时只留淡虚线，悬停弹出释义卡（标题、释义、第一条原文），点击才打开完整词条；Tab 聚焦同样出卡片，触屏靠点击。`scripts/wiki.py`、`assets/wiki.js`、`assets/wiki.css`、`references/wiki.md` 与回归用例同步。
+- `tech-doc-lite`：读者假定按稿型分开——`sync` 稿按材料写明的听众定，听众是开发时可直接用代码名。
 
 ---
 
@@ -278,7 +291,7 @@
 - `claude-session-launch` — 再起一个 Claude Code 会话干活时的两条路与选型判据：`claude --bg`（被 `claude agents` 托管，有 8 位短 id、`attach` / `logs` / `stop`）对上 osascript 弹 iTerm2 tab（普通 TTY 进程，Claude Code 侧零管控入口）。**选型要害是「托管」而不是「顺手」**。默认启动命令带 `--allow-dangerously-skip-permissions`（等同常见别名 `cy`，只让 bypass 可切换、不直接开启）；`-n` 给的名字就是 `claude agents` 面板里显示的名字与 `SendMessage` 寻址键，起会话时就按 `<分片依据>-<任务短语>` 起名。后台会话在 git 仓里会被放进基于主分支的 worktree、干完不自动合回，所以改仓库文件的活要在初始 prompt 末尾追加收尾段（提交 → `ExitWorktree {"action":"keep"}` 回主仓 → 合回主分支 → 推送 → 删 worktree 与临时分支，冲突或被拒即停）。教训一条（6.33.3 起写进 skill）：会话还在 worktree 里时，harness 拒绝一切用 `git -C` 指向主仓的命令，6.33.x 旧模板因此在合回这一步必然失败；`ExitWorktree` 的工具描述要求只在用户要求时调用，所以收尾段里要写明这是授权的主动调用。含四个实测坑：`claude logs <id>` 是满屏 ANSI 的 TTY 快照、不能贴给人也不能喂下游（结构化只走 `claude agents --json`）；判前后台看 `kind`（取值 `background` / `interactive`）而**不是** `type` / `mode`（那两个键根本不存在，拿它们判会静默走错分支），且 8 位 `id` 只有后台会话才有、所以 `attach` / `logs` / `stop` 对前台会话不可用；AppleScript 应用名是 `iTerm` 不是 `iTerm2`（`pgrep -l iTerm2` 查不到进程，不能据此判断 iTerm 没在跑）；osascript 新建 tab 的 cwd 继承 iTerm 默认目录而非发起目录、且**不报错**——所以显式 `cd /abs/path &&` 是默认做法不是可选项。另明确划界：派活给已存在的会话走 `ListAgents` + `SendMessage`，要会话接手本会话上下文（含新起一个来接手）先按本 skill 的「交接：让新会话接手本会话的活」写交接文档（6.34.0 起由 `handoff-to` 并入），本会话内并行干活走 `Agent` 子代理，本地测试服务走 Bash 的 `run_in_background`，三者都不该用起会话代替。
 - `show-me`、`diagram-types` 两个 skill 已移入 `devkit-readable`（见「7.0.0」一节），原说明保存在该插件的 `docs/history/show-me-and-diagram-types.md`。
 - `tech-doc` — 写给人读的技术文档时的类型、骨架、写法、配图与交付自检，6.30.0 新增，由 2026-10-23 至 10-24 两轮技术文档调研沉淀而来。五步：按读者此刻要什么判类型（Diátaxis 四类加分析报告、设计文档与方案、README 与导读三类）→ 套 `references/doc-types.md` 里对应骨架 → 按「零上下文读者也读得懂」写正文（先全景后细节、术语先教后用、结论分组、断言分强度、更正改回原处）→ 按图文分工配图（图注先行、≤7 个方框、箭头全标注、首图下图例、全篇按角色统一配色，细则在 `references/figures.md`）→ 交付前逐条自检。每条规则标【有出处】【推断】【判断】，来源与原文在 `references/sources.md`。单张图的载体与落点仍归 `show-me`（2026-12-10 起在 `devkit-readable`），Excalidraw 成品图归 `devkit-excalidraw-diagram`（同日并入 `devkit-readable`），写给 AI 的文档归 `writing-for-agents`。触发除 description 外由 `devkit-discipline` 4.5.0 每轮自查第 1 条点名：md 受众判定为人或人机混合时调用。6.41.0 新增第零步「定交付格式」：md（带 `figures/`）或单文件 HTML，两者都是第一公民、互不转换——选 HTML 就直接写 HTML，交付物只有一个 `.html`。HTML 细则在 `references/html.md`：`scripts/html_pack.py`（`uv run`，PEP 723 依赖 beautifulsoup4、pillow）的 `new` 按 `assets/doc-template.html` 起稿，`pack` 把本地 PNG 转 base64 内嵌（宽于 2000 像素等比缩小）、把同名 `.excalidraw` 源稿嵌进 `<script class="excalidraw-src">`、按标题生成目录并做离线自检（mermaid 退出码 2；图片缺失、id 重复退出码 1；本机路径、远程资源、断开的页内链接只警告），`extract` 取回源稿供改图，`assemble` 把多篇正文片段合成一个文件。简单图可直接手写 `<svg>`，颜色值按 `references/figures.md` 的配色表直接写，模板不带图的配色变量。用户没说格式时默认单文件 HTML、不为格式发问，无人值守同样取 HTML（与 `context/doc-format.md` 一致；6.41.0 至 6.54.2 是先问一次、无人值守取 md）。`new-thing-understand`、`new-thing-leverage` 选 HTML 时各篇直接写 HTML 片段，收尾合成 `<新事物名>.html`。
-- `tech-doc-lite` — 简报（由整体进入详细的单文件 HTML 幻灯片），6.46.0 新增，6.47.0 起产物统一叫「简报」，6.48.0 起每份都挂词条弹窗，6.49.0 起文件名不再带 `-简报` 后缀。交付单文件 HTML 幻灯片：一页一个结论，决策汇报第二页固定是「一页结论」（建议、理由、要拍板的事），推导与证据留在完整版。六步：定一句话结论与稿型（决策汇报 / 同步讲稿）→ 按稿型排提纲、标题写结论句 → 照 `references/pages.md` 的页型写页（数字卡、卡片、流程、时间线、表格、图）→ `html_pack.py pack` 加 `deck.py check` 查每页预算、溢出与压页脚并截图 → 按 `references/wiki.md` 挂 wiki 式词条弹窗（`scripts/wiki.py`，没词条 `deck.py check` 判不合格）→ 交付时附原文到简报的页码对照。读者要读懂全部论证时仍走 `tech-doc`。
+- `tech-doc-lite` — 简报（由整体进入详细的单文件 HTML 幻灯片），6.46.0 新增，6.47.0 起产物统一叫「简报」，6.48.0 起每份都挂悬停词条，6.49.0 起文件名不再带 `-简报` 后缀。交付单文件 HTML 幻灯片：一页一个结论，决策汇报第二页固定是「一页结论」（建议、理由、要拍板的事），推导与证据留在完整版。六步：定一句话结论与稿型（决策汇报 / 同步讲稿）→ 按稿型排提纲、标题写结论句 → 照 `references/pages.md` 的页型写页（数字卡、卡片、流程、时间线、表格、图）→ `html_pack.py pack` 加 `deck.py check` 查每页预算、溢出与压页脚并截图 → 按 `references/wiki.md` 挂 wiki 式词条（`scripts/wiki.py`，词面处处挂、悬停看释义、点开看原文，没词条 `deck.py check` 判不合格）→ 交付时附原文到简报的页码对照。读者要读懂全部论证时仍走 `tech-doc`。
 - `new-thing-understand` — 看懂一个新事物：开工一次问齐（资料、使用者背景、进步陈述、落点、档位），资料清点与冲突预检、自查一手来源（四种来源标签），主会话写事实底稿后由子代理并行写导读、本质、机制、坐标、融会贯通并自己画 Excalidraw 图，主会话回看后做一次检验检查点（讲给人听或答机制题，先答后馈，盲区回填）。6.38.0 新增。
 - `new-thing-leverage` — 把看懂的新事物接进使用者自己的系统：先接上认知产物（缺就调 `new-thing-understand` 补最小集），按 10 项模板做萃取访谈，再按目的出纳入、融入方案文章，每篇止于方案级（2～3 条路径、推荐、事前验尸、待对齐清单）。6.38.0 新增。
 - `commit-push` — 提交推送一步做完，不反问「要不要提交推送」：调用即当轮授权。普通仓走 commit → `git pull --rebase` → push（先提交再变基的原因：`git pull --rebase` 拒绝带未暂存变更运行）；worktree 里只提交、`--no-ff` 合回主分支、清理 worktree 与临时分支、不推远端；`.gitmodules` 存在时转介 `cascade-pull` / `cascade-push`；改的是 Claude Code 插件源（仓根有 marketplace.json 且改动在 `plugins/**`）时收尾刷缓存：先升版本号（CLI 判新比 version，不升则 update 恒 no-op）、push 后走两层刷新并提示用户运行 `/reload-plugins`。

@@ -2,8 +2,9 @@
 """tech-doc-lite 的 scripts/wiki.py 挂链接与取原文判据回归（离线，只用标准库）。
 
 为什么这份用例存在：这些判据都是一次真实简报里被使用者点名过的漏挂、挂错：
-- 重点标记（加粗、h2/h3、表头、.lead/.bluf 等）里的词每次出现都要可点，普通正文同页同词面只挂第一次；
-  曾经一律「同页只挂第一次」，结果第 2 页加粗的关键词不可点。
+- 词面每次出现都挂（使用者 2026-12-13 定：处处可悬停看释义）。更早曾「同页只挂第一次」，
+  结果第 2 页加粗的关键词不可点；之后改成「重点标记每次挂、普通正文只挂第一次」，读者在正文里
+  第二次碰到同一个词时又摸不到解释。
 - 一词多义的常用词全局屏蔽，只能经 pages 按页指定；长词面优先。
 - 引用式 markdown 链接 [x][y] 曾漏剥，弹窗里露出方括号。
 - 重跑 build 要幂等（PACK 之后还会再跑）。
@@ -66,13 +67,12 @@ pages = wiki.pages_of(out[slice(*wiki.split_deck(out))])
 check("模板注释里的 <section class=\"slide\"> 不算一页", len(pages), 3)
 p1, p2, p3 = pages
 check("h1 封面标题不挂", "<h1>双写方案</h1>" in p1, True)
-check("封面正文挂第一次", linked(p1, "双写"), 1)
-check("第 2 页：h2>b、.lead 里每次都挂，正文只挂一次", linked(p2, "双写"), 2)
-check("正文里双写首次已被重点标记占用，后续正文不再挂", "<p>双写期间照常，双写之后" in p2, True)
+check("封面正文挂上", linked(p1, "双写"), 1)
+check("第 2 页：h2>b、.lead、正文两处，每次出现都挂", linked(p2, "双写"), 4)
 check("超链接内部不挂", '<a href="https://example.com">双写说明</a>' in p2, True)
 check("讲稿备注不挂", "<aside class=\"notes\">双写备注</aside>" in p2, True)
 check("屏蔽词「项目」不经 pages 不挂（.lead 里也不挂）", linked(p2, "项目"), 0)
-check("pages 指定的长词面「本项目」h2 里挂，正文因同页已挂过不再挂", linked(p3, "本项目"), 1)
+check("pages 指定的长词面「本项目」h2 与正文都挂", linked(p3, "本项目"), 2)
 check("屏蔽词「项目组」里的项目不挂", "项目组" in wiki.page_text(p3) and linked(p3, "项目"), 0)
 check("切读在第 2 页正文首次出现时挂", linked(p2, "切读"), 1)
 

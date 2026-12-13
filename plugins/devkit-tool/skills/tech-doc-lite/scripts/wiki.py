@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""tech-doc-lite 简报的词条弹窗：把词条库挂进简报，正文里的名词点开看原文。
+"""tech-doc-lite 简报的词条：把词条库挂进简报，正文里的名词悬停看释义、点开看原文。
 
 只用标准库，`python3 wiki.py …` 与 `uv run wiki.py …` 都能跑。流程与判据见 references/wiki.md。
 
@@ -11,7 +11,7 @@
         按每条 quote 的 src + line 从原文取整行写进 text（去掉 markdown 行内链接与引用式链接），
         已有 text 的核对它是不是原文行的子串。改写 wiki.json 本身。
     wiki.py build <deck.html> [--wiki <wiki.json>]
-        把词条库、样式、弹窗脚本注入简报（原地改写）。不给 --wiki 时读简报里上次嵌入的词条库，
+        把词条库、样式、悬浮卡与弹窗脚本注入简报（原地改写）。词面在可挂区域里每次出现都挂。不给 --wiki 时读简报里上次嵌入的词条库，
         可在 PACK 之后反复重跑：先剥掉上次注入的全部内容与自动加的链接，再重新挂。
     wiki.py review <deck.html> --out <目录>
         导出给审核子代理读的材料：slides.txt（逐页正文，已挂的写成 ⟦词面→id⟧）、
@@ -54,7 +54,7 @@ JS_FILE = SKILL_DIR / "assets" / "wiki.js"
 QUOTE_MAX = 600
 # 不挂链接的元素：封面大标题、已有超链接
 NOLINK_TAGS = {"h1", "a"}
-# 重点标记：其中的词每次出现都挂；普通正文同页同词面只挂第一次
+# 重点标记：review 导出 hl_unlinked.txt 时按它找「重点标记里还有没挂的字」。挂链接不分重点与普通正文，每次出现都挂
 HL_TAGS = {"b", "strong", "h2", "h3", "th"}
 HL_CLASSES = {"hl", "bluf", "ask", "lead", "yes", "no", "what", "tag"}
 VOID = {"br", "img", "hr", "meta", "link", "input", "wbr", "col", "source", "area", "base", "embed", "track"}
@@ -236,12 +236,9 @@ def wrap_page(sec: str, terms: dict[str, str]) -> tuple[str, set[str]]:
         if any(x[1] for x in stack):
             out.append(p)
             continue
-        in_hl = any(x[2] for x in stack)
 
         def rep(mo: re.Match) -> str:
             k = unesc[mo.group(0)]
-            if k in seen and not in_hl:
-                return mo.group(0)
             seen.add(k)
             return wk(terms[k], mo.group(0))
         out.append(pat.sub(rep, p))

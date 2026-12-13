@@ -1,6 +1,16 @@
-/* tech-doc-lite 词条弹窗样式，由 scripts/wiki.py build 注入；配色沿用 deck-template 的蓝 */
-.wk{color:inherit;border-bottom:1.5px dotted #2f6feb;cursor:pointer;text-decoration:none}
-.wk:hover,.wk:focus{background:rgba(47,111,235,.10);outline:none}
+/* tech-doc-lite 词条样式，由 scripts/wiki.py build 注入；配色沿用 deck-template 的蓝。
+   每处出现都挂，所以平时只留一条淡虚线，悬停时才加深并弹出悬浮卡。 */
+.wk{color:inherit;border-bottom:1px dotted rgba(47,111,235,.45);cursor:help;text-decoration:none}
+.wk:hover,.wk:focus{border-bottom-color:#2f6feb;background:rgba(47,111,235,.08);outline:none}
+#wiki-tip{position:fixed;z-index:9998;max-width:min(380px,90vw);background:#fff;color:#1f2328;border:1px solid #d0d7de;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:10px 14px;font-size:14px;line-height:1.6;cursor:pointer}
+#wiki-tip[hidden]{display:none}
+#wiki-tip .wttl{font-weight:600;font-size:15px;margin-bottom:2px}
+#wiki-tip .wtsum{color:#424a53}
+#wiki-tip .wtq{margin-top:6px;padding:4px 10px;border-left:3px solid #2f6feb;background:#f6f8fa;border-radius:0 6px 6px 0;font-size:13px;color:#424a53}
+#wiki-tip .wtsrc{display:block;font-size:11.5px;color:#6e7781;margin-top:2px}
+#wiki-tip .wtmore{margin-top:6px;font-size:12px;color:#2f6feb}
+#wiki-tip .wtag{display:inline-block;font-size:11px;padding:0 6px;margin-right:6px;border-radius:4px;background:#fff8c5;color:#7d4e00;border:1px solid #eac54f;vertical-align:1px}
+#wiki-tip .wtag.ok{background:#dafbe1;color:#116329;border-color:#4ac26b}
 #wiki-pop{position:fixed;inset:0;z-index:9999;background:rgba(20,24,32,.45);display:flex;align-items:center;justify-content:center}
 #wiki-pop[hidden]{display:none}
 #wiki-pop .wbox{background:#fff;color:#1f2328;width:min(980px,94vw);max-height:90vh;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;font-size:15px;line-height:1.7}
@@ -26,4 +36,4 @@
 #wbody code{background:#eff1f3;padding:0 4px;border-radius:4px;font-size:90%}
 #wbody .wtag{display:inline-block;font-size:11px;padding:0 6px;margin-right:6px;border-radius:4px;background:#fff8c5;color:#7d4e00;border:1px solid #eac54f;vertical-align:1px}
 #wbody .wtag.ok{background:#dafbe1;color:#116329;border-color:#4ac26b}
-@media print{#wiki-pop{display:none!important}.wk{border:0}}
+@media print{#wiki-pop,#wiki-tip{display:none!important}.wk{border:0}}

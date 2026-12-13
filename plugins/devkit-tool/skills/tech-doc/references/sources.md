@@ -27,7 +27,7 @@
 | [Google Technical Writing · Audience](https://developers.google.com/tech-writing/one/audience) | 知识的诅咒 | *Experts often suffer from the curse of knowledge* | 课程建议 |
 | [Google Technical Writing · Words](https://developers.google.com/tech-writing/one/words) | 术语先定义后使用 | 文档引入术语时先定义；生僻缩写首次出现时写全称 | 课程建议 |
 | [C4 · System context](https://c4model.com/diagrams/system-context) 与 [review checklist](https://c4model.com/diagrams/checklist) | 选图；标题、图例、箭头标注 | 系统上下文图的受众：*everybody, both technical and non-technical*；清单问：有标题吗、有图例吗、每条箭头都标了关系意图吗 | 审查清单（Yes/No 问句） |
-| [DORA · Documentation quality](https://dora.dev/capabilities/documentation-quality/) 与 [2022 问卷](https://dora.dev/research/2022/questions/) | 更正改回原处（推断）；试读问卷 | 8 项：可靠、易懂、容易找到、大部分代码有文档、组织得好、随变更及时更新、准确反映能力与要求、遇到问题会去查 | 问卷指标。「问卷横断面只能说明相关」是本 skill 的判断，DORA 页面没有这句 |
+| [DORA · Documentation quality](https://dora.dev/capabilities/documentation-quality/) 与 [2022 问卷](https://dora.dev/research/2022/questions/) | 修订直接改正文（推断）；试读问卷 | 8 项：可靠、易懂、容易找到、大部分代码有文档、组织得好、随变更及时更新、准确反映能力与要求、遇到问题会去查 | 问卷指标。「问卷横断面只能说明相关」是本 skill 的判断，DORA 页面没有这句 |
 
 ## 二手与缺口
 
