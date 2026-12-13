@@ -1,0 +1,8 @@
+{
+  "name": "devkit-design",
+  "version": "0.1.0",
+  "description": "接入方案设计 - 设计空间的对象、状态机与引用，经 scripts/dd.py 读写校验；开发中，当前只含数据层",
+  "author": {
+    "name": "zhangq"
+  }
+}

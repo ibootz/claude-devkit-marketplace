@@ -227,6 +227,18 @@
         "authentication": "ON_INSTALL"
       },
       "version": "1.0.0"
+    },
+    {
+      "name": "devkit-design",
+      "source": {
+        "source": "local",
+        "path": "./plugins/devkit-design"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "version": "0.1.0"
     }
   ]
 }

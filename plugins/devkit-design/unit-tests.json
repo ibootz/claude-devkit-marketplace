@@ -1,0 +1,6 @@
+{
+  "tests": [
+    { "run": ["python3", "tests/dd_data.test.py"] },
+    { "run": ["python3", "tests/dd_check.test.py"] }
+  ]
+}
