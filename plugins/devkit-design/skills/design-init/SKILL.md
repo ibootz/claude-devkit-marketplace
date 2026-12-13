@@ -1,7 +1,7 @@
 ---
 name: design-init
 description: 为一项接入设计立设计空间并登记上游：定空间类型、目标、答案使用者与投入上限；登记上游的关系类型、按主题的权威顺序与成熟度规则；拉第一份上游快照，命中密钥交人确认。
-when_to_use: 用户说「开始一项新的接入设计」「立个设计空间」「登记一个新上游」「拉一份上游快照」时用。已有空间要继续推进走 design-resume。
+when_to_use: 用户说「开始一项新的接入设计」「立个设计空间」「登记一个新上游」「给新上游拉第一份快照」时用。已有空间继续推进、上游出了新版要拉快照走 design-resume。
 ---
 
 # 立项与上游登记
@@ -12,6 +12,7 @@ when_to_use: 用户说「开始一项新的接入设计」「立个设计空间�
 
 - 命令：下文 `dd` 是 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dd.py"` 的简写，执行时照抄展开。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。Codex 下 `${CLAUDE_PLUGIN_ROOT}` 不会被替换，改用本 skill 目录拼上 `../../scripts/dd.py`。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
+- `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，正文写 [[原记录ID]]；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
@@ -57,7 +58,7 @@ dd new upstream --title <上游名> --owner <负责人> --set relation=<关系�
   --set authority='<JSON>' --set maturity_rules='["规则1","规则2"]' --set location=<仓库或地址>
 ```
 
-完成判据：每个上游都有 `relation`，并能用第 2 节两问说出理由；`authority` 覆盖本空间会用到的主题；`maturity_rules` 每条都能机械套用。
+完成判据：每个上游都有 `relation`，并能用第 2 节两问说出理由；`authority` 覆盖本空间会用到的主题；`maturity_rules` 每条都能机械套用：各取一条已知能力套一遍，得出的级别与人工判断一致。
 
 ### 4. 拉第一份快照
 
@@ -77,7 +78,7 @@ dd snapshot add <US-ID> <本地源路径> --version <commit 短 hash、tag 或�
 
 1. 跑 `dd check`，退出码 0。
 2. 跑 `dd render`（写命令已自动渲染，这一步确认 `views/` 最新）。
-3. 立项中改过类型或追加投入的，落一条过程记录写明原因（`kind=讨论`）。
+3. 立项中改过类型或追加投入的，落一条过程记录写明原因（`kind=讨论`）。已有空间中途改类型（如调研预演转方案交接，见 space-and-upstream.md 第 1 节边界例子）也在这里做：`dd set <SP-ID> kind=<新类型>`，再落同样一条记录。
 4. 回复负责人：空间根、类型、上游清单（`标题(ID)`）、快照清单；下一步建议走 design-write 推进第一个单元，或 design-decide 登记已冒出的事项。
 
 完成判据：`check` 无错误；回复里每个对象都写成「标题(ID)」。

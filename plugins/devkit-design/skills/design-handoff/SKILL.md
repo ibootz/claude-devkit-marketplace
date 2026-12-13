@@ -12,6 +12,7 @@ when_to_use: 用户说「这个单元能交接了吗」「出交接包」「实�
 
 - 命令：下文 `dd` 是 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dd.py"` 的简写，执行时照抄展开。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。Codex 下 `${CLAUDE_PLUGIN_ROOT}` 不会被替换，改用本 skill 目录拼上 `../../scripts/dd.py`。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
+- `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，正文写 [[原记录ID]]；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
@@ -25,7 +26,7 @@ when_to_use: 用户说「这个单元能交接了吗」「出交接包」「实�
 1. `dd stale --json`：本单元相关的 `BASIS_OUTDATED`、`STATE_CONFLICT` 先处理（过时事实走 design-resume 重核）。
 2. `dd coverage`：本单元承接的需求没有缺口。
 3. `dd gate <UN-ID> --json`：退出码恒为 0，按 `result.verdict` 分支——`无条件`、`有条件`、`不能交接`；`result.conditions` 是六条逐条结果（`no`、`result`、`reasons`、`data`），`result.extra` 是单元状态与其余阻塞两项附加检查，`result.pending_human` 列出要人判的条件号（2、4），判断用的数据在 `conditions` 对应条目的 `data` 里。
-4. `不能交接`：把不满足的条目逐条列给负责人，回到对应 skill 处理（依赖 `蓝图`、`明确不支持`、`未表态` 的能力：换兜底、暂缓或登记错位）。本节到此为止。
+4. `不能交接`：把不满足的条目逐条列给负责人，回到对应 skill 处理：需求缺口走 design-write「5. 回头校对需求」；阻塞型假设未处置走 design-decide「3. 吸收答复」里的假设流转；到期时钟项走 design-resume「5. 到期项与重开条件」；依赖 `蓝图`、`明确不支持`、`未表态` 的能力，换兜底、暂缓或登记错位（design-decide「4. 错位、诉求、绕行、对外稿」）。本节到此为止。
 
 完成判据：拿到 `verdict`；`不能交接` 时每条原因都已列给负责人。
 
@@ -35,14 +36,14 @@ when_to_use: 用户说「这个单元能交接了吗」「出交接包」「实�
 
 - 第 1 节（门禁第 2 条）：对条件 2 的 `data` 给出的已收敛兄弟单元与契约，逐条比对接口与事件约定、调用时序、「明确不做」与对方前提。只写在正文里的跨单元约定先 `dd new contract` 补登记、`dd link <CT-ID> binds <UN-ID>`，再比对。有冲突即不能交接，冲突按 design-decide 分级。
 - 第 2 节（门禁第 4 条）：对未处置的拍板级事项看实质处置；状态是已处置、实质没处置的按未处置算，告诉负责人是哪一条。
-- 第 3 节（`verdict` 为 `有条件` 时）：对每个 `实现中` 的依赖写使用限制、重核时点、失败退路，写进单元正文；重核时点同时挂到单元：`dd set <UN-ID> clock='{"deadline":"<日期>","trigger":"<上游版本>","on_expire":"<失败退路>"}'`。
+- 第 3 节（`verdict` 为 `有条件` 时）：对每个 `实现中` 的依赖写使用限制、重核时点、失败退路，写进单元正文；单元只有一个 `clock`，取各依赖里最早的重核时点挂上去，其余时点只写在正文里：`dd set <UN-ID> clock='{"deadline":"<最早日期>","trigger":"<上游版本>","on_expire":"<失败退路>"}'`（单元原有 `clock` 先读出来合并）。
 - 第 4 节：`dd list --type issue` 里 `grade` 为留给实施期的事项，每条在 `default_value` 写清自决边界；边界契约写 `examples`（JSON 数组，一正一反），只写到方案层。
 
-完成判据：第 2、4 条的判断能指到具体契约或事项；有条件交接的每个 `实现中` 依赖三项齐全且挂了 `clock`；每条留给实施期的事项都有边界。
+完成判据：第 2、4 条的判断能指到具体契约或事项；有条件交接的每个 `实现中` 依赖三项齐全，最早的重核时点挂进了单元 `clock`；每条留给实施期的事项都有边界。
 
 ### 3. 出交接包
 
-1. 单元状态不是可交接的，先 `dd move <UN-ID> 可交接`（`move` 不跑门禁，门禁在 `handoff` 里强制重跑）。
+1. 状态为收敛中的单元先 `dd move <UN-ID> 可交接`（`move` 不跑门禁，门禁在 `handoff` 里强制重跑）。已交接的单元（换基线、随新版包带上）不 `move`，直接列进下一条命令：状态机没有「已交接 → 可交接」，`handoff` 本身接受被取代版里仍已交接的单元。
 2. 生成：
 
    ```bash
@@ -67,7 +68,7 @@ when_to_use: 用户说「这个单元能交接了吗」「出交接包」「实�
 - 新增阻塞错位：`dd new mismatch …`，`dd link <MM-ID> blocks <UN-ID>`，单元退回收敛中（同上）。
 - 实施期自决：答复「按边界自行决定」，不改设计。
 - 澄清：指出位置；写法易误读的，登记一条默认项，下一版包改写法。
-- 上游变动：判是否补全或兼容升级，转 [recheck.md 第 2 节](../../references/recheck.md#2-补全与兼容升级可直接刷新基线问4201-5-第-6-条)，其余按 design-resume 第 3 步给四类结论。
+- 上游变动：判是否补全或兼容升级，转 [recheck.md 第 2 节](../../references/recheck.md#2-补全与兼容升级可直接刷新基线问4201-5-第-6-条)，其余按 design-resume「3. 重核并给结论」给四类结论。
 
 只有前两种退回单元。每次回流落一条过程记录（`kind=回流`），写明针对哪一版、去向、原因类别（「上游真的变了」或「本组漏问了」）。
 

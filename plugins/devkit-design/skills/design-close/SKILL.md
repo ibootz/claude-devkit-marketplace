@@ -1,7 +1,7 @@
 ---
 name: design-close
 description: 结束设计空间与迁移：跑收尾检查，逐项定去向并写结转清单，冻结契约，呈现健康度量；迁入旧设计材料、拆分合并重组正文、整体导出成普通 md 时按保真清单核对。
-when_to_use: 用户说「这个设计空间收尾」「结项」「把旧方案迁进来」「重组一下正文」「导出给别人看」时用。只是某个单元交接走 design-handoff。
+when_to_use: 用户说「这个设计空间收尾」「结项」「把旧方案迁进来」「重组整份旧文档」「导出给别人看」时用。迁入时还没有空间先走 design-init；设计推进中的单元拆合走 design-write。
 ---
 
 # 收尾与迁移
@@ -12,6 +12,7 @@ when_to_use: 用户说「这个设计空间收尾」「结项」「把旧方案�
 
 - 命令：下文 `dd` 是 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dd.py"` 的简写，执行时照抄展开。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。Codex 下 `${CLAUDE_PLUGIN_ROOT}` 不会被替换，改用本 skill 目录拼上 `../../scripts/dd.py`。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
+- `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，正文写 [[原记录ID]]；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
@@ -55,8 +56,8 @@ when_to_use: 用户说「这个设计空间收尾」「结项」「把旧方案�
 
 按 [close-and-migrate.md 第 6 节](../../references/close-and-migrate.md#6-迁入重组迁出的保真核对清单问61)的保真清单执行：
 
-- 迁入旧材料（6.1）：逐条保留原话、出处、限定语；结论按 assertions.md 第 1 节重新标强度；口头结论先 `dd new decision` 登记；上游原文按 design-init 第 4 步用 `dd snapshot add` 落快照，不手工复制进 `snapshots/`。判断不了的标「待确认」。
-- 拆分、合并、删除、重组（6.2）：动手前列原内容清单（每节、每条结论、每个未决项一行）；重组后派一个没参与重组的子代理（或另开会话）按五样核对；核对通过后才删被拆的文件。单元的拆合按 design-write 第 4 步登记取代关系。
+- 迁入旧材料（6.1）：逐条保留原话、出处、限定语；结论按 assertions.md 第 1 节重新标强度；口头结论先 `dd new decision` 登记；上游原文按 design-init「4. 拉第一份快照」用 `dd snapshot add` 落快照，不手工复制进 `snapshots/`。判断不了的标「待确认」。
+- 拆分、合并、删除、重组（6.2）：动手前列原内容清单（每节、每条结论、每个未决项一行）；重组后派一个没参与重组的子代理（或另开会话）按五样核对；核对通过后才删被拆的文件。单元的拆合按 design-write「4. 拆分与合并」登记取代关系。
 - 迁出（6.3）：`dd export <空间外的空目录>`（重导上一次的结果加 `--overwrite`），再抽查三处：视图链接能打开、`[[ID]]` 能对应到导出的条目、不装插件也能从总览读懂目标与结论。
 - 数据格式升级：`dd migrate --dry-run` 先看要迁的文件，确认后去掉 `--dry-run` 执行。
 

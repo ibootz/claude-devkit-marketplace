@@ -12,6 +12,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 - 命令：下文 `dd` 是 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dd.py"` 的简写，执行时照抄展开。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。Codex 下 `${CLAUDE_PLUGIN_ROOT}` 不会被替换，改用本 skill 目录拼上 `../../scripts/dd.py`。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
+- `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，正文写 [[原记录ID]]；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
@@ -22,15 +23,15 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 ### 1. 定单元与下一步
 
-1. 选单元：`dd list --type unit`；负责人没点名时，取 `dd brief` 零阻塞单元里的第一个并说明理由。第 5 步分块之前，整个议题是一个单元：还没有单元就 `dd new unit --title <议题> --owner <负责人>`，回执里的 `body` 是正文路径 `design/<ID>.md`。
+1. 选单元：`dd list --type unit`；负责人没点名时，取 `dd brief` 零阻塞单元里的第一个并说明理由。九步第 5 步分块之前，整个议题是一个单元：还没有单元就 `dd new unit --title <议题> --owner <负责人>`，回执里的 `body` 是正文路径 `design/<ID>.md`。
 2. `dd show <UN-ID>`：看它承接的需求、依赖的事实与假设、阻塞它的对象。
 3. 读 [nine-steps.md 第 1 节](../../references/nine-steps.md#1-九步与回环第四五轮问32)，按「手里缺什么证据」判下一步（不按上次停在第几步判）。
 
-完成判据：能说出当前单元缺哪类证据、据此进入第几步。
+完成判据：在回复里写出当前单元缺的证据（按 nine-steps.md 第 1 节「判法：现在走哪一步」的四种情形之一，或「无缺口」）以及据此进入九步第几步。
 
 ### 2. 选方法（要负责人点头）
 
-需要方法时读 [nine-steps.md 第 2 节](../../references/nine-steps.md#2-方法清单何时推荐哪一种第四五轮问31第二三轮)，推荐一种并用一句话说明它补哪个缺口、要几轮。负责人点头才跑；没有缺口就直接写，不推荐方法。第 8 步压力测试交给 design-review。
+需要方法时读 [nine-steps.md 第 2 节](../../references/nine-steps.md#2-方法清单何时推荐哪一种第四五轮问31第二三轮)，推荐一种并用一句话说明它补哪个缺口、要几轮。负责人点头才跑；没有缺口就直接写，不推荐方法。九步第 8 步压力测试交给 design-review。
 
 完成判据：推荐的方法对应一个具体缺口，并已得到负责人点头；或写明了「无缺口，直接写」。
 
@@ -59,7 +60,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 完成判据：本轮写的每句〔事实〕〔假设〕都挂了存在的 `[[ID]]`；每条新事实四项齐全。
 
-### 4. 拆分与合并（第 5 步）
+### 4. 拆分与合并（九步第 5 步）
 
 - 拆分：每块 `dd new unit --title <新块> --owner <负责人> --set split_from=<原UN-ID>`。
 - 合并：新建合并后的单元，再 `dd link <新UN-ID> supersedes <被合并UN-ID>`，每个被合并单元一条。
@@ -69,7 +70,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 完成判据：新单元都能追到原单元；原单元的每条引用都有去处。
 
-### 5. 回头校对需求（第 7 步）
+### 5. 回头校对需求（九步第 7 步）
 
 1. 上游新增的需求条目：`dd new requirement --title <一句话> --owner <负责人> --set upstream=<US-ID> --set coordinate=<出处>`；单元承接它：`dd link <UN-ID> covers <RQ-ID>`；上游撤回的：`dd set <RQ-ID> withdrawn=true`。
 2. `dd coverage`：列出没人承接的需求、已撤回仍被承接的需求、没有 `covers` 的单元。每条缺口请负责人三选一：指定已有单元、新增单元、确认本期不做（nine-steps.md 第 1 节「第 7 步缺口的去处」）。确认本期不做的，记进当轮过程记录，收尾时进结转清单。

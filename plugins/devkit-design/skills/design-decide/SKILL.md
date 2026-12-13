@@ -12,6 +12,7 @@ when_to_use: 冒出问题要不要问负责人、负责人答复了一批题、�
 
 - 命令：下文 `dd` 是 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dd.py"` 的简写，执行时照抄展开。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。Codex 下 `${CLAUDE_PLUGIN_ROOT}` 不会被替换，改用本 skill 目录拼上 `../../scripts/dd.py`。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
+- `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，正文写 [[原记录ID]]；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
@@ -59,7 +60,9 @@ dd link <IS-ID> about <任意ID>      # 一般关联
    - 拍板：`dd new decision --title <结论> --owner <负责人> --status <已定|部分已定|已下放> --set decider=<拍板人> --set content=<决定内容>`，再 `dd link <IS-ID> about <DC-ID>`。下放写 `delegate`（JSON：给谁、范围、时点）；部分已定的待定部分拆成新的拍板级事项；口头结论同样先登记成拍板才能进正式设计。
    - 修正旧拍板：`dd link <新DC-ID> corrects <旧DC-ID>`，再 `dd move <旧DC-ID> 被修正 --note "<新DC-ID>"`。
    - 关键假设：`dd new assumption … --set condition=<错了会怎样> --set blocking=<true|false>`。
-   - 改设计：改 `design/` 正文（写法走 design-write 第 3 步）。
+   - 改设计：改 `design/` 正文（写法走 design-write「3. 骨架与正文」）。
+   - 假设有了结论（实测、上游答复、负责人确认）：`dd move <AS-ID> <已证实|已推翻|条件失效> --note "<依据>"`。推翻或条件失效时先 `dd impact <AS-ID>` 列出受影响的拍板、单元与交接包交负责人；依赖它的单元退回收敛中，波及两个以上单元或任一已交接单元时走本 skill 第 4 步的重大改向。
+   - 撤题：问题本身不再成立时，事项按写理由关闭结案；要留拍板记录的，`dd new decision --title <原问题> --owner <负责人> --status 已撤题 --set content=<撤题原因>`。已定的拍板不能 `move` 到已撤题（状态机没有这条边），要推翻它就新建拍板 `corrects` 它。
 3. 结案一次写入状态与出口：`dd move <IS-ID> 已处置 --set exit=<转拍板|转关键假设|转错位|改设计|写理由关闭>`。
 4. 落一条过程记录（`kind=讨论`），回链当轮题面：题号、选项、适用范围；负责人简答「都按建议」时同样回链。
 
