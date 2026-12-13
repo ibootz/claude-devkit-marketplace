@@ -27,7 +27,7 @@ EXPORT_MARK = '本目录由设计空间工具 dd.py export 生成，可直接阅
 
 REL_LABEL = {
     'covers': '承接需求', 'relies_on': '依赖事实', 'assumes': '依赖假设', 'decided_by': '内容由拍板定',
-    'binds': '约束单元', 'blocks': '阻塞', 'corrects': '修正', 'supersedes': '取代',
+    'binds': '约束单元', 'blocks': '阻塞', 'corrects': '修正', 'amends': '补充或更正', 'supersedes': '取代',
     'absorbed_into': '结论吸收到', 'raises': '冒出', 'about': '关联', 'basis': '依据', 'mentions': '正文提到',
 }
 FIELD_LABEL = {

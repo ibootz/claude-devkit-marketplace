@@ -177,6 +177,15 @@ with tempfile.TemporaryDirectory() as T:
     lv = {x['id']: x['level'] for x in r['affected']}
     expect('三个事项互相 about 成环：遍历终止，每个只出现一次，不含起点', lv == {i3: 1, i2: 2}, lv)
     expect('环上回访被跳过并计数', r['revisits_skipped'] >= 1, r)
+    pr_old, pr_new = mk(root, 'record', 'kind=讨论'), mk(root, 'record', 'kind=讨论')
+    link(root, pr_new, 'amends', pr_old)
+    r = analysis.impact(load(root), pr_old)
+    lv = {x['id']: x['level'] for x in r['affected']}
+    expect('旧记录变了：经 amends 波及补充它的新记录（第 1 层）', lv == {pr_new: 1}, lv)
+    expect('新记录变了不波及旧记录', not analysis.impact(load(root), pr_new)['affected'])
+    move(root, pr_old, '部分失效', note=f'{pr_new} 更正了')
+    got = stale_items(root, 'BASIS_INVALID')
+    expect('旧记录部分失效后，amends 这条血统边不报依据失效', (pr_new, pr_old) not in got, got)
     code, j = cli_json('impact', 'UN-ZZZZ', '--space', root)
     expect('不存在的 ID：退出码 1，code=NOT_FOUND', code == 1 and j['errors'][0]['code'] == 'NOT_FOUND', j)
 

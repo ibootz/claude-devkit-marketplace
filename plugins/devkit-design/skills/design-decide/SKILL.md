@@ -15,7 +15,7 @@ when_to_use: 冒出问题要不要问负责人、负责人答复了一批题、�
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
-- 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，正文写 [[原记录ID]]；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
+- 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，再 `dd link <新记录ID> amends <原记录ID>`；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
 - hook：`DEVKIT_DESIGN_GUARD=off` 关闭两道闸；装上或升级插件后要重启会话，hook 才生效。
 - 向负责人提问之前，先过 [decision-filter.md](../../references/decision-filter.md)。
 

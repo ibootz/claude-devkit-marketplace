@@ -226,7 +226,7 @@ def _analysis_parsers(sub, common):
 
     p = sub.add_parser('impact', parents=[common], help='一个对象变了，列出直接与间接受影响的对象',
                        description='沿影响流向广度优先遍历（已访问的不再走，环不会死循环），每个受影响对象给层级与最短路径。\n'
-                                   '流向：relies_on、assumes、decided_by、covers、corrects、supersedes、about、basis、正文 [[ID]]、ID 字段'
+                                   '流向：relies_on、assumes、decided_by、covers、corrects、amends、supersedes、about、basis、正文 [[ID]]、ID 字段'
                                    '——被指向方变了波及发出方；'
                                    'blocks、absorbed_into、raises——发出方变了波及被指向方；binds 双向。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -238,7 +238,7 @@ def _analysis_parsers(sub, common):
                                '依据过时：事实的 snapshot 被同一上游 taken_at 更晚的快照取代、且 verified_at 不晚于新快照。'
                                '处理：重核事实后 set snapshot=<新快照> verified_at=<时刻>。\n'
                                '依据失效：依赖的对象已作废、被修正（或被 corrects 指向）、已撤题、已推翻、条件失效，'
-                               '需求 withdrawn=true，过程记录部分失效；corrects、supersedes、split_from 这类血统边不算。\n'
+                               '需求 withdrawn=true，过程记录部分失效；corrects、amends、supersedes、split_from 这类血统边不算。\n'
                                '断链：refs、basis、ID 字段、正文 [[ID]] 指向不存在的对象。\n'
                                '孤儿：没有未作废单元承接的有效需求；没有 covers 的单元；没有 basis 的拍板或标了 strength 的条目。\n'
                                '状态矛盾：可交接或已交接的单元仍有未处置的 blocks 来源；拍板被 corrects 指向却未改为被修正。\n'

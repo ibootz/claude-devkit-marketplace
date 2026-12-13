@@ -246,6 +246,16 @@ with tempfile.TemporaryDirectory() as T:
     expect('自引用 → REF_SELF', refused(lk, root, un['id'], 'supersedes', un['id']) == ['REF_SELF'])
     code, out = cli('link', un['id'], 'covers', ho['id'], '--space', root)
     expect('命令行报错写出该 rel 允许的两端类型', code == 1 and '设计单元 → 需求条目' in out, out)
+    # amends：过程记录 → 过程记录（02 §14）
+    pr_old, pr_new = mk(root, 'record', 'kind=讨论'), mk(root, 'record', 'kind=讨论')
+    lk(root, pr_new['id'], 'amends', pr_old['id'])
+    expect('amends 过程记录 → 过程记录：写进 refs',
+           {'rel': 'amends', 'to': pr_old['id']} in load(root).objects[pr_new['id']]['refs'])
+    for label, a, b in [('amends 过程记录 → 拍板', pr_new, dc), ('amends 单元 → 过程记录', un, pr_old)]:
+        got = refused(lk, root, a['id'], 'amends', b['id'])
+        expect(f'{label} → REF_TYPE', got == ['REF_TYPE'], got)
+    got = refused(lk, root, pr_old['id'], 'amends', pr_old['id'])
+    expect('amends 自指 → REF_SELF', got == ['REF_SELF'], got)
     o = ops.unlink(load(root), un['id'], 'covers', rq['id'], now=NOW)
     expect('unlink 删掉一条', [r['rel'] for r in o['refs']] == ['raises', 'decided_by'])
     expect('unlink 不存在的引用 → REF_NOT_FOUND',

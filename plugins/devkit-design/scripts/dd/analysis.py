@@ -19,7 +19,7 @@ STALE_KINDS = [
 ]
 KIND_LABEL = dict(STALE_KINDS)
 # 血统边：设计上就指向旧对象，旧对象作废或被修正是常态，不算「依据失效」
-LINEAGE_RELS = {'corrects', 'supersedes', 'split_from'}
+LINEAGE_RELS = {'corrects', 'amends', 'supersedes', 'split_from'}  # amends 见 02 §14
 
 
 class AnalysisError(Exception):

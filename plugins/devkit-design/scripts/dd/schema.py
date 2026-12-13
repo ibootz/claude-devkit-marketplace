@@ -130,7 +130,7 @@ SPECIFIC_REQUIRED = {
 }
 BODY_DIR = {'unit': 'design', 'record': 'records'}
 
-# ---------- 引用关系（02 §4 表，第 86-96 行）----------
+# ---------- 引用关系（02 §4 表；amends 见 02 §14）----------
 # rel -> [(允许的 from 类型集合, 允许的 to 类型集合)]；to 为 None 表示任意类型。
 LEDGER = ['issue', 'assumption', 'mismatch', 'request', 'workaround']  # 「台账条目」借 02:143 ledger 视图的五类，推断
 RELS = {
@@ -141,6 +141,7 @@ RELS = {
     'binds':         [({'contract'}, {'unit'})],
     'blocks':        [({'mismatch', 'assumption', 'issue'}, {'unit'})],
     'corrects':      [({'decision'}, {'decision'})],
+    'amends':        [({'record'}, {'record'})],     # 02 §14，用户 2026-12-13 拍板
     'supersedes':    [({'handoff'}, {'handoff'}), ({'unit'}, {'unit'})],
     'absorbed_into': [({'record'}, {'unit', 'decision'} | set(LEDGER))],
     'raises':        [({'record', 'unit'}, {'issue', 'mismatch', 'request'})],

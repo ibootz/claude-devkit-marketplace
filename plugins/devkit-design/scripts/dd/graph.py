@@ -10,7 +10,7 @@
 每条边是 Edge(src, dst, rel, via)。via 说明边从哪来：refs / basis / field:<字段> / <正文路径>:<行号>。
 
 影响流向（FLOW，02 只给了 rel 的含义，流向是推定，见 02 §10）：
-- 'back'：dst 变了波及 src（src 依赖 dst），如 relies_on、covers、basis、mentions、全部 ID 字段；
+- 'back'：dst 变了波及 src（src 依赖 dst），如 relies_on、covers、amends、basis、mentions、全部 ID 字段；
 - 'fwd'：src 变了波及 dst，如 blocks（假设推翻 → 被阻塞的单元）、absorbed_into、raises；
 - 'both'：binds（契约与它约束的单元互相牵连）。
 
@@ -29,7 +29,7 @@ Edge = namedtuple('Edge', 'src dst rel via')
 
 FLOW = {
     'covers': 'back', 'relies_on': 'back', 'assumes': 'back', 'decided_by': 'back',
-    'binds': 'both', 'blocks': 'fwd', 'corrects': 'back', 'supersedes': 'back',
+    'binds': 'both', 'blocks': 'fwd', 'corrects': 'back', 'amends': 'back', 'supersedes': 'back',
     'absorbed_into': 'fwd', 'raises': 'fwd', 'about': 'back',
     'basis': 'back', 'mentions': 'back',
 }

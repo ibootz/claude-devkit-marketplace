@@ -13,7 +13,7 @@
 //   1. 确定字段：tool_input.file_path（NotebookEdit 取 notebook_path）解析出的绝对路径；
 //      向上找到的 space.json 的 type 字段；相对空间根的第一段是否等于 records / handoffs；文件是否存在且 size > 0。
 //   2. 假阳性：人要求 AI 修正某条记录里的笔误。规格不留这个口子（正文落盘后不改）；
-//      出口是新建记录更正，或人自己在编辑器里改，或设 DEVKIT_DESIGN_GUARD=off。
+//      出口是新建记录并以 amends 关联（02 §14），或人自己在编辑器里改，或设 DEVKIT_DESIGN_GUARD=off。
 //   3. 假阴性：经 Bash 改写。目标路径经符号链接从空间外指进来、或写成 Records/ 这类大小写变体时
 //      按 realpath 判，仍会拦（测试里各有一条用例）。
 //   4. 一次改对：deny 文案给出可照抄的 dd.py 命令（带本插件 dd.py 的绝对路径与空间根）。
@@ -46,7 +46,7 @@ function recordReason(loc) {
   return (
     `过程记录正文落盘后不改：${loc.rel} 已存在。状态改动只走 move；要补充或更正这条记录，按下面两步做：\n` +
     `1. ${dd} new record --title "<一句话标题>" --owner <负责人> --set kind=<方法>\n` +
-    `   按回执里的 body 路径新建正文，一次 Write 写完，正文里写 [[${id}]] 引用原记录。\n` +
+    `   按回执里的 body 路径新建正文，一次 Write 写完；再用 amends 关联原记录：${dd} link <新记录ID> amends ${id}\n` +
     `2. 原记录的结论因此失效时：${dd} move ${id} 部分失效 --note "<新记录ID> 更正了……"（全部失效用 作废）。\n` +
     `（Windows 把 python3 换成 python 或 py -3。）`
   )

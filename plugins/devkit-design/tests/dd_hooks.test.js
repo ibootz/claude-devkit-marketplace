@@ -89,8 +89,10 @@ expectDecision('design/records/ 不算 records/：放行', run(RECORDS, edit(pat
 {
   const r = run(RECORDS, edit(REC))
   expectDecision('Edit 已有记录：拦', r, 'deny')
-  expect('拦截文案给出原记录 ID 与 dd.py 命令', r.reason.includes('[[PR-AB2C]]') && r.reason.includes('new record') &&
+  expect('拦截文案给出原记录 ID 与 dd.py 命令', r.reason.includes('new record') &&
     r.reason.includes('move PR-AB2C 部分失效') && r.reason.includes(SPACE), r.reason)
+  expect('拦截文案教用 amends 关联原记录，不再教正文写 [[ID]]',
+    r.reason.includes('link <新记录ID> amends PR-AB2C') && !r.reason.includes('[[PR-AB2C]]'), r.reason)
 }
 expectDecision('Write 覆盖已有记录：拦', run(RECORDS, write(REC)), 'deny')
 expectDecision('MultiEdit 已有记录：拦',
