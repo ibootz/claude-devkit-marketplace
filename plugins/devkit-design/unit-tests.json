@@ -5,6 +5,7 @@
     { "run": ["python3", "tests/dd_analysis.test.py"] },
     { "run": ["python3", "tests/dd_views.test.py"] },
     { "run": ["python3", "tests/dd_upstream.test.py"] },
-    { "run": ["python3", "tests/dd_handoff.test.py"] }
+    { "run": ["python3", "tests/dd_handoff.test.py"] },
+    { "run": ["node", "tests/dd_hooks.test.js"] }
   ]
 }

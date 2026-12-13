@@ -4,6 +4,7 @@
 - scan_text(text, name='') -> [Hit]：扫一段文本，不读盘。hook 在 PreToolUse 时内容还没落盘，走这条。
 - scan_path(path, entropy=False) -> {'files', 'hits', 'skipped'}：扫一个文件或目录。
 - hit_line(hit) -> 'name:行号 规则名'：给人读的一行。
+- stdin_main()：guard-snapshot hook 的只读入口，stdin 收 {"texts": [...]}、stdout 回命中 JSON（无值）。
 
 硬约束：命中的原值不出现在任何返回值里。Hit 只有 path、line、rule、label，没有 value 字段；
 规则正则只用于判断「有没有」，不把 group 往外传。
@@ -168,3 +169,25 @@ def hit_dict(h):
 
 def hit_line(h):
     return f'{h.path}:{h.line} {h.rule}（{h.label}）'
+
+
+def stdin_main():
+    """只读辅助入口，供 hooks/guard-snapshot.js 调：stdin 收 UTF-8 JSON {"texts": [文本, …]}，
+    stdout 回 ASCII JSON {"hits": [{"index", "line", "rule", "label"}]}，index 是 texts 里的下标，不含命中值。
+
+    只走 stdin / stdout，不读写任何文件。hook 以 stdout 能否解析成这个 JSON 判成败、不看退出码，
+    所以这里始终退出 0；入参不合规时回 {"error": "类别"}。"""
+    import json
+    import sys
+    try:
+        texts = json.loads(sys.stdin.buffer.read().decode('utf-8', errors='replace'))['texts']
+        if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        sys.stdout.write(json.dumps({'error': 'bad input'}))
+        return 0
+    hits = [{'index': i, 'line': h.line, 'rule': h.rule, 'label': h.label}
+            for i, t in enumerate(texts) for h in scan_text(t)]
+    sys.stdout.write(json.dumps({'hits': hits}, ensure_ascii=True))
+    sys.stdout.flush()
+    return 0

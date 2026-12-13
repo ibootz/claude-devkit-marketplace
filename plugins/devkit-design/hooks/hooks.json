@@ -1,0 +1,22 @@
+{
+  "description": "设计空间两道 PreToolUse 闸：records/ 下已落盘的过程记录正文与 handoffs/*.md 交接包不许 Write/Edit 改写（deny）；写进 snapshots/ 的文本先跑脱敏扫描，命中转为询问（ask）。不在设计空间内一律放行；DEVKIT_DESIGN_GUARD=off 关闭。",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/guard-records.js",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/guard-snapshot.js",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}
