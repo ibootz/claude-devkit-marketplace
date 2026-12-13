@@ -1,6 +1,6 @@
 """引用图：把对象之间的全部指向并成一张有向图，供 impact / stale / coverage / brief / render / graph 共用。
 
-边的四种来源（02 §4「脚本据此建图」；正文 [[ID]] 「并入同一张图」）：
+边的五种来源（02 §4「脚本据此建图」；正文 [[ID]] 「并入同一张图」；conditions 见 02 §15）：
 - refs：rel 取 02 §4 表的值；
 - basis：rel 记为 basis；
 - 存 ID 的专有字段（upstream、snapshot、parent、split_from、units、left_to_impl、terms）：rel 记为字段名；

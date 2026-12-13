@@ -538,7 +538,9 @@ with tempfile.TemporaryDirectory() as T:
     expect('fallback 缺失 → FIELD_MISSING', codes([{k: v for k, v in ok_item(fa).items() if k != 'fallback'}]) == ['FIELD_MISSING'])
     expect('recheck_at 日期格式错 → FIELD_TYPE', codes([ok_item(fa, '2027/01/10')]) == ['FIELD_TYPE'])
     expect('recheck_at 非法日期 → FIELD_TYPE', codes([ok_item(fa, '2027-02-30')]) == ['FIELD_TYPE'])
+    ops.WARNINGS.clear()
     expect('同一 fact 重复 → COND_DUP', codes([ok_item(fa), ok_item(fa, '2027-02-01')]) == ['COND_DUP'])
+    expect('被拒的写入不报 CLOCK_SYNCED，clock 也没写', ops.WARNINGS == [] and 'clock' not in load(root).objects[un], ops.WARNINGS)
     expect('多余字段 → FIELD_UNKNOWN', codes([dict(ok_item(fa), owner='某人')]) == ['FIELD_UNKNOWN'])
     expect('conditions 不是数组 → FIELD_TYPE', codes({'fact': fa}) == ['FIELD_TYPE'])
 

@@ -118,28 +118,33 @@ def earliest_recheck(conditions, tz=None):
 
 def sync_conditions_clock(obj, fields):
     """本次写入带了单元 conditions 时，把最早的 recheck_at 并进 clock.deadline：
-    clock 已有更早（或同刻）的 deadline 就保留；只动 deadline，trigger / on_expire 原样保留。"""
+    clock 已有更早（或同刻）的 deadline 就保留；只动 deadline，trigger / on_expire 原样保留。
+    返回 CLOCK_SYNCED 提示（没改返回 None）；调用方在 _commit 成功后再并入 WARNINGS，被拒的写入不报。"""
     from datetime import timezone
     from .analysis import deadline_dt
     if obj.get('type') != 'unit' or 'conditions' not in fields:
-        return
+        return None
     tz = datetime.now(timezone.utc).astimezone().tzinfo
     v, d = earliest_recheck(obj.get('conditions'), tz)
     if v is None:
-        return
+        return None
     ck = obj.get('clock')
     if ck is not None and not isinstance(ck, dict):
-        return  # 形状不对交给校验报
+        return None  # 形状不对交给校验报
     ck = dict(ck or {})
     old = ck.get('deadline')
     od = deadline_dt(old, tz) if isinstance(old, str) else None
     if od is not None and od <= d:
-        return
+        return None
     ck['deadline'] = v
     obj['clock'] = ck
-    WARNINGS.append(problem('CLOCK_SYNCED', obj['id'],
-                            f'clock.deadline {old or "（原无）"} → {v}：取 conditions 里最早的重核时点（02 §15）；'
-                            'clock 其余子项未动'))
+    return problem('CLOCK_SYNCED', obj['id'], f'clock.deadline {old or "（原无）"} → {v}：取 conditions 里最早的重核时点'
+                                              '（02 §15）；clock 其余子项未动')
+
+
+def _note(p):
+    if p:
+        WARNINGS.append(p)
 
 
 # ---------- init ----------
@@ -206,8 +211,9 @@ def new(space, type_, title, owner, status=None, pairs=None, rng=None, now=None)
         day = datetime.fromisoformat(now).strftime('%Y%m%d')
         obj['body'] = f'records/{day}-{oid}-{_slug(title)}.md'
     obj.update(fields)
-    sync_conditions_clock(obj, fields)
+    synced = sync_conditions_clock(obj, fields)
     _commit(space, [obj])
+    _note(synced)
     return obj
 
 
@@ -242,9 +248,10 @@ def set_fields(space, oid, pairs, unsets=None, now=None):
     if not fields and not unsets:
         raise DDError([problem('USAGE', oid, 'set 至少要一个 字段=值 或 --unset 字段')])
     obj.update(fields)
-    sync_conditions_clock(obj, fields)
+    synced = sync_conditions_clock(obj, fields)
     obj['updated'] = now or store.now_iso()
     _commit(space, [obj])
+    _note(synced)
     return obj
 
 
@@ -259,12 +266,13 @@ def move(space, oid, to, note=None, by=None, pairs=None, now=None):
     frm = obj['status']
     fields = parse_assignments(obj['type'], pairs)
     obj.update(fields)
-    sync_conditions_clock(obj, fields)
+    synced = sync_conditions_clock(obj, fields)
     entry = {'at': now, 'from': frm, 'to': to, 'by': by or obj['owner'], 'note': note or ''}
     obj.setdefault('history', []).append(entry)
     obj['status'] = to
     obj['updated'] = now
     _commit(space, [obj])
+    _note(synced)
     return obj
 
 
