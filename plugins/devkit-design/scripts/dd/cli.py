@@ -313,9 +313,14 @@ def run(args):
     if c == 'snapshot add':
         obj = upstream.snapshot_add(sp, args.upstream, args.source, args.version, args.title, args.owner,
                                     args.confirm_clean, args.by, args.entropy, _now_str(args))
-        n = len(obj['scan']['hits'])
-        return {'object': obj}, [], (f'已落盘快照：{_summary(obj)} → {obj["path"]}；复制 {obj["scan"]["files_copied"]} 个文件，'
-                                     f'扫描结果：{obj["scan"]["result"]}' + (f'（{n} 处，已记入 scan.hits）' if n else ''))
+        sc = obj['scan']
+        n = len(sc['hits'])
+        skipped = sum(1 for x in sc['skipped'] if '照样复制' in x['reason'] or x['reason'].startswith('读不出'))
+        text = (f'已落盘快照：{_summary(obj)} → {obj["path"]}；复制 {sc["files_copied"]} 个文件，扫描结果：{sc["result"]}'
+                + (f'（{n} 处，已记入 scan.hits）' if n else ''))
+        if skipped:
+            text += f'\n注意：{skipped} 个文件按二进制或读不出而没扫描、照样复制了，见 scan.skipped；其中若有 UTF-16 等文本，请人工过目'
+        return {'object': obj}, [], text
     if c == 'handoff':
         r = handoff.handoff(sp, args.units, args.title, args.owner, args.version, args.supersedes, _now_str(args))
         return r, [], handoff.text_handoff(r)

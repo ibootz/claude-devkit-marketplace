@@ -470,4 +470,28 @@ with tempfile.TemporaryDirectory() as T:
     expect('迁移后过不了数据层校验 → 拒绝、不写', refused(migrate.migrate, root, migrations={0: migrate._noop_example})
            == ['FIELD_UNKNOWN'] and snapshot_tree(root) == before)
 
+print('\n[7] --version 给字符串后续版仍能自增；数据被手改坏时 gate、close-check、health 照常运行')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    u1, _, _ = ready_unit(root, '甲')
+    move(root, u1, '可交接')
+    code, j = cli_json('--space', root, 'handoff', u1, '--version', 'rc1', '--now', NOW)
+    expect('--version rc1 原样记为字符串', code == 0 and j['result']['object']['version'] == 'rc1', j)
+    u2, _, _ = ready_unit(root, '乙')
+    move(root, u2, '可交接')
+    code, j = cli_json('--space', root, 'handoff', u1, u2, '--now', NOW)
+    expect('上一版版本不是整数时按链长 +1（得 2），不报错', code == 0 and j['result']['object']['version'] == 2, j)
+    u3, _, _ = ready_unit(root, '丙')
+    move(root, u3, '可交接')
+    code, j = cli_json('--space', root, 'handoff', u1, u2, u3, '--version', '7', '--now', NOW)
+    expect('--version 7 记为整数 7', code == 0 and j['result']['object']['version'] == 7, j)
+    code, out = cli('--space', root, 'handoff', u1, u2, u3, '--now', NOW)
+    expect('全部已交接时再出一版也允许，版本接着 +1 为 8', code == 0 and '（版本 8）' in out, out)
+    write(root, 'data/requirement/RQ-ZZZZ.json', '{坏')
+    for args in (['gate', u1, '--now', NOW], ['close-check', '--now', NOW], ['health']):
+        code, j = cli_json('--space', root, *args)
+        expect(f'数据层坏了 {args[0]} 仍退出码 0，另给 DATA_INVALID 警告',
+               code == 0 and 'DATA_INVALID' in [w['code'] for w in j['warnings']], j.get('warnings'))
+
 finish()

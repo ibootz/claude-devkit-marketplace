@@ -246,4 +246,23 @@ expect('像随机串的长词不算', oc('id Ab12Cd34Ef56Gh78 x', 'id Zz98Yy76Xx
 expect('汉字只差一个字不算（去公共部分后两边都不足 2 字）', oc('已交接', '未交接') is None)
 expect('正常英文改名', oc('use Foo here', 'use Bar here') == ('Foo', 'Bar'))
 
+print('\n[6] snapshot add 提示没扫描的二进制文件；数据被手改坏时 snapshot diff 照常运行')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    us = mk(root, 'upstream', title='平台')
+    src = os.path.join(T, 'src')
+    write(src, 'a.md', '文本\n')
+    with open(os.path.join(src, 'b.bin'), 'wb') as f:
+        f.write(b'\0\1\2')
+    code, out = cli('--space', root, 'snapshot', 'add', us, src, '--version', 'v1', '--now', '2026-12-01T10:00:00+08:00')
+    expect('二进制文件照样复制，回执提示 1 个文件没扫描', code == 0 and '1 个文件按二进制或读不出而没扫描' in out, out)
+    write(src, 'a.md', '文本改了\n')
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, src, '--version', 'v2', '--now', '2026-12-02T10:00:00+08:00')
+    s2 = j['result']['object']['id']
+    write(root, 'data/requirement/RQ-ZZZZ.json', '{坏')
+    code, j = cli_json('--space', root, 'snapshot', 'diff', s2)
+    expect('数据层坏了 snapshot diff 仍退出码 0，另给 DATA_INVALID 警告',
+           code == 0 and 'DATA_INVALID' in [w['code'] for w in j['warnings']] and j['result']['counts']['modified'] == 1, j)
+
 finish()

@@ -302,7 +302,7 @@ def _diff(space, prev, units, tiers, baseline, left):
     pl = prev.get('left_to_impl') if isinstance(prev.get('left_to_impl'), list) else []
     l_add = [x for x in left if x not in pl]
     l_rem = [x for x in pl if x not in left]
-    parts = [f'相对 v{prev.get("version")}（{_lab(space, prev["id"])}）']
+    parts = [f'相对 {_lab(space, prev["id"])}（版本 {prev.get("version")}）']
     if added:
         parts.append('新增 ' + '、'.join(f'{_lab(space, u)}（{tiers[u]}）' for u in added))
     if removed:
@@ -572,7 +572,7 @@ def handoff_md(space, h, gates, diff, now_s):
 
 def text_handoff(r):
     h = r['object']
-    lines = [f'已生成 {label(h)} v{h["version"]}：{len(h["units"])} 个单元已交接；交接包 md：{r["md"]}',
+    lines = [f'已生成 {label(h)}（版本 {h["version"]}）：{len(h["units"])} 个单元已交接；交接包 md：{r["md"]}',
              '档位：' + '、'.join(f'{u} {t}' for u, t in r['tiers'].items()),
              '差异摘要：' + h['diff_summary']]
     if any(t == TIER_COND for t in r['tiers'].values()):
