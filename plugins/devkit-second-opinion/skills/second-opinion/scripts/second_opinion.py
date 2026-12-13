@@ -54,9 +54,9 @@ DEFAULT_TIMEOUT = 1800
 DEFAULT_EFFORT = "xhigh"
 # omp 默认模型 kimi-k3.1-pro 的思考档只有 low/high/max，没有 xhigh，按用户拍板取它的 max 当作 xhigh 档（spec D28）
 DEFAULT_EFFORT_BY_CLI = {"omp": "max"}
-# 各家默认旗舰模型（spec D28）：codex gpt-6.2-astra；agy neon 的 xhigh 档，等级写在模型名里；
+# 各家默认旗舰模型（spec D28）：codex gpt-6.3-astra（2026-12-13 用户改定，D31）；agy neon 的 xhigh 档，等级写在模型名里；
 # claude 用别名 fable（解析到当前最新的 Fable）。omp 不在表里：它按中转路由多家模型，没有统一的旗舰名，沿用它自己的配置。
-DEFAULT_MODEL = {"codex": "gpt-6.2-astra", "agy": "gemini-4-neon-xhigh", "claude": "fable"}
+DEFAULT_MODEL = {"codex": "gpt-6.3-astra", "agy": "gemini-4-neon-xhigh", "claude": "fable"}
 TRANSCRIPT_ROUNDS = 5
 TRANSCRIPT_BUDGET = 40000
 TOOL_LINE_CUT = 200

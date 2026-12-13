@@ -91,7 +91,7 @@ claude 与 omp 的白名单只限制工具，插件 hook 等其它加载项未�
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
-| `SECOND_OPINION_<CLI>_MODEL` | 指定某家的模型，如 `SECOND_OPINION_AGY_MODEL=gemini-4-neon-high` | codex `gpt-6.2-astra`，agy `gemini-4-neon-xhigh`，claude `fable`（别名，解析到当前最新的 Fable）；omp 不传，用它自己的配置，见「已知限制」 |
+| `SECOND_OPINION_<CLI>_MODEL` | 指定某家的模型，如 `SECOND_OPINION_AGY_MODEL=gemini-4-neon-high` | codex `gpt-6.3-astra`，agy `gemini-4-neon-xhigh`，claude `fable`（别名，解析到当前最新的 Fable）；omp 不传，用它自己的配置，见「已知限制」 |
 | `SECOND_OPINION_<CLI>_EFFORT` | 指定某家的思考等级 | `xhigh`（codex 写成 `-c model_reasoning_effort="xhigh"`，claude `--effort xhigh`）；omp 为 `--thinking max`（它的默认模型没有 xhigh 档，max 当作 xhigh 用）；agy 不传，见下 |
 | `SECOND_OPINION_TIMEOUT` | 单家超时秒数 | `1800` |
 
@@ -125,7 +125,7 @@ codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic ta
 - 续接时历史整段重发：2026-12-12 实测 agy 第 2 轮输入 token 26747，是第 1 轮 13215 的约 2 倍。续接省的是旁审方重读仓库和重新推理，不是 token。
 - 除 codex 外，提示词按命令行参数传入。对话记录预算按字符计（约 40000），中文按 UTF-8 约 120KB：macOS 实测可用，Linux 单个参数上限约 128KB、Windows 整条命令约 32K 字符，可能超限。
 - Claude Code 下每家一个子代理，2026-12-02 实测每个子代理约耗 5 万 token（子代理自身的系统提示与工具定义，只跑 1 次 Bash），换来界面上逐家可见的进度。
-- 默认模型按本机 2026-12-11 的可用列表定。中转或 CLI 换了模型名，用 `SECOND_OPINION_<CLI>_MODEL` 覆盖。
+- 默认模型按本机可用列表定（codex 为 2026-12-13，其余为 2026-12-11）。中转或 CLI 换了模型名，用 `SECOND_OPINION_<CLI>_MODEL` 覆盖。
 - omp 本机配置的中转未登记 `gpt-6.2-astra`（报 `Model not found`），`gpt-6-astra` 中转无可用通道（503），所以 omp 沿用自己的配置（本机为 `kimi-k3.1-pro`）。`omp models` 里该模型的思考档只列 low、high、max，没有 xhigh，所以 omp 默认传 `--thinking max`。
 
 ## 组件

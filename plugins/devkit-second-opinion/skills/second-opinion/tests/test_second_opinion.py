@@ -175,7 +175,7 @@ class BuildCommandTest(unittest.TestCase):
     def test_defaults_flagship_and_xhigh(self):
         codex = self.argv("codex")
         self.assertIn('model_reasoning_effort="xhigh"', codex)
-        self.assertEqual("gpt-6.2-astra", codex[codex.index("-m") + 1])
+        self.assertEqual("gpt-6.3-astra", codex[codex.index("-m") + 1])
         agy = self.argv("agy")
         self.assertEqual("gemini-4-neon-xhigh", agy[agy.index("--model") + 1])
         self.assertNotIn("--effort", agy)  # 模型名已带等级，传了会报冲突
