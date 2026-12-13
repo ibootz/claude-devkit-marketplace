@@ -57,3 +57,5 @@ Status: done（2026-12-13 用户确认设计摘要后实现，devkit-tool 8.0.0�
 
 - 2026-12-13 实现完成：lite 正文移为 `tech-doc/references/deck.md`，tech-doc 原五步移为 `references/doc.md`，SKILL.md 只留八道前置问题、答案到写法的映射与路由；doc-types.md 加「需求说明」「复盘」；doc-format.md、new-thing-understand、new-thing-leverage 改为经「前置已定：」一行传前置答案；两份 README 与版本号（8.0.0）同步。实现时的一处细化：第 1 轮问人 / AI 与用途两题（Q8 的混合顺序），用户原话已说清的那题不问。检查：description 302 字符、check-versions 四方一致、两组回归用例通过、tech-doc 目录内 md 相对链接无死链。
 - 实现后按 advisor 复核补改：第 1、2 题原话已说清时不跳过，与 3～8 题合成一轮预填待确认（守 Q3「每次都问」）；「前置已定：」可带 类型=，new-thing 各篇据此定类型；docx/pdf 点名时提示改选。
+
+- 2026-12-13 用户追问「agent 途中写临时文档也要问八题太重」，拍板 1a 2a 3a（devkit-tool 8.1.0）：前置问题分两档——新写正式交付物必问；临时文档、改写已有文档、原话已说清、约一屏以内、前置已定、无人值守由 AI 自定，回复开头列一行取值；devkit-discipline 必调 tech-doc 不改。**覆盖**上文 Q3「每次调用都把全部前置问题一次列出」中「每次」的范围。
