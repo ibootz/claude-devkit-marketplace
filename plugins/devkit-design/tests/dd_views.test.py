@@ -37,6 +37,7 @@ def populate(root):
     fa = mk(root, 'fact', f'upstream={us}', f'snapshot={sn}', 'maturity=已实现')
     rq = mk(root, 'requirement', f'upstream={us}')
     un = mk(root, 'unit', title='含 | 竖线与 [方括号] 的单元')
+    write(root, f'design/{un}.md', '正文\n')
     ops.link(load(root), un, 'covers', rq, now=NOW)
     ops.link(load(root), un, 'relies_on', fa, now=NOW)
     asn = mk(root, 'assumption', 'blocking=true', 'clock={"deadline": "2026-12-20"}')
@@ -62,13 +63,13 @@ with tempfile.TemporaryDirectory() as T:
     got = all_views(root)
     expect('写命令后八个视图都已自动生成', sorted(got) == sorted(views.VIEW_FILES), sorted(got))
     firsts = {n: t.decode('utf-8').split('\n', 1)[0] for n, t in got.items()}
-    expect('每个视图首行都是生成提示', all(FIRST_LINE in l for l in firsts.values()), firsts)
+    expect('每个视图首行逐字等于生成提示', all(l == FIRST_LINE for l in firsts.values()), firsts)
     units = got['units.md'].decode('utf-8')
     un = ids['un']
     expect('单元链到 design/ 正文，标题里的 | [ ] 已转义',
-           f'[含 \\| 竖线与 \\[方括号\\] 的单元({un})](../design/{un}.md)' in units, units)
+           f'[含 \\| 竖线与 \\[方括号\\] 的单元({un})](<../design/{un}.md>)' in units, units)
     ledger = got['ledger.md'].decode('utf-8')
-    expect('台账条目链到 data/ 下 JSON', f'(../data/assumption/{ids["asn"]}.json)' in ledger, ledger)
+    expect('台账条目链到 data/ 下 JSON', f'(<../data/assumption/{ids["asn"]}.json>)' in ledger, ledger)
     expect('错位按 owed 分组、对外诉求按 sent 分组', '### 仍欠确认（1）' in ledger and '### 已发出待答复（1）' in ledger, ledger)
     dec = got['decisions.md'].decode('utf-8')
     expect('拍板视图写出修正关系', f'decision 样例({ids["new"]})' in dec and '被修正' in dec, dec)
@@ -81,6 +82,9 @@ with tempfile.TemporaryDirectory() as T:
     expect('views.target：record 链 records/ 正文、其余链 data/',
            views.target(load(root).objects[ids['pr']]) == '../' + rec_rel
            and views.target(load(root).objects[ids['ho']]) == f'../data/handoff/{ids["ho"]}.json')
+    expect('views.target：单元正文文件不存在时改链 data/ 下 JSON，免得死链',
+           views.target({'type': 'unit', 'id': 'UN-ZZZZ', 'body': 'design/UN-ZZZZ.md'}, root)
+           == '../data/unit/UN-ZZZZ.json')
     cov = got['coverage.md'].decode('utf-8')
     expect('覆盖视图标出已覆盖', '已覆盖' in cov, cov)
 
@@ -165,5 +169,9 @@ with tempfile.TemporaryDirectory() as T:
     expect('graph dot：标题里的引号已转义', '带\\"引号\\"的术语' in out, out)
     code2, out2 = cli('graph', '--space', root, '--format', 'dot')
     expect('graph dot 两次输出相同', out == out2)
+    write(root, 'data/term/bad.json', '{"id": ')
+    code, j = cli_json('stale', '--space', root)
+    expect('数据层坏了：只读命令退出码 0，warnings 带 DATA_INVALID 提示先 check',
+           code == 0 and [w['code'] for w in j['warnings']] == ['DATA_INVALID'], j.get('warnings'))
 
 finish()

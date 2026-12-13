@@ -236,6 +236,8 @@ with tempfile.TemporaryDirectory() as T:
     asn = mk(root, 'assumption', 'blocking=false')
     link(root, u1, 'assumes', asn)
     move(root, asn, '条件失效', at='2026-12-13T11:00:00+08:00')
+    early = mk(root, 'assumption', 'blocking=false')
+    move(root, early, '已证实', at='2026-12-13T10:30:00+08:00')
     u4 = mk(root, 'unit', title='无阻塞')
     mk(root, 'issue', 'clock={"deadline": "2026-12-12"}', title='已过期')
     b = analysis.brief(load(root), analysis.parse_now('2026-12-13T12:00:00+08:00'), recent=1)
@@ -245,8 +247,13 @@ with tempfile.TemporaryDirectory() as T:
     expect('失效假设带仍依赖它的对象', b['invalid_assumptions'] and b['invalid_assumptions'][0]['dependents'] == [u1],
            b['invalid_assumptions'])
     expect('到期栏取 clock', len(b['clock']['expired']) == 1, b['clock'])
-    expect('最近变化按 history 倒序、--recent 限条数', [x['id'] for x in b['recent_changes']] == [asn], b['recent_changes'])
+    expect('--recent 1 只取最新一条', [x['id'] for x in b['recent_changes']] == [asn], b['recent_changes'])
+    b2 = analysis.brief(load(root), analysis.parse_now('2026-12-13T12:00:00+08:00'))
+    expect('最近变化按 history 时刻倒序', [x['id'] for x in b2['recent_changes']] == [asn, early], b2['recent_changes'])
     expect('快照比对栏留空并注明第 3 步', b['snapshot_diff'] is None and '第 3 步' in b['snapshot_diff_note'], b)
+    for flag in ('--days', '--recent'):
+        code, j = cli_json('brief', '--space', root, flag, '-1')
+        expect(f'brief {flag} -1 → 退出码 2，code=USAGE', code == 2 and j['errors'][0]['code'] == 'USAGE', j)
     code, j = cli_json('brief', '--space', root, '--now', '2026-12-13T12:00:00+08:00')
     expect('brief --json 退出码 0、各栏齐全', code == 0 and {'clock', 'invalid_assumptions', 'zero_block_units',
            'leverage', 'recent_changes', 'stale_counts', 'snapshot_diff'} <= set(j['result']), j)

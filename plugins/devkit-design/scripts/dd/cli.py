@@ -10,13 +10,14 @@ from .schema import MACHINES, RELS, TYPE_LABEL, TYPES
 from .validate import validate_data, validate_prose
 
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
+READ_ONLY = {'show', 'list', 'graph', 'impact', 'stale', 'coverage', 'clock', 'brief'}
 
 DESCRIPTION = """devkit-design 设计空间的数据工具：对象读写与校验、引用图分析、md 视图生成。
 data/ 下的 JSON 一律经本工具改，不要手编；写命令落盘前先做数据层校验，不过就拒绝写入；
 写成功后自动重新生成 views/ 下的 md 视图（views/ 也不要手改）。
 
 只读命令（show、list、graph、impact、stale、coverage、clock、brief）在数据被手改坏时照常运行，
-发现的问题放在 result 里、退出码仍为 0；要判数据合不合规用 check。
+发现的问题放在 result 里、退出码仍为 0；数据层不合规时 warnings 里另有 DATA_INVALID，提示先跑 check。
 
 退出码：0 成功；1 被拒绝或 check 发现错误（原因逐条列出，每条带稳定的 code）；2 用法错误。
 加 --json 输出 {"ok", "command", "result", "errors", "warnings", "hint"}，供程序解析。
@@ -132,7 +133,8 @@ def _analysis_parsers(sub, common):
 
     p = sub.add_parser('impact', parents=[common], help='一个对象变了，列出直接与间接受影响的对象',
                        description='沿影响流向广度优先遍历（已访问的不再走，环不会死循环），每个受影响对象给层级与最短路径。\n'
-                                   '流向：relies_on、assumes、decided_by、covers、about、basis、正文 [[ID]]、ID 字段——被指向方变了波及发出方；'
+                                   '流向：relies_on、assumes、decided_by、covers、corrects、supersedes、about、basis、正文 [[ID]]、ID 字段'
+                                   '——被指向方变了波及发出方；'
                                    'blocks、absorbed_into、raises——发出方变了波及被指向方；binds 双向。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('id', help='变了的对象 ID')
@@ -173,6 +175,13 @@ def _analysis_parsers(sub, common):
 
 def _split(vals):
     return [x.strip() for v in vals or [] for x in v.split(',') if x.strip()] or None
+
+
+def _nonneg(args, *names):
+    for n in names:
+        v = getattr(args, n)
+        if v < 0:
+            raise analysis.AnalysisError('USAGE', f'--{n}', f'--{n}={v} 不能为负数')
 
 
 def _now(args):
@@ -220,6 +229,11 @@ def run(args):
     if c == 'unlink':
         obj = ops.unlink(sp, args.id, args.rel, args.to)
         return {'object': obj}, [], f'已删除引用：{args.id} {args.rel} → {args.to}'
+    if c in READ_ONLY:
+        bad = validate_data(sp)
+        if bad:
+            ops.WARNINGS.append({'code': 'DATA_INVALID', 'where': sp.root,
+                                 'message': f'数据层有 {len(bad)} 个问题，读不出或重复的对象不在本结果里；先跑 check 修好'})
     if c == 'show':
         r = query.show(sp, args.id)
         return r, [], textout.show(r)
@@ -242,9 +256,11 @@ def run(args):
         r = analysis.coverage(sp)
         return r, [], textout.coverage(r)
     if c == 'clock':
+        _nonneg(args, 'days')
         r = analysis.clock(sp, _now(args), args.days)
         return r, [], textout.clock(r)
     if c == 'brief':
+        _nonneg(args, 'days', 'recent')
         r = analysis.brief(sp, _now(args), args.days, args.recent)
         return r, [], textout.brief(r)
     if c == 'render':
@@ -264,8 +280,8 @@ def _emit(as_json, payload, errors, warnings, hint, text):
         return
     for e in errors:
         print(f'ERROR {e["code"]} {e["where"]}: {e["message"]}')
-    for w in warnings:
-        print(f'WARN  {w["code"]} {w["where"]}: {w["message"]}')
+    for w in warnings:  # 走 stderr：graph --format dot 的 stdout 要能直接交给 graphviz
+        print(f'WARN  {w["code"]} {w["where"]}: {w["message"]}', file=sys.stderr)
     if text:
         print(text)
     if hint:

@@ -15,7 +15,7 @@ from . import analysis
 from .graph import _EPOCH as EPOCH, Graph, disposition, is_closed, sorted_objs, status
 from .schema import MACHINES, MATURITY, TYPE_LABEL
 
-NOTICE = '> 本文件由脚本生成，勿手改；改数据后重新生成（dd.py render）。'
+NOTICE = '本文件由脚本生成，勿手改；改数据后重新生成'  # 逐字固定，hook 与测试按原文匹配
 VIEW_FILES = ['README.md', 'units.md', 'decisions.md', 'ledger.md', 'upstream.md',
               'coverage.md', 'handoffs.md', 'terms.md']
 NONE = '（无）'
@@ -31,15 +31,17 @@ def esc(s):
             .replace('\r', ' ').replace('\n', ' '))
 
 
-def target(o):
+def target(o, root=None):
+    """相对 views/ 的链接目标。单元、过程记录的正文文件存在时链正文，否则链数据 JSON（免得出死链）。"""
     t, b = o.get('type'), o.get('body')
     if t == 'space':
         p = 'space.json'
-    elif t in ('unit', 'record') and isinstance(b, str) and b:
+    elif t in ('unit', 'record') and isinstance(b, str) and b and \
+            (root is None or os.path.isfile(os.path.join(root, b))):
         p = b
     else:
         p = f'data/{t}/{o.get("id")}.json'
-    return '../' + p.replace('\\', '/').replace(' ', '%20')
+    return '../' + p.replace('\\', '/')
 
 
 class Ctx:
@@ -52,7 +54,8 @@ class Ctx:
         o = self.objects.get(oid)
         if o is None:
             return f'不存在({esc(oid)})'
-        return f'[{esc(o.get("title"))}({esc(oid)})]({target(o)})'
+        # <...> 包住目标：路径里的空格、括号不会截断链接
+        return f'[{esc(o.get("title"))}({esc(oid)})](<{target(o, self.space.root)}>)'
 
     def links(self, ids):
         return '、'.join(self.link(x) for x in ids) if ids else '—'
