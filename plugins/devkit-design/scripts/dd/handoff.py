@@ -168,15 +168,26 @@ def _judgment_time(v, tz):
     return parse_dt(v)
 
 
+def _changed_after(c, at):
+    """候选对象在判定时刻 at 之后是否有足以推翻人判的变化。
+    兄弟单元只看 history 里在 at 之后流转到收敛中（新收敛、从已交接或暂缓退回）：它的 updated 会被写人判、
+    move 到可交接、进交接包这类与契约无关的操作顶上去，按 updated 判会让互为兄弟的单元互相作废（02 §17）。
+    契约、事项看 updated。"""
+    if c.get('type') == 'unit':
+        hist = c.get('history') if isinstance(c.get('history'), list) else []
+        return any(isinstance(h, dict) and h.get('to') == '收敛中' and (parse_dt(h.get('at')) or at) > at for h in hist)
+    return (parse_dt(c.get('updated')) or at) > at
+
+
 def human_judgment(o, no, candidates, now):
     """读单元 gate_judgments 里条件 no 的人判。返回 (记录或 None, 警告或 None)。
-    候选对象里有 updated 晚于判定时刻 at 的，视为判过之后又有变化，记录作废、回到需人判，给 JUDGMENT_OUTDATED。"""
+    候选对象在判定时刻 at 之后有变化（见 _changed_after）的，记录不再采信、回到需人判，给 JUDGMENT_OUTDATED。"""
     gj = o.get('gate_judgments')
     j = gj.get(str(no)) if isinstance(gj, dict) else None
     if not isinstance(j, dict) or j.get('result') not in JUDGMENT_RESULTS:
         return None, None
     at = _judgment_time(j.get('at'), now.tzinfo)
-    newer = [c for c in candidates if at is None or (parse_dt(c.get('updated')) or at) > at]
+    newer = [c for c in candidates if at is None or _changed_after(c, at)]
     if newer:
         return None, (f'JUDGMENT_OUTDATED：条件 {no} 的人判（{j.get("by")} 于 {j.get("at")} 判{j.get("result")}）之后，'
                       f'{"、".join(label(c) for c in newer)} 又有变化；重新判过后用 set {o["id"]} gate_judgments=… 写回')

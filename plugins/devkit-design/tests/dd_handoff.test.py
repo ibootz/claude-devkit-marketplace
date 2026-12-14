@@ -728,4 +728,39 @@ with tempfile.TemporaryDirectory() as T:
     expect('handoff 回执列人判，与 gate 首行同一说法', code == 0 and line and f'{b} 条件 2 需人判，条件 4 无适用项' in line[0]
            and '条件 2 需人判，条件 4 无适用项' in first, (line, first))
 
+print('\n[10] 02 §17：兄弟单元互判、move、handoff 不让人判记录失效；兄弟新收敛才失效')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    A, _, _ = ready_unit(root, '兄弟甲')
+    B, _, _ = ready_unit(root, '兄弟乙')
+    J = lambda d: 'gate_judgments=' + json.dumps(d, ensure_ascii=False)
+    t = lambda h: f'2026-12-13T{h:02d}:00:00+08:00'
+    ops.set_fields(load(root), A, [J({'2': {'result': '满足', 'by': '张强', 'note': '甲乙无共享契约'}})], now=t(11))
+    ops.set_fields(load(root), B, [J({'2': {'result': '满足', 'by': '李四', 'note': '乙甲无共享契约'}})], now=t(12))
+    move(root, A, '可交接', at=t(13))
+    move(root, B, '可交接', at=t(13))
+    ra, rb = handoff.gate(load(root), A, parse_now(t(14))), handoff.gate(load(root), B, parse_now(t(14)))
+    expect('兄弟单元写人判、move 到可交接后，双方条件 2 仍为人判满足、无 JUDGMENT_OUTDATED',
+           cond(ra, 2)['result'] == cond(rb, 2)['result'] == '满足'
+           and not any('JUDGMENT_OUTDATED' in w for w in ra['warnings'] + rb['warnings']), (ra['warnings'], rb['warnings']))
+    code, j = cli_json('--space', root, 'handoff', A, B, '--now', t(14))
+    md = open(os.path.join(root, j['result']['md']), encoding='utf-8').read() if code == 0 else ''
+    expect('首版交接包两条都显示判定人', code == 0 and '判定人 张强' in md and '判定人 李四' in md
+           and '需人判（交接时未记录人判结论）' not in md, j if code else md[:800])
+    code, j = cli_json('--space', root, 'handoff', A, B, '--now', t(15))
+    md = open(os.path.join(root, j['result']['md']), encoding='utf-8').read() if code == 0 else ''
+    expect('再出 v2 仍显示已判，没有 JUDGMENT_OUTDATED', code == 0 and '判定人 张强' in md and '判定人 李四' in md
+           and '需人判（交接时未记录人判结论）' not in md, j if code else md[:800])
+    C = mk(root, 'unit', title='兄弟丙')
+    write(root, f'design/{C}.md', '正文\n')
+    move(root, C, '收敛中', at=t(16))
+    ra = handoff.gate(load(root), A, parse_now(t(17)))
+    expect('判定后有兄弟新收敛 → 条件 2 回到需人判，JUDGMENT_OUTDATED 点名该兄弟', cond(ra, 2)['result'] == '需人判'
+           and any(w.startswith('JUDGMENT_OUTDATED') and C in w for w in ra['warnings']), ra['warnings'])
+    out = os.path.join(T, 'export')
+    code, j = cli_json('--space', root, 'export', out)
+    txt = open(os.path.join(out, 'objects', 'unit.md'), encoding='utf-8').read() if code == 0 else ''
+    expect('export 渲染带 gate_judgments 的单元不报错，字段中文名为门禁人判记录', code == 0 and '门禁人判记录' in txt, j)
+
 finish()

@@ -164,7 +164,7 @@ def _step3_parsers(sub, common):
                                    '书面约定与实现中同样判有条件。\n'
                                    '条件 2、4：没有适用项标「无适用项」；有适用项时读单元 gate_judgments 里的人判记录，'
                                    '用 set <单元ID> gate_judgments=\'{"4":{"result":"满足","by":"判定人","note":"理由"}}\' 写（at 自动补），'
-                                   '人判不满足 → 不能交接；判过之后候选对象又变了给 JUDGMENT_OUTDATED 并回到需人判。'
+                                   '人判不满足 → 不能交接；判过之后有兄弟单元新收敛或退回、契约或拍板级事项被改，给 JUDGMENT_OUTDATED 并回到需人判。'
                                    '只读，退出码 0，按 result.verdict 分支。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('id', help='设计单元 ID')
