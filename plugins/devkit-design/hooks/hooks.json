@@ -1,0 +1,22 @@
+{
+  "description": "设计空间两道 PreToolUse 闸：records/ 下已落盘的过程记录正文与 handoffs/*.md 交接包不许经编辑工具改写（Claude Code 的 Write/Edit/MultiEdit/NotebookEdit，Codex 的 apply_patch，补丁逐文件判；deny）；写进 snapshots/ 的文本先跑脱敏扫描，命中转为询问（ask，Codex 下 ask 不生效改 deny）。不在设计空间内一律放行；DEVKIT_DESIGN_GUARD=off 关闭。",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/guard-records.js",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/guard-snapshot.js",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

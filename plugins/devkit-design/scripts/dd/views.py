@@ -1,0 +1,316 @@
+"""render：按 02 §6 生成 views/ 下八个 md 视图。
+
+确定性：只读数据与正文，不读当前时刻；对象按 created、同刻按 ID 排序；
+内容不变的文件不重写。同样的数据 render 两次，字节相同。
+因此视图不判「是否到期」（那要看当前时刻），只按最晚时点列出未结的时钟项；实时到期用 clock / brief。
+
+视图里的对象一律写成「标题(ID)」并链到条目：设计单元、过程记录链到正文，设计空间链到 space.json，
+其余链到 data/<type>/<ID>.json。链接是相对 views/ 的路径。
+"""
+import json
+import os
+from datetime import timezone
+
+from . import analysis
+from .graph import _EPOCH as EPOCH, Graph, disposition, is_closed, sorted_objs, status
+from .schema import MACHINES, MATURITY, TYPE_LABEL
+
+NOTICE = '本文件由脚本生成，勿手改；改数据后重新生成'  # 逐字固定，hook 与测试按原文匹配
+VIEW_FILES = ['README.md', 'units.md', 'decisions.md', 'ledger.md', 'upstream.md',
+              'coverage.md', 'handoffs.md', 'terms.md']
+NONE = '（无）'
+LEDGER_TYPES = ['issue', 'assumption', 'mismatch', 'request', 'workaround']
+
+
+def esc(s):
+    if s is None:
+        return ''
+    if not isinstance(s, str):
+        s = json.dumps(s, ensure_ascii=False, sort_keys=True)
+    return (s.replace('\\', '\\\\').replace('|', '\\|').replace('[', '\\[').replace(']', '\\]')
+            .replace('\r', ' ').replace('\n', ' '))
+
+
+def target(o, root=None):
+    """相对 views/ 的链接目标。单元、过程记录的正文文件存在时链正文，交接包的 md 存在时链 md，
+    否则链数据 JSON（免得出死链）。"""
+    t, b = o.get('type'), o.get('body')
+    hmd = f'handoffs/{o.get("id")}.md'
+    if t == 'space':
+        p = 'space.json'
+    elif t == 'handoff' and root is not None and os.path.isfile(os.path.join(root, hmd)):
+        p = hmd
+    elif t in ('unit', 'record') and isinstance(b, str) and b and \
+            (root is None or os.path.isfile(os.path.join(root, b))):
+        p = b
+    else:
+        p = f'data/{t}/{o.get("id")}.json'
+    return '../' + p.replace('\\', '/')
+
+
+class Ctx:
+    """targeter：对象 -> 相对 views/ 的链接目标；缺省用 target（链 data JSON 与正文），export 换成链导出的 md。"""
+
+    def __init__(self, space, targeter=None):
+        self.space = space
+        self.objects = space.objects
+        self.g = Graph(space)
+        self.targeter = targeter or (lambda o: target(o, space.root))
+
+    def link(self, oid):
+        o = self.objects.get(oid)
+        if o is None:
+            return f'不存在({esc(oid)})'
+        # <...> 包住目标：路径里的空格、括号不会截断链接
+        return f'[{esc(o.get("title"))}({esc(oid)})](<{self.targeter(o)}>)'
+
+    def links(self, ids):
+        return '、'.join(self.link(x) for x in ids) if ids else '—'
+
+    def of_type(self, t):
+        return sorted_objs(o for o in self.objects.values() if o.get('type') == t)
+
+
+def table(headers, rows):
+    if not rows:
+        return [NONE]
+    out = ['| ' + ' | '.join(headers) + ' |', '|' + '---|' * len(headers)]
+    for r in rows:
+        out.append('| ' + ' | '.join(c if c not in (None, '') else '—' for c in r) + ' |')
+    return out
+
+
+def page(title, body):
+    lines = [NOTICE, '', f'# {title}', ''] + body
+    while lines and lines[-1] == '':
+        lines.pop()
+    return '\n'.join(lines) + '\n'
+
+
+# ---------- 各视图 ----------
+
+def _clock_rows(c):
+    items = []
+    for o in c.objects.values():
+        ck = o.get('clock')
+        if not isinstance(ck, dict) or is_closed(o):
+            continue
+        due = analysis.deadline_dt(ck.get('deadline'), timezone.utc) if 'deadline' in ck else None
+        items.append(((0, due, o['id']) if due else (1, o['id']), o, ck))
+    items.sort(key=lambda x: x[0])
+    return [[c.link(o['id']), TYPE_LABEL.get(o.get('type'), ''), esc(status(o)),
+             esc(ck.get('deadline')), esc(ck.get('trigger')), esc(ck.get('on_expire'))]
+            for _, o, ck in items]
+
+
+def view_readme(c):
+    sp = c.space.space_obj or {}
+    body = ['## 目标与类型', '']
+    if sp:
+        body.append(f'- 空间：{c.link(sp.get("id"))}')
+    for k, name in (('kind', '类型'), ('goal', '目标'), ('owner', '负责人'),
+                    ('answer_user', '答案使用者'), ('budget', '投入上限')):
+        body.append(f'- {name}：{esc(sp.get(k)) or "—"}')
+    body += ['', '## 单元状态', '']
+    units = c.of_type('unit')
+    rows = [[s, str(sum(1 for u in units if status(u) == s))] for s in MACHINES['unit']['states']]
+    body += table(['状态', '单元数'], rows) + ['', '逐个单元见 [units.md](units.md)。', '']
+    body += ['## 时钟项', '',
+             '未结对象上的决策时钟，按最晚时点排序。本视图不判是否到期（那要看当前时刻）；'
+             '到期与临近到期以 `dd.py clock` 或 `dd.py brief` 为准。', '']
+    body += table(['对象', '类型', '状态', '最晚时点', '触发信号', '到期后'], _clock_rows(c)) + ['']
+    body += ['## 阻塞与失效假设', '', '### 未处置的阻塞', '']
+    lev = analysis.leverage(c.space, c.g)
+    body += table(['阻塞方', '类型', '阻塞的单元数', '阻塞的单元'],
+                  [[c.link(x['id']), TYPE_LABEL.get(x['type'], ''), str(x['count']), c.links(x['blocks'])]
+                   for x in lev]) + ['']
+    st = analysis.stale(c.space, c.g)
+    body += ['### 失效假设', '']
+    body += table(['关键假设', '状态', '仍依赖它的对象'],
+                  [[c.link(x['id']), esc(x['status']), c.links(x['dependents'])]
+                   for x in analysis.invalid_assumptions(c.space, st)]) + ['']
+    body += ['### 过时与错误', '', '逐条明细用 `dd.py stale` 查看。', '']
+    body += table(['类别', '条数'], [[k, str(st['counts'][code])] for code, k in analysis.STALE_KINDS]) + ['']
+    body += ['## 最近变化', '', '按状态流转记录（history）倒序，最多 10 条。', '']
+    body += table(['时刻', '对象', '流转', '由谁', '说明'],
+                  [[esc(x['at']), c.link(x['id']), f'{esc(x["from"])} → {esc(x["to"])}', esc(x['by']), esc(x['note'])]
+                   for x in analysis.recent_changes(c.space, 10)])
+    title = f'{esc(sp.get("title"))}({esc(sp.get("id"))}) 空间总览' if sp else '空间总览'
+    return page(title, body)
+
+
+def view_units(c):
+    rows = []
+    for u in c.of_type('unit'):
+        covers = [e.dst for e in c.g.out_.get(u['id'], []) if e.rel == 'covers']
+        blockers = analysis.unresolved_blockers(c.space, c.g, u['id'])
+        rows.append([c.link(u['id']), esc(status(u)), esc(u.get('owner')), esc(u.get('handoff_tier')),
+                     str(len(covers)), str(len(blockers))])
+    return page('设计单元', ['阻塞数只算未处置的阻塞方。', ''] +
+                table(['单元', '状态', '负责人', '交接档位', '承接需求数', '阻塞数'], rows))
+
+
+def view_decisions(c):
+    rows = []
+    for d in c.of_type('decision'):
+        fixes = [e.dst for e in c.g.out_.get(d['id'], []) if e.rel == 'corrects']
+        fixed_by = sorted(e.src for e in c.g.in_.get(d['id'], []) if e.rel == 'corrects')
+        rows.append([c.link(d['id']), esc(status(d)), esc(d.get('decider')), c.links(fixes),
+                     c.links(fixed_by), esc(d.get('delegate'))])
+    return page('拍板', table(['拍板', '状态', '拍板人', '修正了', '被谁修正', '下放'], rows))
+
+
+def _ledger_point(o):
+    t = o.get('type')
+    if t == 'issue':
+        parts = [f'grade={o.get("grade")}' if o.get('grade') else '', f'exit={o.get("exit")}' if o.get('exit') else '',
+                 f'默认：{o["default_value"]}' if o.get('default_value') else '',
+                 f'等：{o["awaiting"]}' if o.get('awaiting') else '']
+    elif t == 'assumption':
+        parts = ['阻塞型' if o.get('blocking') is True else '非阻塞型', o.get('condition') or '']
+    elif t == 'mismatch':
+        parts = [f'暂按：{o["interim"]}' if o.get('interim') else '',
+                 f'欠：{"、".join(o["owed"])}' if isinstance(o.get('owed'), list) and o['owed'] else '']
+    elif t == 'request':
+        parts = [f'对象：{o["target"]}' if o.get('target') else '', f'结果：{o["outcome"]}' if o.get('outcome') else '']
+    else:
+        parts = [f'退出条件：{o["exit_condition"]}' if o.get('exit_condition') else '']
+    return esc('；'.join(p for p in parts if p))
+
+
+def view_ledger(c):
+    body = ['事项、关键假设按状态分组；错位、对外诉求没有状态机，按可选字段推出的处置情况分组；'
+            '临时绕行不分组。', '']
+    for t in LEDGER_TYPES:
+        objs = c.of_type(t)
+        body += [f'## {TYPE_LABEL[t]}', '']
+        if not objs:
+            body += [NONE, '']
+            continue
+        groups = {}
+        for o in objs:
+            key = status(o) if t in MACHINES else (disposition(o) or '全部')
+            groups.setdefault(key, []).append(o)
+        order = MACHINES[t]['states'] if t in MACHINES else sorted(groups)
+        for key in order + sorted(k for k in groups if k not in order):
+            if key not in groups:
+                continue
+            body += [f'### {esc(key)}（{len(groups[key])}）', '']
+            body += table(['条目', '负责人', '要点', '最晚时点'],
+                          [[c.link(o['id']), esc(o.get('owner')), _ledger_point(o),
+                            esc((o.get('clock') or {}).get('deadline') if isinstance(o.get('clock'), dict) else None)]
+                           for o in groups[key]]) + ['']
+    return page('台账', body)
+
+
+def view_upstream(c):
+    body = []
+    snaps = c.of_type('snapshot')
+    facts = c.of_type('fact')
+    ups = c.of_type('upstream')
+    for u in ups:
+        mine = [s for s in snaps if s.get('upstream') == u['id']]
+        latest = max(mine, key=lambda s: (analysis._snap_time(s) or EPOCH, s['id'])) if mine else None
+        body += [f'## {c.link(u["id"])}', '',
+                 f'- 关系：{esc(u.get("relation")) or "—"}',
+                 f'- 位置：{esc(u.get("location")) or "—"}',
+                 f'- 最新快照：{c.link(latest["id"]) + "（" + esc(latest.get("version")) + "，" + esc(latest.get("taken_at")) + "）" if latest else "—"}',
+                 f'- 快照数：{len(mine)}', '']
+        mf = [f for f in facts if f.get('upstream') == u['id']]
+        body += _facts(c, mf)
+    loose = [f for f in facts if f.get('upstream') not in {u['id'] for u in ups}]
+    if loose:
+        body += ['## 未挂上游的事实', ''] + _facts(c, loose)
+    if not body:
+        body = [NONE]
+    return page('上游与事实层', body)
+
+
+def _facts(c, facts):
+    out = []
+    if not facts:
+        return ['事实：' + NONE, '']
+    for m in MATURITY + [None]:
+        grp = [f for f in facts if f.get('maturity') == m] if m else \
+              [f for f in facts if f.get('maturity') not in MATURITY]
+        if not grp:
+            continue
+        out += [f'### 事实 · {m or "未标成熟度"}（{len(grp)}）', '']
+        out += table(['事实', '坐标', '印证程度', '核实于', '快照'],
+                     [[c.link(f['id']), esc(f.get('coordinate')), esc(f.get('confidence')),
+                       esc(f.get('verified_at')), c.link(f['snapshot']) if isinstance(f.get('snapshot'), str) else '—']
+                      for f in grp]) + ['']
+    return out
+
+
+def view_coverage(c):
+    cov = analysis.coverage(c.space, c.g)
+    s = cov['summary']
+    body = [f'有效需求 {s["active"]} 条，已有单元承接 {s["covered"]} 条。', '']
+    rows = []
+    for r in cov['requirements']:
+        st = ('已撤回，仍有单元承接' if r['units'] else '已撤回') if r['withdrawn'] else \
+             ('已覆盖' if r['units'] else '缺口')
+        rows.append([c.link(r['id']), c.links(r['units']), st])
+    body += table(['需求', '承接单元', '覆盖情况'], rows) + ['', '## 缺口', '']
+    gaps = cov['gaps']
+    for name, key in (('没有单元承接的需求', 'uncovered'), ('已撤回但仍有单元承接的需求', 'withdrawn_but_covered'),
+                      ('没有需求来源的单元', 'units_without_requirement')):
+        body.append(f'- {name}：{c.links(gaps[key]) if gaps[key] else NONE}')
+    return page('需求覆盖', body)
+
+
+def view_handoffs(c):
+    rows = []
+    for h in c.of_type('handoff'):
+        sup = [e.dst for e in c.g.out_.get(h['id'], []) if e.rel == 'supersedes']
+        by = sorted(e.src for e in c.g.in_.get(h['id'], []) if e.rel == 'supersedes')
+        units = h.get('units') if isinstance(h.get('units'), list) else []
+        back = [u for u in units if status(c.objects.get(u, {})) != '已交接']
+        state = '已被取代' if by else ('待更换（有单元已退回）' if back else '现行')
+        rows.append([c.link(h['id']), esc(h.get('version')), state, c.links(units), c.links(sup), c.links(by),
+                     esc(h.get('diff_summary'))])
+    return page('交接包', ['现行状态：被别的交接包 supersedes 的为已被取代；现行版里有单元不再是已交接的为待更换（问42）。', ''] +
+                table(['交接包', '版本', '现行状态', '单元', '取代', '被取代', '差异摘要'], rows))
+
+
+def view_terms(c):
+    rows = [[c.link(t['id']), esc(t.get('ours')), esc(t.get('product')), esc(t.get('platform')),
+             esc(t.get('renamed_from'))] for t in c.of_type('term')]
+    return page('术语对照', table(['术语', '本组', '产品', '平台', '曾用名'], rows))
+
+
+BUILDERS = {
+    'README.md': view_readme, 'units.md': view_units, 'decisions.md': view_decisions,
+    'ledger.md': view_ledger, 'upstream.md': view_upstream, 'coverage.md': view_coverage,
+    'handoffs.md': view_handoffs, 'terms.md': view_terms,
+}
+
+
+def build(space, targeter=None):
+    """文件名 -> 内容，不落盘。"""
+    c = Ctx(space, targeter)
+    return {name: BUILDERS[name](c) for name in VIEW_FILES}
+
+
+def render(space):
+    """生成并落盘；返回 {'written': [内容有变的文件], 'unchanged': [...]}。"""
+    d = os.path.join(space.root, 'views')
+    os.makedirs(d, exist_ok=True)
+    written, same = [], []
+    for name, text in build(space).items():
+        p = os.path.join(d, name)
+        data = text.encode('utf-8')
+        try:
+            with open(p, 'rb') as f:
+                if f.read() == data:
+                    same.append('views/' + name)
+                    continue
+        except OSError:
+            pass
+        tmp = p + '.tmp'
+        with open(tmp, 'wb') as f:
+            f.write(data)
+        os.replace(tmp, p)
+        written.append('views/' + name)
+    return {'written': written, 'unchanged': same}

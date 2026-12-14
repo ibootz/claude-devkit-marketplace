@@ -143,6 +143,13 @@
       "category": "Design",
       "description": "前端设计技能 - 反 AI 味、UI 审计与打磨（外部源：pbakaus/impeccable）",
       "version": "4.8.0"
+    },
+    {
+      "name": "devkit-design",
+      "source": "./plugins/devkit-design",
+      "category": "Development",
+      "description": "接入方案设计 - 7 个 skill 从立项到交接收尾，数据经 scripts/dd.py 读写校验；开发中",
+      "version": "0.8.0"
     }
   ]
 }
