@@ -40,6 +40,7 @@ FIELD_LABEL = {
     'coordinate': '坐标', 'verify_method': '核实方式', 'confidence': '印证程度', 'maturity': '成熟度',
     'verified_at': '核实于', 'snapshot': '快照', 'withdrawn': '已撤回', 'body': '正文', 'parent': '上级单元',
     'split_from': '拆自', 'handoff_tier': '交接档位',
+    'gate_judgments': '门禁人判记录（条件号 → 结论 result / 判定人 by / 理由 note / 判于 at）',
     'conditions': '有条件交接三项（事实 fact / 使用限制 limit / 重核时点 recheck_at / 失败退路 fallback）', 'scope': '范围', 'level': '级别', 'producer': '提供方',
     'consumer': '使用方', 'examples': '正反例', 'frozen': '已冻结', 'grade': '分级', 'exit': '出口',
     'default_value': '默认取值', 'awaiting': '等的信号', 'decider': '拍板人', 'content': '内容',

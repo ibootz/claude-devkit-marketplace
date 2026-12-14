@@ -1,6 +1,8 @@
 """交接：gate（判一个单元的门禁）与 handoff（生成新一版交接包）。
 
-门禁六条（01 §2.3）里 1、3、5、6 由脚本判，2、4 输出「需人判」并给出判断所需的数据。
+门禁六条（01 §2.3）里 1、3、5、6 由脚本判；2、4 没有适用项时标「无适用项」，有适用项时读单元 gate_judgments
+里的人判记录，没判过（或判过之后候选对象又有变化）输出「需人判」并给出判断所需的数据（02 §17）。
+条件 6 只沿结构化关系收集依赖事实；单元正文 [[ID]] 只提到、没有结构化关系连到的事实不算依赖，另报 MENTION_ONLY 警告（02 §17）。
 另加两项机械检查（不在六条里，但不加就会出现「刚判可交接、stale 就报状态矛盾」的自相矛盾）：
 - 单元状态：只有收敛中、可交接、已交接的单元谈得上交接；
 - 其余阻塞：错位、事项以 blocks 指向单元且未处置（02 §4 状态矛盾的同一口径）。
@@ -13,14 +15,18 @@ from . import body as bodymod
 from . import ops, store
 from .analysis import AnalysisError, deadline_dt, stale
 from .graph import Graph, is_closed, is_dead, label, sorted_objs, status
-from .schema import CONDITION_ITEM_FIELDS as CONDITION_SPEC, MATURITY, SCHEMA_VERSION, TYPE_LABEL
-from .validate import problem, validate_data
+from .schema import (CONDITION_ITEM_FIELDS as CONDITION_SPEC, JUDGMENT_RESULTS, MATURITY, PENDING_MATURITY,
+                     SCHEMA_VERSION, TYPE_LABEL)
+from .validate import parse_dt, problem, validate_data
 
-OK, FAIL, HUMAN = '满足', '不满足', '需人判'
+OK, FAIL, HUMAN, NA = '满足', '不满足', '需人判', '无适用项'
 TIER_FREE, TIER_COND, TIER_NO = '无条件', '有条件', '不能交接'
 CONVERGED = ('收敛中', '可交接', '已交接')
-# 判成熟度时沿这些边找单元依赖的事实；经拍板、关键假设再走一层层下去，不经其他类型
-FACT_RELS = {'relies_on', 'basis', 'mentions', 'assumes', 'decided_by'}
+# 判成熟度时沿这些边找单元依赖的事实；经拍板、关键假设再走一层层下去，不经其他类型。
+# 不含正文 [[ID]]（mentions）：用户 2026-12-14 拍板，门禁只认结构化关系，正文只提到的事实报 MENTION_ONLY（02 §17）。
+# impact、stale 仍计 mentions（graph.FLOW 不动）。
+FACT_RELS = {'relies_on', 'basis', 'assumes', 'decided_by'}
+STRUCT_RELS_TEXT = 'relies_on、basis、assumes、decided_by、conditions'
 UNKNOWN_MATURITY = '未表态'
 COND_TITLES = {
     1: '承接的需求条目无缺口',
@@ -99,11 +105,11 @@ def check_conditions(space, o, facts, tier6, now):
     H = lambda code, msg: hints.append({'code': code, 'message': msg})
     if tier6 == TIER_COND:
         for f in facts:
-            if f['maturity'] != '实现中':
+            if f['maturity'] not in PENDING_MATURITY:
                 continue
             x = by_fact.get(f['id'])
             if x is None:
-                P('COND_MISSING', f'依赖的事实 {f["title"]}({f["id"]}) 处于实现中，conditions 里没有它的条目；'
+                P('COND_MISSING', f'依赖的事实 {f["title"]}({f["id"]}) 处于{f["maturity"]}，conditions 里没有它的条目；'
                                   f'用 set {o["id"]} conditions=… 写使用限制、重核时点、失败退路')
                 continue
             lack = [name for k, name in (('limit', '使用限制'), ('recheck_at', '重核时点'), ('fallback', '失败退路'))
@@ -114,7 +120,7 @@ def check_conditions(space, o, facts, tier6, now):
             if fid not in dep:
                 H('COND_NOT_DEPENDENCY', f'conditions 里的 {label(space.objects.get(fid), fid)} 不在本单元依赖的事实里；'
                                          '多余就删掉，真依赖就补 relies_on')
-            elif dep[fid]['maturity'] != '实现中':
+            elif dep[fid]['maturity'] not in PENDING_MATURITY:
                 H('COND_EXTRA', f'conditions 里的 {label(space.objects.get(fid), fid)} 已是「{dep[fid]["maturity"]}」，'
                                 '这条可以删掉')
         v, d = earliest_recheck(entries, now.tzinfo)
@@ -126,6 +132,59 @@ def check_conditions(space, o, facts, tier6, now):
     elif entries and tier6 == TIER_FREE:
         H('COND_UNUSED', f'单元判为「{tier6}」，用不上 conditions（{len(entries)} 条）；确认不再需要就 set --unset conditions')
     return {'problems': problems, 'hints': hints, 'entries': entries}
+
+
+def mention_only(space, g, uid, dep_ids, cond_ids):
+    """单元正文 [[ID]] 提到、但没有经结构化关系连到的事实：[{id, title, maturity, maturity_recorded, where}]。
+    where 是正文里每一处出现的「路径:行号」。conditions 里写了的事实不算（由 COND_NOT_DEPENDENCY 另提示）。"""
+    o = space.objects[uid]
+    hit = sorted({e.dst for e in g.out_.get(uid, []) if e.rel == 'mentions'
+                  and (space.objects.get(e.dst) or {}).get('type') == 'fact'
+                  and e.dst not in dep_ids and e.dst not in cond_ids})
+    if not hit:
+        return []
+    where = {}
+    bp = os.path.join(space.root, o.get('body', ''))
+    if os.path.isfile(bp):
+        with open(bp, encoding='utf-8') as fh:
+            for line, inner in bodymod.refs(fh.read()):
+                if inner in hit:
+                    where.setdefault(inner, []).append(f'{o["body"]}:{line}')
+    out = []
+    for fid in hit:
+        f = space.objects[fid]
+        out.append(dict(_brief(f), maturity=fact_maturity(f), maturity_recorded=f.get('maturity') in MATURITY,
+                        where=where.get(fid, [])))
+    return out
+
+
+def _judgment_time(v, tz):
+    if isinstance(v, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', v):
+        from datetime import datetime
+        try:
+            return datetime.fromisoformat(v).replace(tzinfo=tz)  # 纯日期按当天 00:00，偏保守：当天之后的变化都算更新
+        except ValueError:
+            return None
+    return parse_dt(v)
+
+
+def human_judgment(o, no, candidates, now):
+    """读单元 gate_judgments 里条件 no 的人判。返回 (记录或 None, 警告或 None)。
+    候选对象里有 updated 晚于判定时刻 at 的，视为判过之后又有变化，记录作废、回到需人判，给 JUDGMENT_OUTDATED。"""
+    gj = o.get('gate_judgments')
+    j = gj.get(str(no)) if isinstance(gj, dict) else None
+    if not isinstance(j, dict) or j.get('result') not in JUDGMENT_RESULTS:
+        return None, None
+    at = _judgment_time(j.get('at'), now.tzinfo)
+    newer = [c for c in candidates if at is None or (parse_dt(c.get('updated')) or at) > at]
+    if newer:
+        return None, (f'JUDGMENT_OUTDATED：条件 {no} 的人判（{j.get("by")} 于 {j.get("at")} 判{j.get("result")}）之后，'
+                      f'{"、".join(label(c) for c in newer)} 又有变化；重新判过后用 set {o["id"]} gate_judgments=… 写回')
+    return j, None
+
+
+def _judged_reason(j):
+    return f'人判{j["result"]}：{j.get("by")} 于 {j.get("at")} 判定；理由：{_line(j.get("note"))}'
 
 
 def gate(space, uid, now, graph=None):
@@ -165,8 +224,18 @@ def gate(space, uid, now, graph=None):
         if uid in bound or sib_ids & set(bound):
             contracts.append(dict(_brief(c), level=c.get('level'), scope=c.get('scope'), frozen=c.get('frozen'),
                                   binds_this=uid in bound, binds=bound))
-    cond(2, HUMAN, ['契约是否冲突要读契约内容与兄弟单元正文判断；按 handoff-and-backflow reference 判'],
-         {'parent': parent, 'converged_siblings': [_brief(u) for u in siblings], 'contracts': contracts})
+    warns = []
+    d2 = {'parent': parent, 'converged_siblings': [_brief(u) for u in siblings], 'contracts': contracts}
+    if not siblings and not contracts:
+        cond(2, NA, ['没有已收敛的兄弟单元，也没有约束本单元的契约，无从冲突'], d2)
+    else:
+        j, w = human_judgment(o, 2, siblings + [space.objects[c['id']] for c in contracts], now)
+        warns += [w] if w else []
+        if j:
+            cond(2, j['result'], [_judged_reason(j)], dict(d2, judgment=j))
+        else:
+            cond(2, HUMAN, ['契约是否冲突要读契约内容与兄弟单元正文判断；按 handoff-and-backflow reference 判，'
+                            f'判过用 set {uid} gate_judgments=… 记下'], d2)
 
     # 3 阻塞型关键假设
     asm = {}
@@ -202,9 +271,17 @@ def gate(space, uid, now, graph=None):
         open_major.append(dict(_brief(i), relations=rel_iss[iid],
                                raised_by=[dict(_brief(space.objects[r]), kind=space.objects[r].get('kind'))
                                           for r in raised_by if r in space.objects]))
-    cond(4, HUMAN, ['哪些拍板级事项算「重大评审发现」数据里没有标记，要人判；下列是与单元相关、未处置的拍板级事项'
-                    if open_major else '与单元相关的拍板级事项全部已处置，无待判项'],
-         {'open_decision_issues': open_major})
+    d4 = {'open_decision_issues': open_major}
+    if not open_major:
+        cond(4, NA, ['与单元相关的拍板级事项全部已处置（或没有），无待判项'], d4)
+    else:
+        j, w = human_judgment(o, 4, [space.objects[x['id']] for x in open_major], now)
+        warns += [w] if w else []
+        if j:
+            cond(4, j['result'], [_judged_reason(j)], dict(d4, judgment=j))
+        else:
+            cond(4, HUMAN, ['哪些拍板级事项算「重大评审发现」数据里没有标记，要人判；下列是与单元相关、未处置的拍板级事项。'
+                            f'判过用 set {uid} gate_judgments=… 记下'], d4)
 
     # 5 到期时钟
     reasons, rows = [], []
@@ -226,15 +303,17 @@ def gate(space, uid, now, graph=None):
         facts.append(dict(_brief(f), maturity=fact_maturity(f), maturity_recorded=f.get('maturity') in MATURITY,
                           upstream=f.get('upstream'), via=via))
     bad = [f for f in facts if f['maturity'] in ('蓝图', '明确不支持', UNKNOWN_MATURITY)]
-    pending = [f for f in facts if f['maturity'] == '实现中']
+    pending = [f for f in facts if f['maturity'] in PENDING_MATURITY]
     reasons = [f'依赖的事实 {f["title"]}({f["id"]}) 成熟度为「{f["maturity"]}」'
                + ('' if f['maturity_recorded'] else '（没写 maturity，按未表态算）')
                + '；先换兜底方案、暂缓或登记错位' for f in bad]
     tier6 = TIER_NO if bad else (TIER_COND if pending else TIER_FREE)
     cc = check_conditions(space, o, facts, tier6, now)
     reasons += [f'{p["code"]}：{p["message"]}' for p in cc['problems']]
+    mo = mention_only(space, g, uid, {f['id'] for f in facts},
+                      {x.get('fact') for x in cc['entries'] if isinstance(x.get('fact'), str)})
     cond(6, FAIL if (bad or cc['problems']) else OK, reasons,
-         {'facts': facts, 'tier': tier6, 'conditions_check': cc,
+         {'facts': facts, 'tier': tier6, 'conditions_check': cc, 'mention_only': mo,
           'note': '没有依赖任何事实时按「全部已实现」算' if not facts else None})
     conds.sort(key=lambda c: c['no'])
 
@@ -249,21 +328,41 @@ def gate(space, uid, now, graph=None):
                   'reasons': [f'{TYPE_LABEL[space.objects[x]["type"]]} {label(space.objects[x])} 以 blocks 阻塞本单元，仍未处置'
                               for x in others]})
 
-    failed = any(c['result'] == FAIL for c in conds) or any(x['result'] == FAIL for x in extra)
-    verdict = TIER_NO if failed else tier6
+    mech_failed = any(c['result'] == FAIL for c in conds if c['no'] not in (2, 4)) or any(x['result'] == FAIL for x in extra)
+    human_failed = any(c['result'] == FAIL for c in conds if c['no'] in (2, 4))
+    verdict = TIER_NO if (mech_failed or human_failed) else tier6
+    pending = [c['no'] for c in conds if c['result'] == HUMAN]
     st_items = stale(space, g)['items']
-    warns = [f'事实 {f["title"]}({f["id"]}) 的快照已被更新的快照取代，尚未重核；成熟度可能已变'
-             for f in facts if any(x['code'] == 'BASIS_OUTDATED' and x['id'] == f['id'] for x in st_items)]
+    warns += [f'事实 {f["title"]}({f["id"]}) 的快照已被更新的快照取代，尚未重核；成熟度可能已变'
+              for f in facts if any(x['code'] == 'BASIS_OUTDATED' and x['id'] == f['id'] for x in st_items)]
     warns += [f'{h["code"]}：{h["message"]}' for h in cc['hints']]
+    warns += [f'MENTION_ONLY：事实 {f["title"]}({f["id"]})（成熟度 {f["maturity"]}）在正文 {"、".join(f["where"]) or o.get("body")} '
+              f'被 [[ID]] 提到，但没有经 {STRUCT_RELS_TEXT} 连到本单元，门禁不算它的成熟度；'
+              f'若是真依赖请 link {uid} relies_on {f["id"]}；若只是背景可忽略' for f in mo]
+    if pending:
+        note = (f'结论只含脚本可判的部分与已记录的人判；条件 {"、".join(map(str, pending))} 由人或 AI 按 reference 另判，'
+                f'判过用 set {uid} gate_judgments=… 记下再重跑 gate')
+    else:
+        note = '条件 2、4 已有人判记录或无适用项，结论已含全部六条'
     return {'unit': dict(_brief(o), handoff_tier=o.get('handoff_tier'), conditions=cc['entries']), 'verdict': verdict,
-            'mechanical': '不满足' if failed else '满足', 'pending_human': [2, 4],
-            'conditions': conds, 'extra': extra, 'warnings': warns,
-            'note': '结论只含脚本可判的部分；条件 2、4 由人或 AI 按 reference 另判，判过再 move 到可交接'}
+            'mechanical': '不满足' if mech_failed else '满足', 'pending_human': pending,
+            'conditions': conds, 'extra': extra, 'warnings': warns, 'note': note}
+
+
+def human_summary(r):
+    """条件 2、4 的一句话状态，gate 回执首行、handoff 回执与交接包共用，保证三处说法一致。"""
+    parts = []
+    for c in r['conditions']:
+        if c['no'] not in (2, 4):
+            continue
+        j = c['data'].get('judgment')
+        parts.append(f'条件 {c["no"]} {c["result"]}' + (f'（人判，{j.get("by")}）' if j else ''))
+    return '，'.join(parts)
 
 
 def text_gate(r):
     u = r['unit']
-    lines = [f'{u["title"]}({u["id"]}) [{u["status"]}]  门禁结论：{r["verdict"]}（机械条件{r["mechanical"]}，条件 2、4 需人判）']
+    lines = [f'{u["title"]}({u["id"]}) [{u["status"]}]  门禁结论：{r["verdict"]}（机械条件{r["mechanical"]}，{human_summary(r)}）']
     for c in r['conditions']:
         lines.append(f'  {c["no"]}. {c["title"]}：{c["result"]}')
         lines += [f'       - {x}' for x in c['reasons']]
@@ -546,7 +645,8 @@ def handoff_md(space, h, gates, diff, now_s):
          f'- 负责人：{h["owner"]}',
          f'- 差异摘要：{h["diff_summary"]}', '',
          '正文里的〔事实〕〔假设〕〔判断〕是断言强度标记：事实有出处，假设尚未证实，判断是设计者的推断。'
-         '「标题(编号)」指向本文后面各节或附录里同一编号的条目。', '']
+         '「标题(编号)」指向本文后面各节或附录里同一编号的条目；正文引用的过程记录等对象只在附录列来源索引，'
+         '完整内容需回设计空间查看。门禁条件 2、4 是人判项：写明判定人、时刻与理由的是已判，「需人判」表示交接时未记录人判结论。', '']
     L += ['## 单元', '']
     for u in h['units']:
         o = space.objects[u]
@@ -555,11 +655,17 @@ def handoff_md(space, h, gates, diff, now_s):
         reqs = r['conditions'][0]['data']['requirements']
         L.append('- 承接需求：' + ('、'.join(P(x['id']) for x in reqs) or '—'))
         L.append('- 门禁：' + '；'.join(f'{c["no"]} {c["title"]} {c["result"]}' for c in r['conditions']))
+        for c in r['conditions']:
+            if c['no'] in (2, 4):
+                j = c['data'].get('judgment')
+                tail = (f'（判定人 {_line(j.get("by"))}，判于 {_line(j.get("at"))}；理由：{_line(j.get("note"))}）' if j
+                        else '（交接时未记录人判结论）' if c['result'] == HUMAN else '')
+                L.append(f'  - 条件 {c["no"]} {c["title"]}：{c["result"]}{tail}')
         facts = r['conditions'][5]['data']['facts']
         if r['verdict'] == TIER_COND:
-            pend = [f for f in facts if f['maturity'] == '实现中']
-            L.append('- 有条件交接：依赖实现中的能力 ' + '、'.join(P(f['id']) for f in pend) +
-                     '。逐条的使用限制、重核时点、失败退路：')
+            pend = [f for f in facts if f['maturity'] in PENDING_MATURITY]
+            L.append('- 有条件交接：依赖' + '、'.join(sorted({f['maturity'] for f in pend}, key=MATURITY.index)) + '的能力 '
+                     + '、'.join(f'{P(f["id"])}（{f["maturity"]}）' for f in pend) + '。逐条的使用限制、重核时点、失败退路：')
             for x in (h.get('unit_conditions') or {}).get(u, []):
                 L += [f'  - {P(x["fact"])}（成熟度 {x.get("maturity") or "—"}）',
                       f'    - 使用限制：{_line(x.get("limit"))}',
@@ -606,8 +712,9 @@ def handoff_md(space, h, gates, diff, now_s):
     for u, xs in (h.get('unit_conditions') or {}).items():
         for x in xs:
             rechk.setdefault(x['fact'], []).append(f'{x.get("recheck_at")}（{P(u)}）')
-    rows += [f'- 重核：{P(fid)} 成熟度为实现中，' + (f'重核时点 {"、".join(rechk[fid])}' if fid in rechk else '上线前重核')
-             for fid in fids if fact_maturity(space.objects[fid]) == '实现中']
+    rows += [f'- 重核：{P(fid)} 成熟度为{fact_maturity(space.objects[fid])}，'
+             + (f'重核时点 {"、".join(rechk[fid])}' if fid in rechk else '上线前重核')
+             for fid in fids if fact_maturity(space.objects[fid]) in PENDING_MATURITY]
     L += (rows or ['（无）']) + ['']
     # 拍板索引
     decs = set()
@@ -652,6 +759,27 @@ def handoff_md(space, h, gates, diff, now_s):
     L += ['## 附录：承接的需求', '']
     L += [f'- {P(r)}' + (f'；出处：{space.objects[r]["coordinate"]}' if space.objects[r].get('coordinate') else '')
           for r in rq] or ['（无）']
+    L.append('')
+    # 附录：正文引用的来源索引——单元正文 [[ID]] 提到、本文前面各节没有列出的对象（02 §17）
+    listed = set(h['units']) | set(fids) | asm | decs | mms | set(cts) | set(h['left_to_impl']) | set(rq)
+    cited = sorted({e.dst for u in h['units'] for e in g.out_.get(u, []) if e.rel == 'mentions'
+                    and e.dst in space.objects and e.dst not in listed})
+    L += ['## 附录：正文引用的来源索引', '',
+          '单元正文引用了、但本文前面各节没有列出的对象。过程记录只列来源，不内联全文；完整记录需回设计空间查看。', '']
+    rows = []
+    for x in cited:
+        o = space.objects[x]
+        t = o.get('type')
+        if t == 'record':
+            rows.append(f'- {P(x)}：过程记录，kind {_line(o.get("kind"))}，状态 {status(o) or "—"}，'
+                        f'空间内路径 {_line(o.get("body"))}（完整记录需回设计空间查看）')
+        elif t == 'fact':
+            rows.append(f'- {P(x)}：上游事实，成熟度 {fact_maturity(o)}，坐标 {_line(o.get("coordinate"))}；'
+                        '正文只提到、没有结构化依赖，未进上游基线')
+        else:
+            rows.append(f'- {P(x)}：{TYPE_LABEL.get(t, t)}' + (f'，状态 {status(o)}' if status(o) else '')
+                        + f'，空间内路径 {"space.json" if t == "space" else f"data/{t}/{x}.json"}')
+    L += rows or ['（无）']
     return '\n'.join(L).rstrip('\n') + '\n'
 
 
@@ -659,7 +787,8 @@ def text_handoff(r):
     h = r['object']
     lines = [f'已生成 {label(h)}（版本 {h["version"]}）：{len(h["units"])} 个单元已交接；交接包 md：{r["md"]}',
              '档位：' + '、'.join(f'{u} {t}' for u, t in r['tiers'].items()),
-             '差异摘要：' + h['diff_summary']]
+             '差异摘要：' + h['diff_summary'],
+             '人判：' + '；'.join(f'{u} {human_summary(g)}' for u, g in r['gates'].items())]
     if any(t == TIER_COND for t in r['tiers'].values()):
         lines.append('有条件交接单元的使用限制、重核时点、失败退路已逐条写进交接包 md 与 unit_conditions（02 §15）')
     return '\n'.join(lines)

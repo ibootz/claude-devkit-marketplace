@@ -14,7 +14,7 @@ when_to_use: 会话开始要继续某个设计空间，或用户说「现在什�
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用编辑工具改（Claude Code 的 Write / Edit，Codex 的 apply_patch）。`records/`、`handoffs/`、`snapshots/` 只用编辑工具与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`，也不在 shell 里调 `apply_patch`：Bash 改写不经 hook 拦截。
-- 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
+- 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径用编辑工具一次写完正文（Claude Code 用 Write 新建，Codex 用 apply_patch 的 Add File）。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，再 `dd link <新记录ID> amends <原记录ID>`；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
 - hook：`DEVKIT_DESIGN_GUARD=off` 关闭两道闸；装上或升级插件后要重启会话，hook 才生效。
 - 向负责人提问之前，先过 [decision-filter.md](../../references/decision-filter.md)。
@@ -63,8 +63,9 @@ when_to_use: 会话开始要继续某个设计空间，或用户说「现在什�
 - 按负责人过滤时，阻塞本人单元的他人到期项另起一栏列出，不过滤掉。
 - 投入超过 `space.budget` 时，在摘要末尾列四个选项，见 [space-and-upstream.md 第 5 节](../../references/space-and-upstream.md#5-投入上限问64)。负责人选定后落数据：缩小范围——把不做的部分写进单元边界，需求按 design-write「5. 回头校对需求」定去向；追加投入——`dd set <SP-ID> budget=<新上限>`，原因写进当轮过程记录；暂缓——`dd move <UN-ID> 暂缓 --set clock='{"deadline":"<日期>"}'`；作废——`dd move <UN-ID> 作废 --note "<原因>"`。
 - 对象一律写「标题(ID)」。
+- 摘要以 `dd` 数据为准（`brief`、`list`、`stale`、`clock` 与对象当前字段）。过程记录正文里的「下一步」只作历史参考；它与 `dd` 数据或更晚的记录冲突时，按后者写，并在摘要里指出冲突的记录「标题(ID)」与现状，见 [recheck.md 第 3 节](../../references/recheck.md#3-冷启动摘要分层问51)。
 
-完成判据：八层齐全；没有漏掉阻塞本人的他人到期项。
+完成判据：八层齐全；没有漏掉阻塞本人的他人到期项；第 8 层的建议能指到当前 `dd` 数据，不是照搬旧记录里的计划。
 
 ### 5. 到期项与重开条件
 

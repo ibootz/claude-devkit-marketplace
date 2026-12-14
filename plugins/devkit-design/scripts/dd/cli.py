@@ -121,10 +121,14 @@ def _step3_parsers(sub, common):
                       description='先对源路径跑 scan；命中疑似密钥时拒绝落盘，逐条列出 文件:行号 与规则名（不回显命中值）。\n'
                                   '处理：把源材料里的凭据换成占位符后重跑；人确认命中都不是敏感内容时加 --confirm-clean 放行，'
                                   '命中位置与确认人记进快照的 scan 字段。\n'
-                                  '只从本地复制，不联网、不调 git；跳过 .git/.hg/.svn 与符号链接。源路径与空间互相包含时拒绝。',
+                                  '只从本地复制，不联网、不调 git；跳过 .git/.hg/.svn 与符号链接。源路径与空间互相包含时拒绝。\n'
+                                  '只能写空间内、不能整份复制时，改用 --stdin --name <文件名>：从标准输入读一份文本摘记，'
+                                  '同样先扫后落盘，落成快照目录里的单个文件（标准输入为空拒绝 SOURCE_EMPTY，像二进制拒绝 STDIN_BINARY）。',
                       formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('upstream', help='上游来源 ID（US-…）')
-    a.add_argument('source', help='本地文件或目录')
+    a.add_argument('source', nargs='?', help='本地文件或目录；与 --stdin 二选一')
+    a.add_argument('--stdin', action='store_true', help='从标准输入读一份文本摘记作快照内容，须配 --name')
+    a.add_argument('--name', help='--stdin 时快照里的文件名（单个文件名，不含路径分隔符）')
     a.add_argument('--version', required=True, help='上游版本（自由文本，如 commit 短 hash、tag、日期）')
     a.add_argument('--title', help='标题，缺省「<上游标题> <版本>」')
     a.add_argument('--owner', help='负责人，缺省取上游的 owner')
@@ -154,7 +158,14 @@ def _step3_parsers(sub, common):
                                    '任一机械项不满足 → 不能交接；否则按依赖事实的最低成熟度：全部已实现 → 无条件，含实现中 → 有条件。'
                                    '有条件时每个实现中的依赖都要在单元 conditions 里有一条 {fact, limit, recheck_at, fallback}，'
                                    '缺条目（COND_MISSING）或缺项（COND_INCOMPLETE）→ 不能交接。'
-                                   '没写 maturity 的事实按未表态算。只读，退出码 0，按 result.verdict 分支。',
+                                   '没写 maturity 的事实按未表态算。'
+                                   '依赖事实只沿 relies_on、basis、assumes、decided_by 收集（经拍板、假设再走一层）；'
+                                   '正文 [[ID]] 只提到的事实不算依赖，另给 MENTION_ONLY 警告（真依赖就 link relies_on）。'
+                                   '书面约定与实现中同样判有条件。\n'
+                                   '条件 2、4：没有适用项标「无适用项」；有适用项时读单元 gate_judgments 里的人判记录，'
+                                   '用 set <单元ID> gate_judgments=\'{"4":{"result":"满足","by":"判定人","note":"理由"}}\' 写（at 自动补），'
+                                   '人判不满足 → 不能交接；判过之后候选对象又变了给 JUDGMENT_OUTDATED 并回到需人判。'
+                                   '只读，退出码 0，按 result.verdict 分支。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('id', help='设计单元 ID')
     p.add_argument('--now', help='判时钟到期的基准时刻，带时区；缺省取本机当前时刻')
@@ -314,8 +325,12 @@ def run(args):
     if c == 'snapshot':
         c = 'snapshot ' + args.action
     if c == 'snapshot add':
+        if args.name is not None and not args.stdin:
+            raise ops.DDError([{'code': 'USAGE', 'where': '--name', 'message': '--name 只配合 --stdin 使用'}])
+        data = sys.stdin.buffer.read() if args.stdin else None
         obj = upstream.snapshot_add(sp, args.upstream, args.source, args.version, args.title, args.owner,
-                                    args.confirm_clean, args.by, args.entropy, _now_str(args))
+                                    args.confirm_clean, args.by, args.entropy, _now_str(args),
+                                    stdin_data=data, name=args.name)
         sc = obj['scan']
         n = len(sc['hits'])
         skipped = sum(1 for x in sc['skipped'] if '照样复制' in x['reason'] or x['reason'].startswith('读不出'))

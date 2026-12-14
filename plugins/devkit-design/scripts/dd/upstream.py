@@ -43,23 +43,45 @@ def scan_files(files, skipped, entropy=False):
 
 # ---------- snapshot add ----------
 
+def _stdin_name_ok(name):
+    return (isinstance(name, str) and name.strip() == name and name not in ('', '.', '..')
+            and '/' not in name and '\\' not in name and not os.path.isabs(name) and '\0' not in name)
+
+
 def snapshot_add(space, upstream_id, source, version, title=None, owner=None, confirm_clean=False,
-                 by=None, entropy=False, now=None, rng=None):
+                 by=None, entropy=False, now=None, rng=None, stdin_data=None, name=None):
+    """source 与 stdin_data 二选一。stdin_data 是标准输入读到的字节，按 name 落成快照目录里的单个文件（02 §17）：
+    在内存里先扫后写，不经空间外的临时文件，供「只能写空间内、不能整份复制」时导入摘记。"""
     ops._precheck(space)
     up = space.objects.get(upstream_id)
     if up is None or up.get('type') != 'upstream':
         what = '不存在' if up is None else f'是{TYPE_LABEL.get(up.get("type"), up.get("type"))}，不是上游来源'
         raise ops.DDError([problem('NOT_FOUND', upstream_id, f'{upstream_id} {what}；先 new upstream 登记上游')])
-    src = os.path.abspath(source)
-    if not os.path.exists(src):
-        raise ops.DDError([problem('SOURCE_NOT_FOUND', source, '源路径不存在；snapshot add 只从本地路径复制，不联网')])
-    if _inside(src, space.root) or _inside(space.root, src):
-        raise ops.DDError([problem('SOURCE_OVERLAP', source,
-                                   '源路径与设计空间互相包含；把上游材料放在空间目录以外，且源目录不能包住空间')])
-    files, skipped = scan.iter_files(src)
-    if not files:
-        raise ops.DDError([problem('SOURCE_EMPTY', source, '源路径下没有可复制的文件（版本库元数据与符号链接不复制）')])
-    nscan, hits, skipped = scan_files(files, skipped, entropy)
+    if (source is None) == (stdin_data is None):
+        raise ops.DDError([problem('USAGE', 'snapshot add', '源路径与 --stdin 二选一：给本地路径，或加 --stdin --name <文件名> 从标准输入导入')])
+    if stdin_data is not None:
+        if not _stdin_name_ok(name):
+            raise ops.DDError([problem('USAGE', str(name), '--stdin 必须配 --name <文件名>：单个文件名，不含路径分隔符、'
+                                                          '不是绝对路径、不是 . 或 ..')])
+        if not stdin_data:
+            raise ops.DDError([problem('SOURCE_EMPTY', '<stdin>', '标准输入为空，没有可落盘的内容')])
+        if b'\0' in stdin_data[:scan.BINARY_SNIFF]:
+            raise ops.DDError([problem('STDIN_BINARY', '<stdin>', '标准输入像二进制（前 8KB 含 NUL），无法扫描；'
+                                                                 '--stdin 只收文本摘记，二进制材料放到空间外再用路径导入')])
+        files, skipped, nscan = [(None, name)], [], 1
+        hits = scan.scan_text(stdin_data.decode('utf-8', errors='replace'), name, entropy)
+    else:
+        src = os.path.abspath(source)
+        if not os.path.exists(src):
+            raise ops.DDError([problem('SOURCE_NOT_FOUND', source, '源路径不存在；snapshot add 只从本地路径复制，不联网')])
+        if _inside(src, space.root) or _inside(space.root, src):
+            raise ops.DDError([problem('SOURCE_OVERLAP', source,
+                                       '源路径与设计空间互相包含；把上游材料放在空间目录以外，且源目录不能包住空间；'
+                                       '只能写空间内时改用 --stdin --name <文件名> 从标准输入导入')])
+        files, skipped = scan.iter_files(src)
+        if not files:
+            raise ops.DDError([problem('SOURCE_EMPTY', source, '源路径下没有可复制的文件（版本库元数据与符号链接不复制）')])
+        nscan, hits, skipped = scan_files(files, skipped, entropy)
     if hits and not confirm_clean:
         raise ops.DDError([problem('SCAN_HIT', f'{h.path}:{h.line}', f'疑似密钥：{h.rule}（{h.label}）')
                            for h in hits], SCAN_HINT)
@@ -72,6 +94,7 @@ def snapshot_add(space, upstream_id, source, version, title=None, owner=None, co
     rules = scan.RULE_NAMES + ([scan.ENTROPY_RULE[0]] if entropy else [])
     result = '命中，人工确认非敏感' if hits else '未命中'
     scan_rec = {'at': now, 'rules': rules, 'files_scanned': nscan, 'files_copied': len(files),
+                'source': 'stdin' if stdin_data is not None else 'path',
                 'hits': [{'path': h.path, 'line': h.line, 'rule': h.rule} for h in hits],
                 'skipped': [{'path': a, 'reason': b} for a, b in skipped], 'result': result}
     if hits:
@@ -95,7 +118,11 @@ def snapshot_add(space, upstream_id, source, version, title=None, owner=None, co
         for p, rp in files:
             dst = os.path.join(tmp, *rp.split('/'))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copyfile(p, dst)
+            if p is None:
+                with open(dst, 'wb') as fh:
+                    fh.write(stdin_data)
+            else:
+                shutil.copyfile(p, dst)
         os.replace(tmp, final)
         space.save(obj)
     except Exception:

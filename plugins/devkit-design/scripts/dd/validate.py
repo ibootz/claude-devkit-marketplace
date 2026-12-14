@@ -16,7 +16,7 @@ from datetime import date, datetime
 from . import body as bodymod
 from . import ids as idsmod
 from .schema import (BODY_DIR, ID_ALPHABET, CLOCK_FIELDS, CONDITION_ITEM_FIELDS, COMMON_FIELDS, COMMON_REQUIRED, HISTORY_ITEM_FIELDS,
-                     MACHINES, PREFIX, REF_ITEM_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
+                     JUDGMENT_ITEM_FIELDS, JUDGMENT_KEYS, MACHINES, PREFIX, REF_ITEM_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
                      SPECIFIC_REQUIRED, TYPE_LABEL, TYPES, TYPE_OF_PREFIX, field_spec)
 
 # 进入这些状态时 move 必须带 --note（留理由）。出处：01:58「留理由」；01:60 退回收敛中的触发。
@@ -171,6 +171,7 @@ def validate_object(obj, known, root=None):
     errs += _validate_clock(obj, oid)
     if t == 'unit':
         errs += _validate_conditions(obj, oid, known)
+        errs += _validate_judgments(obj, oid)
     errs += _validate_status_and_history(obj, oid, t)
     errs += _validate_refs(obj, oid, t, known)
     return errs
@@ -231,6 +232,37 @@ def _validate_conditions(obj, oid, known):
         if f in seen:
             errs.append(problem('COND_DUP', oid, f'{at}.fact={f} 与前面某条重复；同一事实只写一条'))
         seen.add(f)
+    return errs
+
+
+def _validate_judgments(obj, oid):
+    """设计单元 gate_judgments：{"2"|"4": {result, by, note, at}}，四项必填（at 由写命令缺省补上），02 §17。"""
+    if 'gate_judgments' not in obj:
+        return []
+    g = obj['gate_judgments']
+    shape = '{"4": {"result": "满足", "by": "判定人", "note": "理由"}}'
+    if not isinstance(g, dict):
+        return [problem('FIELD_TYPE', oid, f'gate_judgments 应为 JSON 对象，键是条件号 2 或 4：{shape}')]
+    errs = []
+    for k, item in g.items():
+        at = f'gate_judgments.{k}'
+        if k not in JUDGMENT_KEYS:
+            errs.append(problem('FIELD_UNKNOWN', oid, f'{at}：只有门禁条件 2、4 需要人判，键只能是 "2" 或 "4"'))
+            continue
+        if not isinstance(item, dict):
+            errs.append(problem('FIELD_TYPE', oid, f'{at} 应为对象 {{result, by, note, at}}'))
+            continue
+        extra = sorted(set(item) - set(JUDGMENT_ITEM_FIELDS))
+        missing = [x for x in JUDGMENT_ITEM_FIELDS if x not in item]
+        if extra:
+            errs.append(problem('FIELD_UNKNOWN', oid, f'{at} 没有字段 {", ".join(extra)}；只允许 result / by / note / at'))
+        if missing:
+            errs.append(problem('FIELD_MISSING', oid, f'{at} 缺 {", ".join(missing)}；result、by、note 必填，at 由写命令补'))
+        for x, spec in JUDGMENT_ITEM_FIELDS.items():
+            if x in item:
+                why = _type_ok(spec, item[x])
+                if why:
+                    errs.append(problem('FIELD_TYPE', oid, f'{at}.{x}={item[x]!r} 不合格，应为{why}'))
     return errs
 
 
@@ -447,6 +479,19 @@ def validate_prose(space):
                 errs.append(problem('BODY_MISSING', oid, f'单元已到 {o["status"]}，正文 {o["body"]} 不存在（01:54）'))
             elif not exists and o['type'] == 'record':
                 warns.append(problem('BODY_MISSING', oid, f'过程记录正文 {o["body"]} 还不存在'))
+    for oid, o in sorted(space.objects.items()):
+        if o.get('type') != 'snapshot':
+            continue
+        pth = o.get('path')
+        if not isinstance(pth, str):
+            warns.append(problem('SNAPSHOT_UNVERIFIED', oid, '快照没写 path，内容无从核对；用 snapshot add 从本地或标准输入导入'
+                                                             '（先扫后落盘），手工 new snapshot 的登记视为待核验'))
+        elif not os.path.exists(os.path.join(space.root, *pth.split('/'))):
+            warns.append(problem('SNAPSHOT_UNVERIFIED', oid, f'快照目录 {pth} 不存在，内容无从核对；用 snapshot add 从本地或'
+                                                             '标准输入导入（先扫后落盘），手工 new snapshot 的登记视为待核验'))
+        elif not isinstance(o.get('scan'), dict):
+            warns.append(problem('SNAPSHOT_UNVERIFIED', oid, f'快照目录 {pth} 在，但没有 scan 记录，不是经 snapshot add 先扫后落盘的；'
+                                                             '视为待核验，用 dd scan 扫一遍并由人确认'))
     d = os.path.join(space.root, 'design')
     if os.path.isdir(d):
         for fn in sorted(os.listdir(d)):

@@ -265,4 +265,57 @@ with tempfile.TemporaryDirectory() as T:
     expect('数据层坏了 snapshot diff 仍退出码 0，另给 DATA_INVALID 警告',
            code == 0 and 'DATA_INVALID' in [w['code'] for w in j['warnings']] and j['result']['counts']['modified'] == 1, j)
 
+print('\n[7] 02 §17：snapshot add --stdin 先扫后写；手工登记的快照 check 报待核验')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    us = mk(root, 'upstream', title='平台')
+    before = snapshot_tree(root)
+    dirty = '# 摘记\n' + LINES['SECRET_ASSIGNMENT'] + '\n'
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, '--stdin', '--name', '摘记.md', '--version', 'v1',
+                       '--now', NOW, input=dirty)
+    raw = json.dumps(j, ensure_ascii=False)
+    expect('--stdin 命中密钥被拒 SCAN_HIT，给 文件名:行号、不回显原值', code == 1 and [e['code'] for e in j['errors']] == ['SCAN_HIT']
+           and j['errors'][0]['where'] == '摘记.md:2' and SECRETS['SECRET_ASSIGNMENT'] not in raw, raw[:300])
+    expect('--stdin 被拒时空间里一个字节都没写', snapshot_tree(root) == before)
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, '--stdin', '--name', '摘记.md', '--version', 'v1',
+                       '--confirm-clean', '--by', '李四', '--now', NOW, input=dirty)
+    expect('--stdin 命中后 --confirm-clean 放行，记确认人与来源', code == 0 and j['result']['object']['scan']['confirmed_by'] == '李四'
+           and j['result']['object']['scan']['source'] == 'stdin', j)
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, '--stdin', '--name', 'clean.md', '--version', 'v2',
+                       '--now', NOW, input='# 协议摘记\n写入时机：会话结束时\n')
+    sn = j['result']['object'] if code == 0 else {}
+    p = os.path.join(root, sn.get('path', 'x'), 'clean.md')
+    ok = os.path.isfile(p) and open(p, encoding='utf-8').read() == '# 协议摘记\n写入时机：会话结束时\n'
+    expect('--stdin 干净内容直接落盘为快照目录里的单个文件，scan.result=未命中', code == 0 and ok
+           and sn['scan']['result'] == '未命中' and sn['scan']['files_copied'] == 1, j)
+    expect('没留下临时目录', all(not x.startswith('.tmp-') for x in os.listdir(os.path.join(root, 'snapshots', us))))
+    for bad in ('../x.md', 'a/b.md', '/abs.md', '..', ''):
+        code, j = cli_json('--space', root, 'snapshot', 'add', us, '--stdin', '--name', bad, '--version', 'v3', input='x\n')
+        expect(f'--name {bad!r} 被拒（USAGE，退出码 2）', code == 2 and j['errors'][0]['code'] == 'USAGE', j)
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, '--stdin', '--version', 'v3', input='x\n')
+    expect('--stdin 不给 --name 被拒 USAGE', code == 2, j)
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, os.path.join(T, 'whatever'), '--stdin', '--name', 'a.md',
+                       '--version', 'v3', input='x\n')
+    expect('源路径与 --stdin 同时给被拒 USAGE', code == 2 and j['errors'][0]['code'] == 'USAGE', j)
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, '--version', 'v3')
+    expect('源路径与 --stdin 都不给被拒 USAGE', code == 2, j)
+    code, j = cli_json('--space', root, 'snapshot', 'add', us, '--stdin', '--name', 'e.md', '--version', 'v3', input='')
+    expect('标准输入为空被拒 SOURCE_EMPTY', code == 1 and j['errors'][0]['code'] == 'SOURCE_EMPTY', j)
+    expect('标准输入像二进制被拒 STDIN_BINARY', refused(upstream.snapshot_add, load(root), us, None, 'v3',
+                                                    stdin_data=b'\0\1', name='b.bin') == ['STDIN_BINARY'])
+
+    code, j = cli_json('--space', root, 'check')
+    expect('经 snapshot add 落盘的快照 check 不报待核验', 'SNAPSHOT_UNVERIFIED' not in [w['code'] for w in j['warnings']], j)
+    m1 = mk(root, 'snapshot', f'upstream={us}', 'version=v9', f'taken_at={NOW}', title='手工登记无 path')
+    m2 = mk(root, 'snapshot', f'upstream={us}', 'version=v9', f'taken_at={NOW}', f'path=snapshots/{us}/不存在',
+            title='手工登记目录不在')
+    os.makedirs(os.path.join(root, 'snapshots', us, '手放'))
+    m3 = mk(root, 'snapshot', f'upstream={us}', 'version=v9', f'taken_at={NOW}', f'path=snapshots/{us}/手放',
+            title='目录在但没扫描')
+    code, j = cli_json('--space', root, 'check')
+    w = sorted(x['where'] for x in j['warnings'] if x['code'] == 'SNAPSHOT_UNVERIFIED')
+    expect('手工 new snapshot：没 path、目录不在、没 scan 记录都报 SNAPSHOT_UNVERIFIED 警告（不改退出码）',
+           code == 0 and w == sorted([m1, m2, m3]), j['warnings'])
+
 finish()

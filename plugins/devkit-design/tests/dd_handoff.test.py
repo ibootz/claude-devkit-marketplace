@@ -64,9 +64,10 @@ with tempfile.TemporaryDirectory() as T:
     u1, rq1, fa1 = ready_unit(root, '全部已实现')
     r = handoff.gate(load(root), u1, NOW_DT)
     expect('全部已实现 → 无条件', r['verdict'] == '无条件' and r['mechanical'] == '满足', r['verdict'])
-    expect('条件 1、3、5、6 满足，2、4 需人判', [c['result'] for c in r['conditions']] ==
-           ['满足', '需人判', '满足', '需人判', '满足', '满足'], [c['result'] for c in r['conditions']])
-    expect('pending_human = [2, 4]', r['pending_human'] == [2, 4])
+    expect('条件 1、3、5、6 满足；没有兄弟单元、契约与拍板级事项时 2、4 标无适用项（不再写需人判）',
+           [c['result'] for c in r['conditions']] == ['满足', '无适用项', '满足', '无适用项', '满足', '满足'],
+           [c['result'] for c in r['conditions']])
+    expect('pending_human 为空，note 说明已含全部六条', r['pending_human'] == [] and '全部六条' in r['note'], r)
 
     u2, _, fa2 = ready_unit(root, '含实现中', maturity='实现中')
     r = handoff.gate(load(root), u2, NOW_DT)
@@ -99,13 +100,43 @@ with tempfile.TemporaryDirectory() as T:
     expect('经 decided_by → 拍板 → relies_on 找到的蓝图事实也算', fb in f6 and r['verdict'] == '不能交接'
            and dc in f6[fb]['via'], f6.get(fb))
 
-    # 正文 [[ID]] 提到的事实也算依赖
-    fm = mk(root, 'fact', 'maturity=实现中', title='正文提到的事实')
-    u5, _, _ = ready_unit(root, '正文提到', body=f'〔事实〕平台支持 [[{fm}]]\n')
-    set_cond(root, u5, fm)
+    # 02 §17 Q1：正文 [[ID]] 只提到的事实不算门禁依赖，另报 MENTION_ONLY
+    fm = mk(root, 'fact', 'maturity=未表态', title='正文提到的事实')
+    u5, _, _ = ready_unit(root, '正文提到', body=f'# 背景\n\n〔事实〕插件模板能力本方案不用 [[{fm}]]\n\n再提一次 [[{fm}]]\n')
     r = handoff.gate(load(root), u5, NOW_DT)
-    expect('正文 [[ID]] 提到的实现中事实 → 有条件', r['verdict'] == '有条件'
-           and fm in [f['id'] for f in cond(r, 6)['data']['facts']], r['verdict'])
+    mo = cond(r, 6)['data']['mention_only']
+    expect('只被正文提到的未表态事实 → 不进条件 6 依赖，门禁不判不能交接', r['verdict'] == '无条件'
+           and fm not in [f['id'] for f in cond(r, 6)['data']['facts']], (r['verdict'], cond(r, 6)['reasons']))
+    expect('MENTION_ONLY 结构化列出事实、成熟度与正文每一处位置', len(mo) == 1 and mo[0]['id'] == fm
+           and mo[0]['maturity'] == '未表态' and mo[0]['where'] == [f'design/{u5}.md:3', f'design/{u5}.md:5'], mo)
+    expect('MENTION_ONLY 进 warnings（不阻断），提示 link relies_on 或忽略',
+           any(w.startswith('MENTION_ONLY：') and fm in w and f'link {u5} relies_on {fm}' in w for w in r['warnings']),
+           r['warnings'])
+    from dd.analysis import impact
+    im = {x['id']: x for x in impact(load(root), fm)['affected']}
+    expect('impact 仍沿 mentions 从事实走到单元（graph.FLOW 不动）', u5 in im and im[u5]['path'][0]['rel'] == 'mentions', im.get(u5))
+    link(root, u5, 'relies_on', fm)
+    r = handoff.gate(load(root), u5, NOW_DT)
+    expect('改成结构化 relies_on 指向未表态事实 → 仍判不能交接，MENTION_ONLY 消失', r['verdict'] == '不能交接'
+           and cond(r, 6)['data']['mention_only'] == [] and not any('MENTION_ONLY' in w for w in r['warnings']), r)
+    fw = mk(root, 'fact', 'maturity=实现中', title='正文提到且写进 conditions 的事实')
+    u5b, _, _ = ready_unit(root, '正文提到且写三项', body=f'见 [[{fw}]]\n')
+    set_cond(root, u5b, fw)
+    r = handoff.gate(load(root), u5b, NOW_DT)
+    expect('写进 conditions 的正文事实不报 MENTION_ONLY（conditions 算结构化路径），单元无条件时只给 COND_UNUSED',
+           cond(r, 6)['data']['mention_only'] == [] and r['verdict'] == '无条件'
+           and [w.split('：')[0] for w in r['warnings']] == ['COND_UNUSED'], r['warnings'])
+
+    # 02 §17 Q2：书面约定按实现中处理 → 有条件，缺 conditions 报 COND_MISSING
+    uw, _, fwr = ready_unit(root, '依赖书面约定', maturity='书面约定')
+    r = handoff.gate(load(root), uw, NOW_DT)
+    expect('书面约定且没写 conditions → 不能交接，COND_MISSING，原因写明书面约定，data.tier 有条件',
+           r['verdict'] == '不能交接' and cond(r, 6)['data']['tier'] == '有条件'
+           and [p['code'] for p in cond(r, 6)['data']['conditions_check']['problems']] == ['COND_MISSING']
+           and '处于书面约定' in cond(r, 6)['reasons'][0], cond(r, 6)['reasons'])
+    set_cond(root, uw, fwr)
+    r = handoff.gate(load(root), uw, NOW_DT)
+    expect('书面约定写齐三项 → 有条件', r['verdict'] == '有条件' and cond(r, 6)['result'] == '满足', cond(r, 6))
 
     # 没有任何事实依赖
     rq = mk(root, 'requirement')
@@ -619,5 +650,82 @@ with tempfile.TemporaryDirectory() as T:
     code, out = cli('--space', root, 'gate', un, '--now', NOW)
     expect('gate 文本输出列出三项', '三项 ' + fb in out and '失败退路「退路」' in out, out)
     expect('check 全过', cli('--space', root, 'check')[0] == 0, cli('--space', root, 'check')[1])
+
+print('\n[9] 02 §17：门禁条件 2、4 的人判记录、无适用项、交接包渲染与正文引用的来源索引')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    sib, _, _ = ready_unit(root, '兄弟单元')
+    pr = mk(root, 'record', 'kind=讨论', title='排除插件模板的讨论')
+    write(root, load(root).objects[pr]['body'], '结论：不用插件模板\n')
+    a, _, _ = ready_unit(root, '主单元', body=f'# 主\n\n理由见 [[{pr}]]\n')
+    iss = mk(root, 'issue', 'grade=拍板级', title='评审发现：重试策略')
+    link(root, iss, 'about', a)
+    J = lambda d: 'gate_judgments=' + json.dumps(d, ensure_ascii=False)
+    r = handoff.gate(load(root), a, NOW_DT)
+    expect('有已收敛兄弟单元与未处置拍板级事项 → 2、4 需人判，pending_human=[2, 4]',
+           [cond(r, 2)['result'], cond(r, 4)['result']] == ['需人判', '需人判'] and r['pending_human'] == [2, 4], r['pending_human'])
+
+    expect('gate_judgments 键只能是 2 或 4', refused(ops.set_fields, load(root), a,
+           [J({'3': {'result': '满足', 'by': '张强', 'note': 'x'}})], now=NOW) == ['FIELD_UNKNOWN'])
+    expect('gate_judgments 缺 note 被拒 FIELD_MISSING', refused(ops.set_fields, load(root), a,
+           [J({'2': {'result': '满足', 'by': '张强'}})], now=NOW) == ['FIELD_MISSING'])
+    expect('gate_judgments.result 只取满足 / 不满足', refused(ops.set_fields, load(root), a,
+           [J({'2': {'result': '需人判', 'by': '张强', 'note': 'x'}})], now=NOW) == ['FIELD_TYPE'])
+
+    o = ops.set_fields(load(root), a, [J({'2': {'result': '满足', 'by': '张强', 'note': '与兄弟单元无共享契约'}})], now=NOW)
+    expect('写入时自动补 at', o['gate_judgments']['2']['at'] == NOW, o['gate_judgments'])
+    r = handoff.gate(load(root), a, NOW_DT)
+    expect('条件 2 读人判记录 → 满足，原因写判定人、时刻、理由；条件 4 仍需人判',
+           cond(r, 2)['result'] == '满足' and '张强' in cond(r, 2)['reasons'][0] and '与兄弟单元无共享契约' in cond(r, 2)['reasons'][0]
+           and cond(r, 2)['data']['judgment']['by'] == '张强' and r['pending_human'] == [4], cond(r, 2))
+    ops.set_fields(load(root), a, [J({'2': o['gate_judgments']['2'],
+                                      '4': {'result': '不满足', 'by': '李四', 'note': '重试策略未定'}})], now=NOW)
+    r = handoff.gate(load(root), a, NOW_DT)
+    expect('人判不满足 → 结论不能交接，机械条件仍满足', r['verdict'] == '不能交接' and r['mechanical'] == '满足'
+           and cond(r, 4)['result'] == '不满足', (r['verdict'], r['mechanical']))
+    ops.set_fields(load(root), a, [J({'2': o['gate_judgments']['2'],
+                                      '4': {'result': '满足', 'by': '李四', 'note': '评审确认非重大'}})], now=NOW)
+    r = handoff.gate(load(root), a, NOW_DT)
+    expect('2、4 都判满足 → 无条件，pending_human 为空', r['verdict'] == '无条件' and r['pending_human'] == [], r)
+    code, out = cli('--space', root, 'gate', a, '--now', NOW)
+    expect('gate 文本首行写人判状态', '条件 2 满足（人判，张强），条件 4 满足（人判，李四）' in out.splitlines()[0], out)
+
+    ops.set_fields(load(root), iss, ['default_value=先不重试'], now='2026-12-13T11:00:00+08:00')
+    r = handoff.gate(load(root), a, NOW_DT)
+    expect('判过之后候选事项又变 → 条件 4 回到需人判，警告 JUDGMENT_OUTDATED', cond(r, 4)['result'] == '需人判'
+           and any(w.startswith('JUDGMENT_OUTDATED') and iss in w for w in r['warnings']), (cond(r, 4)['result'], r['warnings']))
+    ops.set_fields(load(root), a, [J({'2': o['gate_judgments']['2'],
+                                      '4': {'result': '满足', 'by': '李四', 'note': '复核后仍非重大',
+                                            'at': '2026-12-13T12:00:00+08:00'}})], now=NOW)
+
+    lone = mk(root, 'unit', title='探索中的单元（不算兄弟）')
+    code, j = cli_json('--space', root, 'set', lone, J({'2': {'result': '满足', 'by': '王五', 'note': 'CLI 写入'}}))
+    expect('CLI set 写 gate_judgments 自动补 at', code == 0 and 'at' in j['result']['object']['gate_judgments']['2'], j)
+
+    move(root, a, '可交接')
+    code, j = cli_json('--space', root, 'handoff', a, '--now', '2026-12-13T13:00:00+08:00')
+    expect('交接成功', code == 0, j)
+    with open(os.path.join(root, j['result']['md']), encoding='utf-8') as f:
+        md = f.read()
+    expect('交接包渲染已判项的结论、判定人、时刻与理由',
+           '  - 条件 2 与已收敛的兄弟单元的契约不冲突：满足（判定人 张强，判于 ' + NOW + '；理由：与兄弟单元无共享契约）' in md
+           and '  - 条件 4 拍板级事项中的重大评审发现已处置：满足（判定人 李四，判于 2026-12-13T12:00:00+08:00；理由：复核后仍非重大）' in md
+           and '需人判' not in md.split('## 单元')[1].split('## 上游基线')[0], md[:1500])
+    expect('交接包附录列过程记录来源索引（ID、标题、kind、路径），不内联全文',
+           '## 附录：正文引用的来源索引' in md and f'- 排除插件模板的讨论({pr})：过程记录，kind 讨论' in md
+           and load(root).objects[pr]['body'] in md and '完整记录需回设计空间查看' in md and '结论：不用插件模板' not in md, md[-800:])
+    code2, out2 = cli_json('--space', root, 'check')
+    expect('check 全过', code2 == 0, out2)
+
+    # 回执与包头一致：handoff 文本回执的人判行与 gate 首行同一说法
+    b, _, _ = ready_unit(root, '第二个单元')
+    move(root, b, '可交接')
+    rc, txt = cli('--space', root, 'gate', b, '--now', NOW)
+    first = txt.splitlines()[0]
+    code, out = cli('--space', root, 'handoff', a, b, '--now', '2026-12-13T14:00:00+08:00')
+    line = [x for x in out.splitlines() if x.startswith('人判：')]
+    expect('handoff 回执列人判，与 gate 首行同一说法', code == 0 and line and f'{b} 条件 2 需人判，条件 4 无适用项' in line[0]
+           and '条件 2 需人判，条件 4 无适用项' in first, (line, first))
 
 finish()

@@ -60,7 +60,9 @@ def reflist(*types):
 
 
 STRENGTHS = ['事实', '假设', '判断']                     # 02:51
-MATURITY = ['已实现', '实现中', '蓝图', '明确不支持', '未表态']  # 「五级」只在 01:92-94 列出，推断
+MATURITY = ['已实现', '实现中', '书面约定', '蓝图', '明确不支持', '未表态']  # 01 §2.3 门禁表；书面约定见 02 §17
+# 门禁判「有条件」的成熟度：实现中，以及上游书面写明但实现未经源码或实测核实的书面约定（02 §17，用户 2026-12-14 拍板）
+PENDING_MATURITY = ('实现中', '书面约定')
 
 # 通用字段（02 §2）。status / refs / history / basis / strength / clock 单独校验。
 COMMON_REQUIRED = ['schema', 'id', 'type', 'title', 'owner', 'created', 'updated']
@@ -74,6 +76,10 @@ REF_ITEM_FIELDS = {'rel', 'to', 'note'}
 # 设计单元 conditions 每项：fact 指向上游事实；limit 使用限制、recheck_at 重核时点、fallback 失败退路（02 §15）
 CONDITION_ITEM_FIELDS = {'fact': ('ref', ('FA',)), 'limit': 'str', 'recheck_at': 'when', 'fallback': 'str'}
 HISTORY_ITEM_FIELDS = {'at', 'from', 'to', 'by', 'note'}
+# 设计单元 gate_judgments：{"2"|"4": {result, by, note, at}}；result 只取满足 / 不满足，at 缺省由写命令补当前时刻（02 §17）
+JUDGMENT_KEYS = ('2', '4')
+JUDGMENT_RESULTS = ('满足', '不满足')
+JUDGMENT_ITEM_FIELDS = {'result': ('enum', list(JUDGMENT_RESULTS)), 'by': 'str', 'note': 'str', 'at': 'when'}
 
 # 专有字段（02 §3）。规格没给必填与类型：类型按字段含义定（推断）；
 # 必填只取规格别处依赖它的几项，见 SPECIFIC_REQUIRED。
@@ -100,6 +106,7 @@ SPECIFIC = {
         'body': 'str', 'parent': ref('unit'), 'split_from': reflist('unit'),
         'handoff_tier': enum('无条件', '有条件'),
         'conditions': 'list',     # 有条件交接三项，逐项形状见 CONDITION_ITEM_FIELDS（02 §15）
+        'gate_judgments': 'dict',  # 门禁条件 2、4 的人判记录，逐项形状见 JUDGMENT_ITEM_FIELDS（02 §17）
     },
     'contract': {
         'scope': enum('单元间', '团队间', '空间间'), 'level': enum('红线', '可协商'),

@@ -34,15 +34,16 @@ def finish():
     sys.exit(1 if FAILED else 0)
 
 
-def cli(*args, cwd=None):
+def cli(*args, cwd=None, input=None):
+    """input：喂给标准输入的文本（--stdin 导入用）；不给时标准输入为空。"""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8')
     r = subprocess.run([sys.executable, DD] + list(args), cwd=cwd, capture_output=True,
-                       text=True, encoding='utf-8', env=env)
+                       text=True, encoding='utf-8', env=env, input=input if input is not None else '')
     return r.returncode, r.stdout + r.stderr
 
 
-def cli_json(*args, cwd=None):
-    code, out = cli(*args, '--json', cwd=cwd)
+def cli_json(*args, cwd=None, input=None):
+    code, out = cli(*args, '--json', cwd=cwd, input=input)
     try:
         return code, json.loads(out)
     except ValueError:

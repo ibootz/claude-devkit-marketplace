@@ -14,7 +14,7 @@ when_to_use: 用户说「开始一项新的接入设计」「立个设计空间�
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用编辑工具改（Claude Code 的 Write / Edit，Codex 的 apply_patch）。`records/`、`handoffs/`、`snapshots/` 只用编辑工具与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`，也不在 shell 里调 `apply_patch`：Bash 改写不经 hook 拦截。
-- 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
+- 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径用编辑工具一次写完正文（Claude Code 用 Write 新建，Codex 用 apply_patch 的 Add File）。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，再 `dd link <新记录ID> amends <原记录ID>`；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
 - hook：`DEVKIT_DESIGN_GUARD=off` 关闭两道闸；装上或升级插件后要重启会话，hook 才生效。
 - 向负责人提问之前，先过 [decision-filter.md](../../references/decision-filter.md)。
@@ -74,6 +74,16 @@ dd new upstream --title <上游名> --owner <负责人> --set relation=<关系�
 ```bash
 dd snapshot add <US-ID> <本地源路径> --version <commit 短 hash、tag 或日期>
 ```
+
+只能写空间内、不能把源材料整份复制出来时（如只许摘录几段），把摘记从标准输入导入，不要先写进 `snapshots/` 再补登记：
+
+```bash
+dd snapshot add <US-ID> --stdin --name <文件名.md> --version <版本> <<'EOF'
+<摘记正文：每段注明出处 路径:行号>
+EOF
+```
+
+`--stdin` 同样先扫后落盘，命中走下一条同样的确认口径；内容落成快照目录里的单个文件。不要用 `dd new snapshot` 手工登记快照：没有经过扫描、目录也可能不存在，`check` 会报 `SNAPSHOT_UNVERIFIED`（待核验）。
 
 - 回执报 `SCAN_HIT`（快照未落盘）：读 [space-and-upstream.md 第 6 节](../../references/space-and-upstream.md#6-快照脱敏的人工确认问67)，把命中项逐条（文件、行号、规则名）列给负责人。确认敏感的，在源材料里换成占位符（如 `<SET_ME>`）后重跑；负责人确认全部是误报的，重跑并加 `--confirm-clean --by <确认人>`，确认人随之记进快照的 `scan`；`scan` 没有原因字段，误报原因落一条过程记录（`kind=脱敏确认`），正文写 `[[<快照ID>]]`。AI 不自行判误报放行。
 - 回执提示有按二进制跳过的文件：列给负责人过目，它们没被扫描。

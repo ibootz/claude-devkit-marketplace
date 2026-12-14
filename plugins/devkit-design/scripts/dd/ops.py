@@ -142,6 +142,16 @@ def sync_conditions_clock(obj, fields):
                                               '（02 §15）；clock 其余子项未动')
 
 
+def fill_judgment_at(obj, fields, now):
+    """本次写入带了单元 gate_judgments 时，给没写 at 的条目补上本次写入时刻（02 §17）。
+    gate 拿 at 与候选对象的 updated 比，判这条人判是否已被后来的变化盖过。"""
+    if obj.get('type') != 'unit' or 'gate_judgments' not in fields or not isinstance(obj.get('gate_judgments'), dict):
+        return
+    for item in obj['gate_judgments'].values():
+        if isinstance(item, dict) and 'at' not in item:
+            item['at'] = now
+
+
 def _note(p):
     if p:
         WARNINGS.append(p)
@@ -212,6 +222,7 @@ def new(space, type_, title, owner, status=None, pairs=None, rng=None, now=None)
         obj['body'] = f'records/{day}-{oid}-{_slug(title)}.md'
     obj.update(fields)
     synced = sync_conditions_clock(obj, fields)
+    fill_judgment_at(obj, fields, now)
     _commit(space, [obj])
     _note(synced)
     return obj
@@ -249,7 +260,9 @@ def set_fields(space, oid, pairs, unsets=None, now=None):
         raise DDError([problem('USAGE', oid, 'set 至少要一个 字段=值 或 --unset 字段')])
     obj.update(fields)
     synced = sync_conditions_clock(obj, fields)
-    obj['updated'] = now or store.now_iso()
+    now = now or store.now_iso()
+    fill_judgment_at(obj, fields, now)
+    obj['updated'] = now
     _commit(space, [obj])
     _note(synced)
     return obj
@@ -267,6 +280,7 @@ def move(space, oid, to, note=None, by=None, pairs=None, now=None):
     fields = parse_assignments(obj['type'], pairs)
     obj.update(fields)
     synced = sync_conditions_clock(obj, fields)
+    fill_judgment_at(obj, fields, now)
     entry = {'at': now, 'from': frm, 'to': to, 'by': by or obj['owner'], 'note': note or ''}
     obj.setdefault('history', []).append(entry)
     obj['status'] = to

@@ -14,7 +14,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用编辑工具改（Claude Code 的 Write / Edit，Codex 的 apply_patch）。`records/`、`handoffs/`、`snapshots/` 只用编辑工具与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`，也不在 shell 里调 `apply_patch`：Bash 改写不经 hook 拦截。
-- 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
+- 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径用编辑工具一次写完正文（Claude Code 用 Write 新建，Codex 用 apply_patch 的 Add File）。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，再 `dd link <新记录ID> amends <原记录ID>`；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
 - hook：`DEVKIT_DESIGN_GUARD=off` 关闭两道闸；装上或升级插件后要重启会话，hook 才生效。
 - 向负责人提问之前，先过 [decision-filter.md](../../references/decision-filter.md)。
@@ -47,14 +47,14 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
    ```bash
    dd new fact --title <一句话> --owner <负责人> --set upstream=<US-ID> --set coordinate=<仓库@版本:路径:行号> \
      --set verify_method=<读码|实测|书面文档> --set confidence=<单一来源|多个来源相互印证|与其他来源冲突> \
-     --set maturity=<已实现|实现中|蓝图|明确不支持|未表态> --set verified_at=<日期> --set snapshot=<SN-ID>
+     --set maturity=<已实现|实现中|书面约定|蓝图|明确不支持|未表态> --set verified_at=<日期> --set snapshot=<SN-ID>
    dd new assumption --title <一句话> --owner <负责人> --set condition=<错了结论会怎样> --set blocking=<true|false>
    dd link <UN-ID> relies_on <FA-ID>     # 依赖事实
    dd link <UN-ID> assumes <AS-ID>       # 依赖假设
    dd link <UN-ID> decided_by <DC-ID>    # 内容由拍板定
    ```
 
-   成熟度怎么认见 [space-and-upstream.md 第 4 节](../../references/space-and-upstream.md#4-成熟度五级怎么认问27问58)；「没找到」记 `未表态`。
+   成熟度怎么认见 [space-and-upstream.md 第 4 节](../../references/space-and-upstream.md#4-成熟度六级怎么认问27问58)；「没找到」记 `未表态`，上游文档写明而实现看不到的记 `书面约定`。
 4. 正文非空后，单元可以 `dd move <UN-ID> 收敛中`（正文为空会被拒绝）。
 5. 冒出「这里其实不知道」的问题：转 design-decide 分级登记，不在正文里自行拍定。
 
