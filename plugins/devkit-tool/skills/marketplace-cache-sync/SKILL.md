@@ -39,18 +39,21 @@ Claude Code 的插件系统有两层独立状态，都在 `~/.claude/plugins/` �
 
 完整计时表（含 `claude --version` / `plugin update <不存在 id>` 等基线对照）见 `references/verification-log.md`「性能计时基准」。
 
-### 两类插件源：判据不同，别混用
+### 插件源与判据：两类源按版本号，(c) 类按提交号
 
-`marketplace.json` 里每个插件条目的 `source` 字段有两种形态，决定了「怎么判断它需不需要刷」：
+`marketplace.json` 里每个插件条目的 `source` 字段有两种形态，再加一条按提交号判断的判据，决定了「怎么判断它需不需要刷」：
 
 - **(a) 市场仓内源**（`"source": "./plugins/<name>"`）：插件内容就在市场仓里。判据是**版本号**——**该插件目录自己的 `.claude-plugin/plugin.json` 的 `version`**（读不到才回落 marketplace.json 条目的 `version`）与 `installed_plugins.json` 里该记录的 `version` 比，相等即跳过。这正是 CLI 判 `already at the latest version` 的依据，纯本地读、毫秒级。**两处的优先级不能反**：条目上那个 `version` 只是兜底，实测存在条目写 `1.21.2`、插件目录写 `1.21.3`、记录也是 `1.21.3`、CLI 按后者判 no-op 的情形（2026-09-18 `fusion@aisdlc-fusion`）——按条目判就会把一条必然 no-op 的记录标成「版本号落后：1.21.3 -> 1.21.2」，白付 25 秒。
 - **(b) url 独立仓源**（`"source": {"source": "url", "url": "http://…git", "ref": "master"}`）：**插件内容根本不在市场仓里**，在一个独立 git 仓中。判据**同样是版本号**，只是那个版本号住在**远端仓根的 `.claude-plugin/plugin.json`** 里——取一个 JSON 文件不需要 clone，一次 HTTP GET 即可（GitHub 走 raw、自建 GitLab 走 `api/v4/.../files/:path/raw`）。按 `(url, revision)` 去重后请求数从记录数塌缩到远端仓数，本机 110 条记录只有 15 个仓、并发合计 0.8 秒。
+- **(c) 上游不升版本号的插件**（用 `--sha-check <regex>` 显式指定，通常是 url 源）：判据换成**提交号**——远端 ref HEAD 与记录的 `gitCommitSha` 比。版本号在这类插件上失效：上游改了内容却不升版本号，按 (a)(b) 判会永久 skip，而 CLI 的 update 同样按版本号判 no-op，缓存就永远停在旧内容上。命中且版本号未变、sha 变了的记录调用 CLI 必然白付 25 秒，探测器把它们写进 `/tmp/plugins_manual_sync.txt`，由 `sync-sha-plugins.py` 直接同步缓存目录。本机固定传 `--sha-check '^cctx-dev'`（2026-12-14 用户拍板：cctx 相关插件不看版本号，直接更新最新代码）。
 
 **(b) 类正是最慢的那一类**：CLI 每次都要重新 clone 那个独立仓，实测一次 `plugin update` 期间峰值并发起 **4 个** `temp_git_*` 克隆，且会顺带 fetch 非目标市场——这同时解释了第五步要清的 `temp_git_*` 残留是怎么来的。
 
 **两类源的判据其实是同一个：版本号。差别只在版本号从哪读。** 这一点容易判错，所以给出代码级依据——`claude plugin update` 判 `already at the latest version` 的条件（2.1.237 二进制的函数 `yJT`）是「`installed_plugins.json` 该记录的 `version` == CLI 从远端解析出的版本号」，解析优先级（`S1e`）依次是远端仓根 manifest 的 `version` → marketplace 条目的 `version` → `gitCommitSha` 前 12 位 → 字面量 `unknown`。
 
 **`gitCommitSha` 从不参与那个相等判断，拿它当判据必然大面积误判。** 同一 id 的多条记录共享同一个 `version` 却带不同 sha（`cctx-dev-yxt-design-system` 14 条里有 3 个不同 sha、`version` 全是 `1.9.12`）。2026-08-20 实测后果：54 条被判「待刷」的 url 源记录，54 条回执全是 `already at the latest version`——误判率 100%，白付 22 分钟。详见 `references/verification-log.md`「url 源判据是 version 不是 sha」。
+
+**这与 (c) 类按 sha 判断不冲突，两者回答的不是同一个问题**：sha 判「远端内容是否变了」，决定要不要手动同步缓存；版本号判「CLI 这次 update 会不会动手」，决定调 CLI 有没有意义。拿 sha 替代版本号去判「CLI 会不会 no-op」才是上面那个 100% 误判；拿版本号去判「内容有没有变」正是 (c) 要补的漏。
 
 **反方向可以直接用**：记录的 `version` 是字面量 `unknown` 时 CLI 恒重装（回执 `refreshed from source`），这类一律列入待刷，剪掉它就是漏刷。
 
@@ -112,20 +115,37 @@ done
 ### 第二步：算出真正需要刷新的插件清单
 
 ```bash
-"$PY" "$PROBE" --stage plugin      # 本机实测 1.5s（含 110 条 url 源记录去重成 15 个仓、并发取 manifest 0.8s）
+"$PY" "$PROBE" --stage plugin --sha-check '^cctx-dev'   # 本机实测约 2s（含 587 条 url 源记录去重成 21 个仓）
 ```
 
-输出写进 `/tmp/plugins_to_refresh.txt`，每行形如 `<id>|<scope>|<projectPath>`（user scope 的 projectPath 为空）。它做四件事：
+输出写进 `/tmp/plugins_to_refresh.txt`，每行形如 `<id>|<scope>|<projectPath>`（user scope 的 projectPath 为空）；需手动同步的另写 `/tmp/plugins_manual_sync.txt`。它做五件事：
 
 1. 遍历 `installed_plugins.json` 的**全部** `plugins[id][]` 数组元素——每个元素是一条独立的 (id, scope, projectPath) 记录，同一个 id 在不同项目目录可以各自钉着不同版本。
 2. **默认不按 enabled 过滤**——未启用的安装记录也一起刷。禁用只是暂时关掉，缓存仍在；不刷的话，下次重新启用时加载的就是旧版。只想刷已启用的记录时加 `--enabled-only`（旧参数 `--include-disabled` 已是默认行为，仍可传，无副作用）。`--enabled-only` 判 enabled 时**不调 `claude plugin list --json`**（那条命令本机 23.2s），改为直读 `~/.claude/settings.json` 的 `enabledPlugins[<id>]`（user scope）与 `<projectPath>/.claude/settings.json` / `settings.local.json`（project/local scope）——直读值与 `plugin list` 的 `enabled` 字段一致（验证见 `references/verification-log.md`「`claude plugin list --json` 一条命令等 23 秒」）。
 3. 按上面「两类插件源」的判据剪枝——两类都比版本号：(a) 市场仓内源读该插件目录自己的 `.claude-plugin/plugin.json`（纯本地，条目 `version` 仅兜底），(b) url 独立仓源按 `(url, revision)` 去重后并发取远端仓根 manifest 的 `version`（不 clone）。`source` 上钉了 `sha` 时 **sha 优先于 `ref`**——钉死在某个提交的源去探 `ref` 的 HEAD 是结构性必然误判。
 4. 下列情况一律**列入待刷**，不做剪枝：`installPath` 指向的缓存目录不存在、市场源没声明版本号（判不了）、记录 `version` 是字面量 `unknown`（CLI 恒重装）、远端 manifest 取不到（超时 / 401 / DNS / 不是合法 JSON）。剪枝只在能确证"必然 no-op"时才生效。
    **只有一种「取不到」不算失败**：候选端点全部 404，即远端仓里压根没有 manifest。404 是个确定答案，此时 CLI 自己也会回落到 `gitCommitSha` 前 12 位，探测器跟着回落去比 sha（此时才轮到 `git ls-remote`）。本机 `cctx-dev-fecenter` / `cctx-dev-agent-cli` 正是这一类，它们的记录 `version` 就是 sha 前 12 位。
+5. `--sha-check` 命中的记录改走 (c) 逐插件判定：版本号变了 → 进待刷清单（CLI 能刷）；版本号没变但 sha 变了 → 进 `/tmp/plugins_manual_sync.txt`（CLI 会 no-op，必须手动同步）。同一个 id 的多条记录共享一个 `installPath`，清单按 (id, installPath) 去重。
 
 本机典型一轮（2026-08-20 判据修正后实测）：190 条已启用记录里 **186 条可跳过、4 条需刷**，光这一步就省下 186 × 25s ≈ **77 分钟**。修正前同一批数据判成 73 条需刷，其中 54 条是误判。
 
-**这个剪枝不改变结果，也不修 CLI 自身的漏刷面。** 它做的只是"预测 CLI 会不会 no-op，会就别调"。若某插件的版本号没升但内容改了，CLI 自己也会说 `already at the latest version` 而不刷——那是 CLI 的行为，剪枝既不引入也不放大它。
+**这个剪枝不改变结果，也不修 CLI 自身的漏刷面。** 它做的只是"预测 CLI 会不会 no-op，会就别调"。若某插件的版本号没升但内容改了，CLI 自己也会说 `already at the latest version` 而不刷——那是 CLI 的行为，剪枝既不引入也不放大它。对这类插件，(c) 的 `--sha-check` 把它们挑出来手动同步。
+
+### 第二步补充：手动同步 sha 变了的插件
+
+`/tmp/plugins_manual_sync.txt` 非空时执行。清单每行 `<id>|<url>|<ref>|<远端sha>|<installPath>`，用同目录的 `sync-sha-plugins.py` 处理：
+
+```bash
+SYNC="$(dirname "$PROBE")/sync-sha-plugins.py"
+"$PY" "$SYNC"            # dry-run：报告每个插件的差异（新增 / 修改 / 删除文件数）
+"$PY" "$SYNC" --apply    # 备份后同步
+```
+
+它做四件事：fetch 远端 ref 到临时目录（仓内有 `.gitmodules` 时先初始化 submodule）→ 与 `installPath` 逐文件比内容 → `--apply` 时先把缓存目录打包到 `/tmp/cache-sync-backup/`，再以远端为准增删改 → 回读确认 0 差异。目标目录里的 `.in_use/`（进程标记）与 `.quality-lint-state.json`（运行时状态）始终保留。
+
+**submodule 必须先初始化**：不初始化会把整个 submodule 目录显示成「缓存多出 N 个文件」，看起来像远端删了内容，同步时会被误删。本机 `cctx-dev-apaas` / `cctx-dev-dpaas` 的 `codifiedcontext/ontology` 都是 submodule，2026-12-14 首次扫描正是因此误判（初始化后 diff 为 0）。
+
+同步不更新 `installed_plugins.json` 的 `gitCommitSha`，下次探测仍会把这条 sha 差列出来，重跑同步脚本显示「已最新」即止——无害，也不冒充 CLI 的记账。
 
 ### 第三步：串行刷新清单里的每条记录
 
@@ -315,6 +335,8 @@ du -sch ~/.claude/plugins/cache/temp_git_*/ | tail -1
 | `marketplace update` / `add` 报 `Git clone timed out after 120s` | 默认超时不够，与网络无关——重试不加变量没用。照报错提示带 `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS=300000` 重跑（实测两仓各 3m45s / 3m08s） |
 | `marketplace update` 报 `could not open '…<name>..clone/.git/objects/pack/tmp_pack_*'` 或 `fetch-pack: invalid index-pack output` | **与超时无关**——重试即过，实测重试那次耗时低于 120s 默认值，加超时变量是碰巧。疑似多会话并发 clone 同一路径互踩，成因未确认。失败不留 `..clone` 残留，直接重跑 |
 | 第五步清理后某个会话每次工具调用都报 hook 错 | 删掉了那个会话**正在加载**的版本目录——hook 路径在会话启动时已固化成带版本号的绝对路径，进程不会因配置改动重解析。`--stage cleanup` 已按 `.in_use/<pid>` 存活进程与刷新前快照两条判据自动保留；手工删除时也先查 `.in_use/`，见第五步 (b)「必须剔除的那一项」 |
+| `claude plugin update` 回执 `already at the latest version`，但远端仓明明加了文件 | 上游改了内容没升版本号。CLI 与版本号判据都按版本号走，缓存永远不动。用 `--sha-check` 挑出来交给 `sync-sha-plugins.py`，见「插件源与判据」(c)、第二步补充 |
+| 扫描显示「缓存多出整个 ontology 目录」，像远端删了内容 | 那是 submodule 没初始化。`git submodule update --init` 之后再 diff；不初始化就同步会误删。见第二步补充 |
 
 ## 验证清单
 
@@ -333,6 +355,7 @@ du -sch ~/.claude/plugins/cache/temp_git_*/ | tail -1
 - [ ] 所有循环 / 临时变量都**没有**取名 `path` / `fpath` / `cdpath` / `manpath` 等 zsh 绑定变量名（会静默覆写 `$PATH`，表象是"jq 没装"）
 - [ ] 每条 `claude plugin update` 的输出都在预期的三种正常结束态之一：`already at the latest version`、`updated from X to Y`、`refreshed from source`
 - [ ] 关键插件已走**写后回读**核实：`installed_plugins.json` 的 `installPath`、磁盘上该缓存目录、目录内 `.claude-plugin/plugin.json` 的 `version` 三处一致（只看 CLI 回执不足以证明落盘）
+- [ ] 第二步带上了 `--sha-check`（本机 `'^cctx-dev'`）；`/tmp/plugins_manual_sync.txt` 非空时跑过 `sync-sha-plugins.py`，且每个命中插件回读为 0 差异或「已最新」
 - [ ] 若执行了第五步清理：确认在第三步刷新**之后**做的；`temp_git_*` 交给 `--stage cleanup` 收（零引用且两小时内无改动）；历史版本走的是 `--stage cleanup`（路径规范化后的白名单差集，不是 `jq` + `find` + `comm` 文字比对）；反向检查为空、「未引用」数远小于「磁盘」数；已 `--apply` 并报告释放体积（用户明确要求保留回滚版本时除外）；仍有存活进程在用（`.in_use/<pid>`）或刷新前快照仍引用的版本在输出里标为「保留」
 - [ ] 已明确告知用户让新版本生效的**最小动作**：默认建议 `/reload-plugins`；仅当新版本改动了 `SessionStart` / `SessionEnd` / `PreCompact` 挂载点时才说”必须重启”（判断依据是**三处都查**：`plugin.json` 的 `hooks` 字段、`hooks/hooks.json` 的事件名、`hooks/` 目录下的脚本文件名，见第四步检测命令；只查其中一处会漏判，误判”无需重启”）
 - [ ] 生效后的核实看的是**行为**（下一轮 hook 注入文本 / skill 内容确实变了），不是 reload 回执里的插件数量

@@ -15,6 +15,9 @@
                    .claude-plugin/plugin.json（纯本地，条目 version 仅兜底）；url 独立仓源
                    读远端仓根 .claude-plugin/plugin.json（一次 HTTP GET，不 clone），
                    按远端仓去重后本机只有十几个请求。
+                   `--sha-check <regex>` 命中的插件改比远端 ref HEAD 与记录 gitCommitSha：
+                   版本号没变而 sha 变了的记录 CLI 会判 no-op，写进 plugins_manual_sync.txt
+                   交给 sync-sha-plugins.py 手动同步缓存。
   --stage cleanup  刷新完成之后，用 installPath 全集做白名单、算出 cache/ 下未被引用的历史版本目录，
                    剔除仍有存活进程在用（.in_use/<pid>）的版本，并收走久未改动的 temp_git_* 残留。
                    默认 dry-run 只报告；--apply 才删。两边路径统一规范化后再比，见 norm_path。
@@ -212,6 +215,21 @@ def is_enabled(pid, rec):
 
 def _looks_like_sha(s):
     return bool(s) and len(s) >= 12 and all(c in "0123456789abcdefABCDEF" for c in s)
+
+
+def ls_remote_sha(url, rev):
+    """取远端 ref 的 HEAD sha（40 位小写）。取不到返回空串。
+
+    与 fetch_manifest_version 的分工：那个取「内容里的版本号」，这个取「提交号」。
+    按 sha 判断的插件（--sha-check）只认提交号——上游改内容不升版本号时，版本号判据
+    会把它们永久判成 skip，缓存永远不更新。
+    """
+    out = run_git(["git", "ls-remote", url, rev])
+    if not out:
+        return ""
+    first = out.splitlines()[0].split("\t")[0].strip().lower()
+    return first if _looks_like_sha(first) else ""
+
 
 
 def url_revision(src):
@@ -421,7 +439,7 @@ def scope_lag_note(pid, rec, plugins):
     return f"（user scope 为 {'/'.join(sorted(user_vers))}，该项目内实际加载的是本条 {rec.get('version')}）"
 
 
-def stage_plugin(out_path, only_enabled=False):
+def stage_plugin(out_path, only_enabled=False, sha_check=None):
     data = load_json(INSTALLED, {}) or {}
     plugins = data.get("plugins", {})
 
@@ -498,8 +516,46 @@ def stage_plugin(out_path, only_enabled=False):
         probed = {r[0]: r[1:] for r in ex.map(probe_remote, keys)} if keys else {}
     url_elapsed = time.time() - t0
 
+    # (2b) 按 sha 判断的插件：url 源里匹配 --sha-check 的插件改比「远端 ref HEAD」与记录的
+    #      `gitCommitSha`。存在的理由——上游改内容不升版本号时，版本号判据会把它们永久判成
+    #      skip，而 CLI 的 update 同样按版本号判 no-op，缓存永远停在旧内容上。本机 cctx 系列
+    #      是这一类（2026-12-14 用户拍板：cctx 相关插件不看版本号，直接更新最新代码）。
+    sha_heads = {}
+    if sha_check:
+        sha_keys = sorted({(url, rev) for pid, _, url, rev in urlsrc if re.search(sha_check, pid)})
+        if sha_keys:
+            # 并发压到 4：内网 GitLab 对 git-http 的并发 ls-remote 会瞬时限流，
+            # 16 路并发下个别仓返回空（实测 cctx-dev-infra 失败，单独跑 0.5s 成功）。
+            with futures.ThreadPoolExecutor(max_workers=4) as ex:
+                heads = list(ex.map(lambda k: ls_remote_sha(k[0], k[1]), sha_keys))
+            sha_heads = dict(zip(sha_keys, heads))
+
+    manual = []
     for pid, rec, url, rev in urlsrc:
         remote_version, remote_sha12, err = probed.get((url, rev), ("", "", "未探测"))
+        if sha_check and re.search(sha_check, pid):
+            cur_ver = rec.get("version") or ""
+            install_path = rec.get("installPath") or ""
+            head = sha_heads.get((url, rev), "")
+            cur_sha = (rec.get("gitCommitSha") or "").lower()
+            if remote_version and remote_version != cur_ver:
+                # 版本号也变了，CLI update 能正常刷新，走常规路径。
+                need.append((pid, rec))
+                why.append((pid, rec, f"版本号落后：{cur_ver or '?'} -> {remote_version}"))
+            elif not install_path or not os.path.isdir(install_path):
+                need.append((pid, rec))
+                why.append((pid, rec, f"缓存目录不存在：{install_path}"))
+            elif not cur_sha:
+                need.append((pid, rec))
+                why.append((pid, rec, "记录无 gitCommitSha，判不了，保守刷一次"))
+            elif not head:
+                need.append((pid, rec))
+                why.append((pid, rec, "远端 sha 探测失败（ls-remote），保守刷一次"))
+            elif cur_sha == head:
+                skip.append((pid, rec, f"sha 一致（{head[:12]}），内容未变"))
+            else:
+                manual.append((pid, rec, url, rev, head))
+            continue
         verdict, reason = url_verdict(rec, remote_version, remote_sha12)
         if verdict == "need":
             if err and not remote_version and not remote_sha12:
@@ -523,6 +579,17 @@ def stage_plugin(out_path, only_enabled=False):
         ),
     )
 
+    # 同一插件多条记录共享同一个 installPath，按 (pid, installPath) 去重后再写。
+    manual_out = os.path.join(TMP_DIR, "plugins_manual_sync.txt")
+    manual_lines, seen = [], set()
+    for pid, rec, url, rev, head in manual:
+        k = (pid, rec.get("installPath"))
+        if k in seen:
+            continue
+        seen.add(k)
+        manual_lines.append(f"{pid}|{url}|{rev}|{head}|{rec.get('installPath')}")
+    write_lines(manual_out, manual_lines)
+
     print(
         f"=== 阶段二：插件层探测（url 源 {len(urlsrc)} 条记录去重成 {len(keys)} 个远端仓，"
         f"并发取 manifest 耗时 {url_elapsed:.1f}s）==="
@@ -534,6 +601,14 @@ def stage_plugin(out_path, only_enabled=False):
     for pid, rec, reason in why:
         tail = f"  @ {rec.get('projectPath')}" if rec.get("projectPath") else ""
         print(f"  {pid}  [{rec.get('scope')}]  {reason}{tail}")
+    if manual_lines:
+        print(
+            f"\n--- 需手动同步 {len(manual_lines)} 个（版本号未变但远端 sha 变了，"
+            f"plugin update 会判 no-op，缓存不会动）---"
+        )
+        for line in manual_lines:
+            print(f"  {line}")
+        print(f"清单已写入 {manual_out}（用 sync-sha-plugins.py 执行同步）")
     print(f"\n--- 可跳过 {len(skip)} 条（跑 update 必然是 no-op，每条约省 25s）---")
     for pid, rec, reason in skip[:80]:
         tail = f"  @ {rec.get('projectPath')}" if rec.get("projectPath") else ""
@@ -755,6 +830,14 @@ def main():
         action="store_true",
         help="已是默认行为，保留仅为兼容旧调用",
     )
+    ap.add_argument(
+        "--sha-check",
+        metavar="REGEX",
+        help="对 id 匹配该正则的 url 源插件改比远端 ref HEAD 与记录 gitCommitSha"
+        "（适用于上游改内容不升版本号的仓，本机常用 '^cctx-dev'）。"
+        "命中且版本号未变、sha 变了的记录写进 plugins_manual_sync.txt，由 "
+        "sync-sha-plugins.py 手动同步缓存",
+    )
     args = ap.parse_args()
 
     if not os.path.isfile(INSTALLED):
@@ -771,7 +854,7 @@ def main():
         stage_market(out)
     elif args.stage == "plugin":
         out = args.out or os.path.join(TMP_DIR, "plugins_to_refresh.txt")
-        stage_plugin(out, only_enabled=args.enabled_only)
+        stage_plugin(out, only_enabled=args.enabled_only, sha_check=args.sha_check)
     else:
         out = args.out or os.path.join(TMP_DIR, "cache_orphan.txt")
         before = args.before or os.path.join(TMP_DIR, "ip_before.json")

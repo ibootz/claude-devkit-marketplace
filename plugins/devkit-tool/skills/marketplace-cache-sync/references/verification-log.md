@@ -408,3 +408,22 @@ PreToolUse:Bash hook error: [node …/cd-blocker/1.0.0/hooks/guards/cd-guard.js]
 `.in_use/` 是 CLI 自己维护的：每个加载该版本的进程写一个以 pid 命名的文件，内容 `{"pid":…,"procStart":…}`；版本被顶掉时另写 `.orphaned_at`（毫秒时间戳）。2.1.301 与 2.1.303 都写。6.27.1 起以「`.in_use/` 里有存活 pid」为主判据，快照判据保留作兜底。修正后同一份数据：可删 21 个、保留 8 个，删后无任何会话报 hook 错。
 
 同轮另一发现：清理期间 `cache/` 下新冒出 17 个 `temp_git_*`（别的会话正在 clone），其中一个几秒内自行消失。旧判据「两份配置零引用即整批删」会把它们一起删掉，6.27.1 起只收两小时内无改动的。
+
+## cctx 类插件上游不升版本号（2026-12-14，用户拍板）
+
+**现象**：`cctx-dev-gpb` / `cctx-dev-xui` 的远端仓明明加了文件，记录的版本号仍是 `1.0.6` / `1.0.1`。按版本号剪枝把这两条判成 skip；真去跑 `claude plugin update` 也回执 `already at the latest version`——CLI 与剪枝用的是同一条版本号判据，缓存永远停在旧内容上。
+
+**实测差异**（远端 ref HEAD vs 记录的 `gitCommitSha`）：
+
+| 插件 | 记录 sha | 远端 HEAD | 差异 |
+|---|---|---|---|
+| `cctx-dev-gpb` | `2dbcf48f` | `79f24216` | 新增 7 / 修改 4（新增 `guides/`、`overview.md`、`reference/`、`solutions/`、`version-map.yml`、`file-design/`，`skills/use/SKILL.md` 与 `README.md` 改写） |
+| `cctx-dev-xui` | `eded484e` | `09a2da10` | 新增 6 / 修改 30（`codifiedcontext/guides/**` 大量改写，新增 `artifact-sdk.md`） |
+
+**submodule 假阳性**：`cctx-dev-apaas` / `cctx-dev-dpaas` 的 `codifiedcontext/ontology` 是 git submodule（`.gitmodules` 里 pin 到独立 ontology 仓）。`clone --depth 1` 不初始化 submodule，diff 会把缓存里的 submodule 内容报成「远端已删，缓存多出 17 / 12 个文件」；`git submodule update --init` 后两者 diff 都是 0，实际已是最新。不初始化就同步会误删整个 ontology 目录。
+
+**并发 ls-remote 会被限流**：`--sha-check` 的 sha 探测一开始用 16 路并发，`cctx-dev-infra` 的 ls-remote 返回空（单独跑 0.5s 成功），40 条记录被误判「保守刷一次」；降到 4 路后全部正常。内网 GitLab 的 git-http 对并发 ls-remote 有瞬时限制。
+
+**处置**：`probe-refresh.py --stage plugin --sha-check '^cctx-dev'` 把「版本号未变、sha 变了」的记录写进 `/tmp/plugins_manual_sync.txt`，`sync-sha-plugins.py` 以远端 ref 内容为准同步缓存目录（保留 `.in_use/` 与 `.quality-lint-state.json`，`--apply` 前打包备份）。手动同步不更新 `installed_plugins.json` 的 `gitCommitSha`，所以下次探测仍会列出同一条 sha 差，同步脚本重跑显示「已最新」即止。
+
+端到端验证：拿一份 gpb 缓存副本，改 `README.md`、删 `version-map.yml`，dry-run 正确报「新增 1 / 修改 1」，`--apply` 后回读 0 差异、备份 tar 生成。
