@@ -1,8 +1,10 @@
-// guard-snapshot.js — PreToolUse(Write|Edit|MultiEdit|NotebookEdit)：写进快照的内容落盘前跑脱敏扫描
+// guard-snapshot.js — PreToolUse(Write|Edit|MultiEdit|NotebookEdit|apply_patch)：写进快照的内容落盘前跑脱敏扫描
 //
 // 【查什么】目标文件位于某个设计空间（向上找得到 type=space 的 space.json）的 snapshots/ 下时，
 // 把这次要写入的文本交给 scripts/dd/scan.py 的 scan_text 扫（规则同 `dd.py scan`，默认不开 HIGH_ENTROPY）：
-//   Write 扫 content；Edit 扫 new_string；MultiEdit 扫每个 edits[].new_string；NotebookEdit 扫 new_source。
+//   Write 扫 content；Edit 扫 new_string；MultiEdit 扫每个 edits[].new_string；NotebookEdit 扫 new_source；
+//   Codex 的 apply_patch 按补丁逐文件判：落点（Update 带 Move to 时取目的路径）在 snapshots/ 下的文件，
+//   扫它的 "+" 行（Add File 即新文件全文，Update 即新增行），其余文件不扫。
 // 只扫这次新写入的文本，不扫文件里原有内容（原有内容在 snapshot add 时已扫过、命中已由人确认）。
 // 命中 → Claude Code 下 permissionDecision=ask（02 §7「命中疑似密钥时转为询问，由人确认后放行」）；
 // Codex 下 ask 不生效（Agents.md「Hooks」节），改 deny 并给出脱敏或 snapshot add --confirm-clean 的出路。
@@ -18,11 +20,12 @@
 //
 // 【hook-restraint.md 六问】
 //   0. 事件：PreToolUse 的 ask / deny 在写入前生效。
-//   1. 确定字段：目标路径相对空间根的第一段是否为 snapshots；写入文本是否命中 scan.RULES 的锚定正则。
+//   1. 确定字段：目标路径（apply_patch 取补丁里各文件的落点路径）相对空间根的第一段是否为 snapshots；写入文本是否命中 scan.RULES 的锚定正则。
 //   2. 假阳性：测试夹具里的假密钥、文档里的示例值。ask 把决定交给人，点允许即过。
-//   3. 假阴性：规则表外的密钥形态；经 Bash 写入；HIGH_ENTROPY 默认关。
+//   3. 假阴性：规则表外的密钥形态；经 Bash 写入（含在 shell 里调 apply_patch 命令）；HIGH_ENTROPY 默认关；
+//      apply_patch 用 Move to 把空间外已有内容挪进 snapshots/ 时，只扫新增行、不扫挪进来的原有行。
 //   4. 一次改对：文案给出命中的行号与规则名，以及「换成占位符再写」的做法。
-//   5. 失灵：入参不是 JSON、缺写入文本、找不到 Python 3、扫描超时或回执无法解析时一律放行，
+//   5. 失灵：入参不是 JSON、缺写入文本、apply_patch 补丁解析不出文件头、找不到 Python 3、扫描超时或回执无法解析时一律放行，
 //      stderr 留一行固定文案的原因（不转发子进程输出，免得带出写入内容）。
 //
 // Opt-out：DEVKIT_DESIGN_GUARD=off（或 0 / false），两个 hook 一起关。
@@ -32,7 +35,9 @@
 
 const path = require('path')
 const { spawnSync } = require('child_process')
-const { DD_PY, isOff, isCodex, failOpen, readPayload, locate, decide } = require('./lib/space')
+const {
+  DD_PY, isOff, isCodex, failOpen, readPayload, locate, locatePath, decide, isPatch, patchText, parsePatch,
+} = require('./lib/space')
 
 const HOOK = 'guard-snapshot'
 const SCRIPTS = path.dirname(DD_PY)
@@ -97,13 +102,40 @@ function listing(frags, hits) {
   return shown.join('\n')
 }
 
+// apply_patch：返回 { rels, frags }；落点不在任何空间 snapshots/ 下的文件不收
+function patchFragments(payload) {
+  const files = parsePatch(patchText(payload))
+  if (!files) failOpen(HOOK, 'apply_patch 补丁解析不出文件头，未扫描')
+  const rels = []
+  const frags = []
+  let root = null
+  for (const f of files) {
+    if (f.op === 'delete') continue
+    const loc = locatePath(payload, f.moveTo || f.path, ['snapshots'])
+    if (!loc) continue
+    root = root || loc.root
+    rels.push(loc.rel)
+    if (f.added) frags.push({ where: f.op === 'add' ? `${loc.rel} ` : `${loc.rel} 本次新增文本`, text: f.added })
+  }
+  return { rels, frags, root }
+}
+
 function main() {
   if (isOff()) process.exit(0)
   const payload = readPayload(HOOK)
-  const loc = locate(payload, ['snapshots'])
-  if (!loc) process.exit(0)
-  const frags = fragments(payload)
-  if (!frags) failOpen(HOOK, `${payload.tool_name} 入参缺少写入文本字段`)
+  let loc
+  let frags
+  if (isPatch(payload)) {
+    const got = patchFragments(payload)
+    if (!got.rels.length) process.exit(0)
+    loc = { rel: got.rels.join('、'), root: got.root }
+    frags = got.frags
+  } else {
+    loc = locate(payload, ['snapshots'])
+    if (!loc) process.exit(0)
+    frags = fragments(payload)
+    if (!frags) failOpen(HOOK, `${payload.tool_name} 入参缺少写入文本字段`)
+  }
   if (!frags.length) process.exit(0)
   const py = findPython()
   if (!py) failOpen(HOOK, '找不到可运行的 Python 3（试过 python3、python、py -3），未扫描')

@@ -13,7 +13,7 @@ when_to_use: 冒出问题要不要问负责人、负责人答复了一批题、�
 - 命令：下文 `dd` 是 `python3 "<本 skill 目录>/../../scripts/dd.py"` 的简写，`<本 skill 目录>` 是本 SKILL.md 所在目录；执行前先拼上它的绝对路径再展开，不按当前工作目录解析。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
-- 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
+- 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用编辑工具改（Claude Code 的 Write / Edit，Codex 的 apply_patch）。`records/`、`handoffs/`、`snapshots/` 只用编辑工具与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`，也不在 shell 里调 `apply_patch`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，再 `dd link <新记录ID> amends <原记录ID>`；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
 - hook：`DEVKIT_DESIGN_GUARD=off` 关闭两道闸；装上或升级插件后要重启会话，hook 才生效。
@@ -57,7 +57,7 @@ dd link <IS-ID> about <任意ID>      # 一般关联
 
 1. `dd move <IS-ID> 已答待吸收`。
 2. 按答复建或改目标对象：
-   - 拍板：`dd new decision --title <结论> --owner <负责人> --status <已定|部分已定|已下放> --set decider=<拍板人> --set content=<决定内容>`，再 `dd link <IS-ID> about <DC-ID>`。下放写 `delegate`（JSON：给谁、范围、时点）；部分已定的待定部分拆成新的拍板级事项；口头结论同样先登记成拍板才能进正式设计。
+   - 拍板：`dd new decision --title <结论> --owner <负责人> --status <已定|部分已定|已下放> --set decider=<拍板人> --set content=<决定内容> --set basis=<事实ID>`（多个用逗号分隔；`basis` 只能指向上游事实、拍板、过程记录，依据只有本轮答复时，先落第 4 条的过程记录，再 `dd set <DC-ID> basis=<PR-ID>`），再 `dd link <IS-ID> about <DC-ID>`。下放写 `delegate`（JSON：给谁、范围、时点）；部分已定的待定部分拆成新的拍板级事项；口头结论同样先登记成拍板才能进正式设计。
    - 修正旧拍板：`dd link <新DC-ID> corrects <旧DC-ID>`，再 `dd move <旧DC-ID> 被修正 --note "<新DC-ID>"`。
    - 关键假设：`dd new assumption … --set condition=<错了会怎样> --set blocking=<true|false>`。
    - 改设计：改 `design/` 正文（写法走 design-write「3. 骨架与正文」）。
@@ -82,6 +82,6 @@ dd link <IS-ID> about <任意ID>      # 一般关联
 
 ### 5. 校验
 
-`dd check` 退出码 0；`dd stale --json` 里因本轮修正、作废引起的 `BASIS_INVALID` 逐条列给负责人，说明要改哪些正文。
+`dd check` 退出码 0；`dd stale --json` 里因本轮修正、作废引起的 `BASIS_INVALID` 逐条列给负责人，说明要改哪些正文。`check` 不查依据，拍板缺 `basis` 只在 `stale` 里报 `ORPHAN`（「正式结论没有任何 basis」）：本轮新建的拍板命中时当轮补上，`dd set <DC-ID> basis=<事实ID 或 PR-ID>`（整体覆盖，已有值先 `dd show` 读出合并），补完重跑 `stale` 直到本轮拍板不再出现；旧拍板的 `ORPHAN` 列给负责人，不擅自补依据。
 
 完成判据：回复里列出本轮登记与流转的对象（「标题(ID)」）和仍在待答的事项数。

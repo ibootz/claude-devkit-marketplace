@@ -8,6 +8,16 @@
 //
 // 【区段判定】只看目标相对空间根的第一段（records / snapshots / handoffs），不做子串匹配，
 // 所以 design/records/x.md 不算 records/。
+//
+// 【Codex 的 apply_patch】Codex 下编辑工具是 apply_patch（codex-cli 0.177.4 实测）：tool_name 为 "apply_patch"，
+// tool_input.command 是整段补丁正文，没有 file_path。补丁格式：
+//   *** Begin Patch
+//   *** Add File: <路径>        后跟若干 "+" 行，即新文件全文
+//   *** Update File: <路径>     可选下一行 "*** Move to: <新路径>"，再跟 "@@" 分块，行首 " " / "-" / "+"
+//   *** Delete File: <路径>
+//   *** End Patch
+// 一个补丁可含多个文件，路径相对入参 cwd（也可能是绝对路径）。parsePatch 解析成文件操作列表，
+// 两个 guard 逐文件判定；解析不出任何文件头时由调用方 failOpen。
 
 'use strict'
 
@@ -52,13 +62,58 @@ function readPayload(hook) {
   return payload
 }
 
-function targetPath(payload) {
-  const input = payload.tool_input
-  if (!input || typeof input !== 'object') return null
-  const p = payload.tool_name === 'NotebookEdit' ? input.notebook_path : input.file_path
+function resolveIn(payload, p) {
   if (typeof p !== 'string' || !p) return null
   const base = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd()
   return path.resolve(base, p)
+}
+
+function targetPath(payload) {
+  const input = payload.tool_input
+  if (!input || typeof input !== 'object') return null
+  return resolveIn(payload, payload.tool_name === 'NotebookEdit' ? input.notebook_path : input.file_path)
+}
+
+const PATCH_TOOL = 'apply_patch'
+
+function isPatch(payload) {
+  return payload.tool_name === PATCH_TOOL
+}
+
+function patchText(payload) {
+  const input = payload.tool_input
+  if (typeof input === 'string') return input
+  if (input && typeof input === 'object' && typeof input.command === 'string') return input.command
+  return null
+}
+
+// 返回 [{ op: 'add' | 'update' | 'delete', path, moveTo, added }] 或 null（不是补丁 / 一个文件头都没有）。
+// added 是该文件本次新增的文本（"+" 行去掉前缀后按 \n 连接）；Add File 的 added 即新文件全文，行号与文件行号一致。
+function parsePatch(text) {
+  if (typeof text !== 'string') return null
+  const lines = text.split('\n').map((l) => l.replace(/\r$/, ''))
+  if (!lines.some((l) => l.trim() === '*** Begin Patch')) return null
+  const files = []
+  let cur = null
+  const HEAD = /^\*\*\* (Add|Update|Delete) File: (.+)$/
+  for (const line of lines) {
+    const h = line.match(HEAD)
+    if (h) {
+      cur = { op: h[1].toLowerCase(), path: h[2].trim(), moveTo: null, plus: [] }
+      files.push(cur)
+      continue
+    }
+    if (!cur) continue
+    const mv = line.match(/^\*\*\* Move to: (.+)$/)
+    if (mv && cur.op === 'update') {
+      cur.moveTo = mv[1].trim()
+      continue
+    }
+    if (line.startsWith('***')) continue
+    if (line.startsWith('+') && cur.op !== 'delete') cur.plus.push(line.slice(1))
+  }
+  if (!files.length) return null
+  return files.map((f) => ({ op: f.op, path: f.path, moveTo: f.moveTo, added: f.plus.join('\n') }))
 }
 
 function realish(abs) {
@@ -98,7 +153,15 @@ function findRoot(startDir) {
 // 返回 { root, rel, parts, abs } 或 null（不在任何设计空间内）。
 // sections：只关心的第一段名单；realpath 之后的路径里根本不含这些段名时直接返回 null，免得每次 Write 都向上读盘。
 function locate(payload, sections) {
-  const raw = targetPath(payload)
+  return locateAbs(targetPath(payload), sections)
+}
+
+// 按给定路径（相对入参 cwd 或绝对）定位，供补丁里的每个文件用；口径同 locate
+function locatePath(payload, p, sections) {
+  return locateAbs(resolveIn(payload, p), sections)
+}
+
+function locateAbs(raw, sections) {
   if (!raw) return null
   const abs = realish(raw)
   if (!abs.split(path.sep).some((s) => sections.includes(s))) return null
@@ -121,4 +184,7 @@ function decide(decision, reason) {
   process.exit(0)
 }
 
-module.exports = { DD_PY, isOff, isCodex, failOpen, readPayload, locate, decide }
+module.exports = {
+  DD_PY, isOff, isCodex, failOpen, readPayload, locate, locatePath, decide,
+  isPatch, patchText, parsePatch,
+}

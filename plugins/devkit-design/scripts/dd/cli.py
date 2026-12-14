@@ -341,7 +341,10 @@ def run(args):
         return r, [], text
     if c == 'new':
         obj = ops.new(sp, args.type, args.title, args.owner, args.status, args.set)
-        return {'object': obj}, [], f'已新建：{_summary(obj)}'
+        text = f'已新建：{_summary(obj)}'
+        if obj.get('body'):
+            text += f'\nbody：{obj["body"]}（相对空间根 {sp.root}；正文按此路径新建）'
+        return {'object': obj}, [], text
     if c == 'set':
         obj = ops.set_fields(sp, args.id, args.assign, args.unset)
         return {'object': obj}, [], f'已更新：{_summary(obj)}'

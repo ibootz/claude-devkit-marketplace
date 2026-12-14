@@ -13,7 +13,7 @@ when_to_use: 负责人同意后说「审一下这个方案」「多角色看看�
 - 命令：下文 `dd` 是 `python3 "<本 skill 目录>/../../scripts/dd.py"` 的简写，`<本 skill 目录>` 是本 SKILL.md 所在目录；执行前先拼上它的绝对路径再展开，不按当前工作目录解析。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
-- 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
+- 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用编辑工具改（Claude Code 的 Write / Edit，Codex 的 apply_patch）。`records/`、`handoffs/`、`snapshots/` 只用编辑工具与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`，也不在 shell 里调 `apply_patch`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，再 `dd link <新记录ID> amends <原记录ID>`；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
 - hook：`DEVKIT_DESIGN_GUARD=off` 关闭两道闸；装上或升级插件后要重启会话，hook 才生效。
@@ -25,7 +25,7 @@ when_to_use: 负责人同意后说「审一下这个方案」「多角色看看�
 
 1. 开跑前整读 [review-and-rehearsal.md](../../references/review-and-rehearsal.md)。
 2. 确认负责人点了头，以及点头的是哪一种：多角色审视（第 1 节）、真实环境预演（第 2 节）、spike（第 3 节）、多模型作答（第 4 节）。
-3. `dd show <UN-ID>` 看审视对象的正文、依赖与契约。
+3. 先 `dd show <UN-ID>` 取 `body`（正文路径）与依赖、契约，再打开该路径看正文；`show` 不输出正文全文。
 
 完成判据：方法、审视对象（「标题(ID)」）、负责人点头的原话三项都写进当轮回复。
 

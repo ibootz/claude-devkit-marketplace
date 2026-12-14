@@ -13,7 +13,7 @@ when_to_use: 用户说「开始一项新的接入设计」「立个设计空间�
 - 命令：下文 `dd` 是 `python3 "<本 skill 目录>/../../scripts/dd.py"` 的简写，`<本 skill 目录>` 是本 SKILL.md 所在目录；执行前先拼上它的绝对路径再展开，不按当前工作目录解析。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。
 - 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
-- 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用 Write / Edit 改。`records/`、`handoffs/`、`snapshots/` 只用 Write、Edit 与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`：Bash 改写不经 hook 拦截。
+- 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用编辑工具改（Claude Code 的 Write / Edit，Codex 的 apply_patch）。`records/`、`handoffs/`、`snapshots/` 只用编辑工具与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`，也不在 shell 里调 `apply_patch`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径一次 Write 写完正文。文件非空后 hook 拒绝改写。
 - 补充或更正一条已落盘的过程记录：`dd new record` 新建一条，再 `dd link <新记录ID> amends <原记录ID>`；原记录结论因此失效时，`dd move <原记录ID> 部分失效 --note "<新记录ID> 更正了……"`（全部失效用 `作废`）。
 - hook：`DEVKIT_DESIGN_GUARD=off` 关闭两道闸；装上或升级插件后要重启会话，hook 才生效。
@@ -41,6 +41,13 @@ when_to_use: 用户说「开始一项新的接入设计」「立个设计空间�
    ```bash
    dd init <空间目录> --title <一句话标题> --owner <负责人> --kind <方案交接|调研预演|讨论对齐> \
      --set goal=<目标> --set answer_user=<答案使用者> --set budget=<投入上限>
+   ```
+
+   `--title`、`--owner`、`--kind` 三项必填，缺任一项只打印 usage、不立项。带齐必填参数的完整例子（值换成负责人确认过的）：
+
+   ```bash
+   dd init design-space --title "订单服务接入消息平台" --owner 张三 --kind 调研预演 \
+     --set goal="消息平台能否承接订单状态推送；拿到源码出处与一次实测即算够" --set answer_user=张三 --set budget="5 轮会话"
    ```
 
 完成判据：`space.json` 已生成；`kind` 已选；`调研预演`、`讨论对齐` 两类的 `goal` 写明了要回答的问题与「什么证据算够」，`answer_user` 写明了人；`budget` 已写，或写了「不设」。

@@ -79,6 +79,11 @@ function expectDecision(label, r, want) {
 
 const write = (file_path, content = 'x\n') => ({ tool_name: 'Write', tool_input: { file_path, content } })
 const edit = (file_path, new_string = 'y') => ({ tool_name: 'Edit', tool_input: { file_path, old_string: 'x', new_string } })
+// Codex 的 apply_patch 形态照 codex-cli 0.177.4 实测 payload 构造：tool_input.command 是补丁正文，带 turn_id，路径相对 cwd
+const patch = (body, cwd = SPACE) => ({
+  tool_name: 'apply_patch', turn_id: 't1', cwd, tool_input: { command: `*** Begin Patch\n${body}\n*** End Patch` },
+})
+const REC_REL = path.join('records', path.basename(REC)).split(path.sep).join('/')
 
 console.log('guard-records')
 expectDecision('空间外 records/ 已有文件：放行', run(RECORDS, edit(path.join(OUTSIDE, 'records', 'old.md'))), 'allow')
@@ -135,6 +140,38 @@ expectDecision('DEVKIT_DESIGN_GUARD=off：放行', run(RECORDS, edit(REC), { DEV
     r.stderr.trim().split('\n').length === 1, r.stderr)
 }
 
+console.log('guard-records · Codex apply_patch')
+{
+  const r = run(RECORDS, patch(`*** Update File: ${REC_REL}\n@@\n-正文\n+改过的正文`))
+  expectDecision('apply_patch 改写非空记录：拦', r, 'deny')
+  expect('apply_patch 拦截文案点名文件并说明整个补丁未应用', r.reason.includes(`改写 ${REC_REL}`) &&
+    r.reason.includes('整个补丁未应用') && r.reason.includes('move PR-AB2C 部分失效'), r.reason)
+}
+expectDecision('apply_patch 新建记录：放行',
+  run(RECORDS, patch('*** Add File: records/20261213-PR-NEW2-新.md\n+# 新记录\n+正文')), 'allow')
+expectDecision('apply_patch 写已存在但为空的记录：放行',
+  run(RECORDS, patch(`*** Update File: records/${path.basename(REC_EMPTY)}\n@@\n+正文`)), 'allow')
+expectDecision('apply_patch 多文件补丁其中一个命中：拦', run(RECORDS, patch([
+  '*** Add File: design/notes.md', '+x', `*** Update File: ${REC_REL}`, '@@', '-正文', '+改', '*** Add File: records/20261213-PR-NEW3-新.md', '+y',
+].join('\n'))), 'deny')
+expectDecision('apply_patch 绝对路径改写已有 handoffs/*.md：拦',
+  run(RECORDS, patch(`*** Update File: ${HO}\n@@\n-# 交接包 v1\n+# 改`, TMP)), 'deny')
+expectDecision('apply_patch 删除非空记录：拦', run(RECORDS, patch(`*** Delete File: ${REC_REL}`)), 'deny')
+expectDecision('apply_patch 用 Move to 把非空记录移走：拦',
+  run(RECORDS, patch(`*** Update File: ${REC_REL}\n*** Move to: design/moved.md\n@@\n-正文\n+正文`)), 'deny')
+expectDecision('apply_patch 用 Move to 覆盖到非空记录上：拦',
+  run(RECORDS, patch(`*** Update File: design/records/note.md\n*** Move to: ${REC_REL}\n@@\n-x\n+x`)), 'deny')
+expectDecision('apply_patch 只改空间外文件：放行',
+  run(RECORDS, patch('*** Update File: records/old.md\n@@\n-x\n+y', OUTSIDE)), 'allow')
+{
+  const r = run(RECORDS, { tool_name: 'apply_patch', turn_id: 't1', cwd: SPACE, tool_input: { command: 'not a patch ' + PASSWORD } })
+  expectDecision('apply_patch 补丁解析不出文件头：放行', r, 'allow')
+  expect('补丁解析失败：stderr 一行原因且不回显输入', /补丁解析不出文件头/.test(r.stderr) && !r.stderr.includes(PASSWORD) &&
+    r.stderr.trim().split('\n').length === 1, r.stderr)
+}
+expectDecision('apply_patch 下 DEVKIT_DESIGN_GUARD=off：放行',
+  run(RECORDS, patch(`*** Delete File: ${REC_REL}`), { DEVKIT_DESIGN_GUARD: 'off' }), 'allow')
+
 console.log('guard-snapshot')
 // 只断言本组用例不新增 __pycache__；目录在跑之前就有（别的进程留下）不算本 hook 的问题
 const PYCACHE = path.join(__dirname, '..', 'scripts', 'dd', '__pycache__')
@@ -171,6 +208,33 @@ expectDecision('写 snapshots/ 干净内容：放行', run(SNAPSHOT, write(SNAP,
   expectDecision('找不到 Python：放行', r, 'allow')
   expect('找不到 Python：stderr 留原因', /找不到可运行的 Python 3/.test(r.stderr), r.stderr)
 }
+console.log('guard-snapshot · Codex apply_patch')
+const SNAP_DIR = 'snapshots/US-AAAA/SN-BBBB'
+{
+  const r = run(SNAPSHOT, patch(`*** Add File: ${SNAP_DIR}/new.txt\n+host: example\n+password = ${PASSWORD}`))
+  expectDecision('apply_patch 往 snapshots/ 新建含密钥文件：拦', r, 'deny')
+  expect('apply_patch 文案给文件与行号、--confirm-clean 出路且不含原值',
+    r.reason.includes(`${SNAP_DIR}/new.txt 第 2 行 SECRET_ASSIGNMENT`) && r.reason.includes('--confirm-clean') &&
+    !r.stdout.includes(PASSWORD) && !r.stderr.includes(PASSWORD), r.reason)
+}
+{
+  const r = run(SNAPSHOT, patch(`*** Update File: ${SNAP_DIR}/a.txt\n@@\n-old\n+ok\n+auth: ${SECRET}`))
+  expectDecision('apply_patch 更新 snapshots/ 文件新增行含密钥：拦', r, 'deny')
+  expect('Update 行号按新增文本计', r.reason.includes(`${SNAP_DIR}/a.txt 本次新增文本第 2 行 GITHUB_TOKEN`), r.reason)
+}
+expectDecision('apply_patch 往 snapshots/ 写干净内容：放行',
+  run(SNAPSHOT, patch(`*** Add File: ${SNAP_DIR}/clean.txt\n+host: example\n+password: <SET_ME>`)), 'allow')
+expectDecision('apply_patch 删除行里的密钥不算写入：放行',
+  run(SNAPSHOT, patch(`*** Update File: ${SNAP_DIR}/a.txt\n@@\n-auth: ${SECRET}\n+auth: <SET_ME>`)), 'allow')
+expectDecision('apply_patch 多文件补丁只有 snapshots/ 那个含密钥：拦', run(SNAPSHOT, patch([
+  '*** Add File: design/x.md', '+clean', `*** Add File: ${SNAP_DIR}/b.txt`, '+token: ' + SECRET,
+].join('\n'))), 'deny')
+expectDecision('apply_patch 密钥写在 snapshots/ 之外：放行',
+  run(SNAPSHOT, patch('*** Add File: design/y.md\n+token: ' + SECRET)), 'allow')
+expectDecision('apply_patch 用 Move to 挪进 snapshots/ 且新增行含密钥：拦',
+  run(SNAPSHOT, patch(`*** Update File: design/records/note.md\n*** Move to: ${SNAP_DIR}/m.txt\n@@\n-x\n+token: ${SECRET}`)), 'deny')
+expectDecision('apply_patch 补丁解析不出文件头：放行',
+  run(SNAPSHOT, { tool_name: 'apply_patch', turn_id: 't1', cwd: SPACE, tool_input: { command: 'garbage' } }), 'allow')
 expectDecision('坏 JSON：放行', run(SNAPSHOT, '{not json'), 'allow')
 expectDecision('写 records/ 不归本 hook 管：放行', run(SNAPSHOT, write(path.join(SPACE, 'records', 'n.md'), 'auth: ' + SECRET)), 'allow')
 if (!pycacheBefore) expect('扫描不在插件目录新增 __pycache__', !fs.existsSync(PYCACHE))

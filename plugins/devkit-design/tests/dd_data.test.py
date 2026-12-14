@@ -287,5 +287,9 @@ with tempfile.TemporaryDirectory() as T:
     expect('move --by 写进 history', code == 0 and j['result']['object']['history'][-1]['by'] == '陈靓', j)
     code, out = cli('move', iid, '新事项', '--space', root)
     expect('文本输出列出当前状态能去哪', code == 1 and '从 待答 只能到：已答待吸收' in out, out)
+    code, out = cli('new', 'record', '--title', '评审', '--owner', '张强', '--set', 'kind=评审', cwd=sub)
+    expect('非 --json 的 new 回执打印 body 路径', code == 0 and '\nbody：records/' in out and '-评审.md' in out, out)
+    code, out = cli('new', 'issue', '--title', '无正文', '--owner', '张强', cwd=sub)
+    expect('没有 body 的类型不打印 body 行', code == 0 and 'body：' not in out, out)
 
 finish()
