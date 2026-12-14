@@ -71,6 +71,14 @@ print("每页都挂了")
 n, rep = run([COVER, main_page(True), main_page(True)])
 check("无不合格无提醒", (len(rep.fails), len(rep.warns)), (0, 0))
 
+print("svg 里的 data-auto 不计入词条")
+svg_only = f'<section class="slide"><h2>结论</h2><p>正文</p><svg><text>{WK}</text><foreignObject>{WK}</foreignObject></svg></section>'
+n, rep = run([COVER, svg_only])
+check("仅 svg 里有 data-auto 时可点处数为 0", n, 0)
+check("仅 svg 里有 data-auto 时判不合格", len(rep.fails), 1)
+n, rep = run([COVER, main_page(True), svg_only])
+check("正文页只有 svg 里有 data-auto 时逐页提醒", (n, [w.split("：")[0] for w in rep.warns]), (1, ["第 3 页"]))
+
 if FAILED:
     print(f"\n{len(FAILED)} 条失败")
     sys.exit(1)

@@ -1,5 +1,6 @@
 {
   "tests": [
+    { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-pack.test.py"] },
     { "run": ["python3", "tests/probe-refresh-url-criterion.test.py"] },
     { "run": ["python3", "tests/tech-doc-wiki.test.py"] },
     { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-style.test.py"] },

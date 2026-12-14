@@ -12,7 +12,7 @@
 **工具**（`uv run` 执行，依赖由脚本头的 PEP 723 声明自动安装，首次要联网）：
 
 - `DECK` = `uv run '<本 skill 目录>/scripts/deck.py'`：`new` 起稿、`check` 检查与截图。首次使用先跑 `DECK install-browser`。
-- `PACK` = `uv run '<本 skill 目录>/scripts/html_pack.py'`：完整文档与简报共用的打包脚本，把图片转成内嵌数据。
+- `PACK` = `uv run '<本 skill 目录>/scripts/html_pack.py'`：完整文档与简报共用的打包脚本，把本地 SVG 内联为 `<svg>`、位图转为 base64。
 - `WIKI` = `python3 '<本 skill 目录>/scripts/wiki.py'`：词条，每份简报都挂，见第五步。
 
 **落点**：交付物 `<落点>/<名>.html`。文件名与存放目录按用户的命名约定定；用户没有约定、且装了 `devkit-doc-layout` 插件时按它的 `doc-layout` skill 定，本 skill 不另设规则。文件名里不带「简报」字样。目标路径已有文件时 `DECK new` 报「已存在，不覆盖」、退出码 1：向用户要新名字，不覆盖、不自行改名——压缩本 skill 写的 HTML 完整版时最容易撞上同名。
@@ -72,7 +72,7 @@ DECK new '<落点>/<名>.html' --title '<标题>' --kind decision
 - **讲的话进备注**：推导、口径细节、被追问时的回答写进 `aside.notes`，翻页模式按 N 才显示，不占页面。
 - **只标例外**：已证实的不标；未定、未核实的条目在原处加 `.tbd` 角标；依据（文档名、数据口径、日期）写进 `.src`。不写【已证实】【推断】这类逐句标签。
 - **出处链接按目标站点的实际版本写**：老版本 GitLab（如 11.x）的文件链接是 `/<group>/<repo>/blob/<rev>/<path>`，中间不带 `/-/`，带了就 404；链接钉提交号，不用分支名。
-- **颜色只表达好坏**：`rose` 坏、`green` 好、`amber` 需关注，其余用默认蓝；推荐项用 `.rec`，模板自动加「推荐」角标。
+- **颜色只表达好坏**：`rose` 坏、`green` 好、`amber` 需关注，中性内容不加颜色类。推荐项用 `.rec`，模板自动加「推荐」角标。
 
 **每页预算**（`deck.py` 按这张表判，改上限要同时改脚本常量）：
 
@@ -100,7 +100,7 @@ PACK pack '<落点>/<名>.html'
 DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-deck/<名>/shots" --pre-wiki
 ```
 
-`PACK` 把 `<img src="绝对路径">` 转成内嵌数据（退出码与警告的处理见 [`html.md`](html.md) 第五节）。`DECK check` 先按上面的预算做静态检查，再用 Chromium 逐页测内容是否被裁掉、是否压到页脚、图是否缩得太小，并逐页截图。
+`PACK` 把 `<img src="绝对路径">` 引用的本地 SVG 内联为 `<svg>`、位图转为 base64（退出码与警告的处理见 [`html.md`](html.md) 第五节）。`DECK check` 先按上面的预算做静态检查，再用 Chromium 逐页测内容是否被裁掉、是否压到页脚、图是否缩得太小，并逐页截图。
 
 | `DECK check` 退出码 | 含义 | 处理 |
 |---|---|---|
@@ -138,7 +138,8 @@ DECK check '<落点>/<名>.html' --shots "$TMPDIR/tech-doc-deck/<名>/shots" --p
 ## 修改已有简报
 
 - 改文字、加页、删页：直接编辑 `#stage` 里的 `<section>`，按 `WIKI build` → `PACK pack` → `DECK check` 重跑（不带 `--pre-wiki`）；旧简报还没有词条的，先按第五步补挂；加删页后按 `wiki.md` 第 7 步改 `pages` 的页号。跑过 `PACK pack` 的文件已被重新排版（缩进去掉、`<br>` 变 `<br/>`），先 `Read` 当前文本再定位，不按起稿时的写法去匹配。
-- 改图：按 [`html.md`](html.md) 第六节，把 `PACK extract` 的目标目录换成 `$TMPDIR/tech-doc-deck/<名>/figures`，取回源稿、改、重新渲染、换 `src`，再按 `WIKI build` → `PACK pack` → `DECK check` 重跑。
+- 改图：按 [`html.md`](html.md) 第六节，把 `PACK extract` 的目标目录换成 `$TMPDIR/tech-doc-deck/<名>/figures`，取回源稿并修改。重新渲染后把内联 `<svg>` 整段换回指向新图的 `<img>`。保留 `data-diagram` 和图注。位图更新 `src`。再按 `WIKI build` → `PACK pack` → `DECK check` 重跑。
+- 换风格：按 [`styles.md`](styles.md) 替换 `:root` 并更新 `<meta name="tech-doc-style">`。圆角变了重渲 SVG，含 Excalidraw 图时按新令牌重画，再按 `WIKI build` → `PACK pack` → `DECK check` 重跑。
 
 ## 参考文件
 

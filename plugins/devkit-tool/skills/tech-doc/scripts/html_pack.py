@@ -14,8 +14,8 @@
             描述 .json（顶层含九种布局键之一）→ <script ... class="diagram-src">。
         填充 <nav class="toc">；做离线自检。
         默认原地改写。
-    uv run html_pack.py assemble <part1.html> [<part2.html> ...] -o out.html --title 标题
-        多篇正文片段（只含正文标签，不含 <html>/<head>）按顺序拼进模板，篇间链接
+    uv run html_pack.py assemble <part1.html> [<part2.html> ...] -o out.html --title 标题 [--style <id>]
+        多篇正文片段或文档的 <main> 按顺序拼进模板，篇间链接
         `20-essence.html#某id` 改写成页内 `#某id`，再执行 pack。
     uv run html_pack.py extract <doc.html> <输出目录>
         把内嵌源稿还原成文件：svg-diagram 描述 → <名>.json，Excalidraw → <名>.excalidraw，
@@ -122,6 +122,15 @@ def diagram_spec(p: Path) -> dict | None:
     return None
 
 
+def unique_name(stem: str, used: set[str]) -> str:
+    name, n = stem, 2
+    while name in used:
+        name = f"{stem}-{n}"
+        n += 1
+    used.add(name)
+    return name
+
+
 def embed_source(soup: BeautifulSoup, img: Tag, kind: str, default_name: str, data) -> None:
     cls, attr, _ = SOURCES[kind]
     name = img.get(attr) or default_name
@@ -172,7 +181,7 @@ def check(soup: BeautifulSoup, raw: str, warnings: list[str]) -> None:
             raise Fail(f"模板占位符 {ph} 没有替换")
     hits = soup.select(".mermaid, code.language-mermaid, pre.mermaid")
     if hits:
-        raise Fail("含 mermaid 图，单文件 HTML 里渲染不了：改用 Excalidraw 出 PNG，或直接手写 <svg>。", 2)
+        raise Fail("含 mermaid 图，单文件 HTML 里渲染不了：改用 svg-diagram 出图，或直接手写 <svg>。", 2)
     ids: dict[str, int] = {}
     for t in soup.find_all(id=True):
         ids[t["id"]] = ids.get(t["id"], 0) + 1
@@ -245,6 +254,11 @@ def prepare_svgs(soup: BeautifulSoup) -> None:
 
 
 def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[str]) -> None:
+    # 显式 data-diagram / data-excalidraw 用于改图时替换旧稿。仅给自动命名的图分配新名字。
+    used = {tag["data-name"] for tag in soup.select("script[data-name]")}
+    for _, attr, _ in SOURCES.values():
+        used.update(tag[attr] for tag in soup.select(f"[{attr}]"))
+    names = {}
     for img in soup.find_all("img"):
         src = img.get("src") or ""
         if not src or src.startswith("data:"):
@@ -260,19 +274,22 @@ def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[st
             img = inline_image(img, p)
         else:
             img["src"] = encode_image(p, max_width)
+        if p not in names:
+            names[p] = img.get("data-diagram") or img.get("data-excalidraw") or unique_name(p.stem, used)
+        name = names[p]
         exc = p.with_suffix(".excalidraw")
         if exc.is_file():
             try:
                 data = json.loads(exc.read_text(encoding="utf-8"))
             except json.JSONDecodeError as e:
                 raise Fail(f"{exc} 不是合法 JSON：{e}")
-            embed_source(soup, img, "excalidraw", exc.stem, data)
+            embed_source(soup, img, "excalidraw", name, data)
         elif img.name == "svg" and img.find("metadata", id="diagram-spec"):
-            img.attrs.setdefault("data-diagram", p.stem)
+            img.attrs.setdefault("data-diagram", name)
         else:
             spec = diagram_spec(p)
             if spec is not None:
-                embed_source(soup, img, "diagram", p.stem, spec)
+                embed_source(soup, img, "diagram", name, spec)
     prepare_svgs(soup)
     fill_toc(soup)
 
@@ -307,27 +324,63 @@ def cmd_pack(a) -> int:
 
 
 def cmd_assemble(a) -> int:
+    from doc_styles import STYLE_IDS
+
     parts = [p.resolve() for p in a.parts]
     for p in parts:
         if not p.is_file():
             raise Fail(f"输入不存在：{p}")
+    used_ids = set()
+    part_ids = {p: unique_name(f"part-{p.stem}", used_ids) for p in parts}
     names = {p.name: p for p in parts}
-    body = []
-    for p in parts:
+
+    body, sources = [], []
+    style = a.style
+    used = set()
+    for index, p in enumerate(parts):
         frag = BeautifulSoup(p.read_text(encoding="utf-8"), "html.parser")
-        inner = frag.body or frag
+        if index == 0 and not style:
+            meta = frag.select_one('meta[name="tech-doc-style"]')
+            style = (meta.get("content") if meta else None) or STYLE_IDS[0]
+            if style not in STYLE_IDS:
+                raise Fail(f"{p} 的风格 id 无效：{style}。用 --style 指定合篇风格。")
+        for meta in frag.select('meta[name="tech-doc-style"]'):
+            meta.decompose()
+        inner = frag.main or frag.body or frag
+        # 已打包的文档把图源放在 main 外。重命名时一并更新本篇的引用。
+        for cls, attr, _ in SOURCES.values():
+            renamed = {}
+            for script in frag.select(f"script.{cls}[data-name]"):
+                old = script["data-name"]
+                script["data-name"] = renamed[old] = unique_name(old, used)
+                sources.append(script.extract())
+            for image in inner.select(f"[{attr}]"):
+                old = image[attr]
+                if old not in renamed:
+                    renamed[old] = unique_name(old, used)
+                image[attr] = renamed[old]
+        for mask in inner.select('mask[id^="diagram-"]'):
+            old = mask["id"]
+            mask["id"] = f"part-{index}-{old}"
+            for shape in inner.find_all(mask=f"url(#{old})"):
+                shape["mask"] = f'url(#{mask["id"]})'
         for a_tag in inner.find_all("a", href=True):
             href = a_tag["href"]
             path_part, _, frag_id = href.partition("#")
             if path_part and Path(unquote(path_part)).name in names and not is_remote(href):
-                a_tag["href"] = f"#{frag_id}" if frag_id else f"#part-{Path(path_part).stem}"
+                target = local_path(path_part, p.parent)
+                if target not in part_ids:
+                    target = names[Path(unquote(path_part)).name]
+                a_tag["href"] = f"#{frag_id or part_ids[target]}"
         # 片段里的相对图片路径按片段所在目录解析，先转成绝对路径
         for img in inner.find_all("img", src=True):
             s = img["src"]
             if not s.startswith("data:") and not is_remote(s):
                 img["src"] = local_path(s, p.parent).as_uri()
-        body.append(f'<section class="part" id="part-{p.stem}">\n{inner.decode_contents()}\n</section>')
-    soup = BeautifulSoup(template_html(a.title, "\n".join(body)), "html.parser")
+        body.append(f'<section class="part" id="{part_ids[p]}">\n{inner.decode_contents()}\n</section>')
+    soup = BeautifulSoup(template_html(a.title, "\n".join(body), style), "html.parser")
+    for source in sources:
+        soup.body.append(source)
     warnings: list[str] = []
     pack_soup(soup, a.output.resolve().parent, a.max_width, warnings)
     return write_out(soup, a.output.resolve(), warnings)
@@ -376,6 +429,7 @@ def main() -> int:
     p = sub.add_parser("assemble"); p.add_argument("parts", nargs="+", type=Path)
     p.add_argument("-o", "--output", type=Path, required=True); p.add_argument("--title", required=True)
     p.add_argument("--max-width", type=int, default=2000)
+    add_style_argument(p, inherit=True)
     p = sub.add_parser("extract"); p.add_argument("doc", type=Path); p.add_argument("outdir", type=Path)
     a = ap.parse_args()
     try:

@@ -50,7 +50,7 @@ doc.md 第四步的六条照用。图注写在图前：`<p class="caption-lead">
 
 **Excalidraw（用户点名或要求可拖拽白板时）**
 
-按目标页面令牌生成 `.excalidraw`，与同名 PNG 一起放进临时目录。正文用 `<img>` 引 PNG 并写 `alt`。`pack` 将 PNG 转为 data URI，将白板源稿保存到 `script.excalidraw-src`。位图默认最大宽度为 2000 像素，可用 `--max-width` 调整。
+按目标页面令牌生成 `.excalidraw`，与同名 PNG 一起放进临时目录。正文用 `<img>` 引 PNG 并写 `alt`。`pack` 将 PNG 转为 base64 data URI，将白板源稿保存到 `script.excalidraw-src`。位图默认最大宽度为 2000 像素，可用 `--max-width` 调整。
 
 **手写 SVG（只用于简单图：≤5 个方框、一条时间轴、几根柱子）**
 - 直接写 `<figure><svg viewBox="0 0 宽 高" role="img" aria-label="图注">…</svg></figure>`，不经过文件。
@@ -66,7 +66,7 @@ doc.md 第四步的六条照用。图注写在图前：`<p class="caption-lead">
 PACK pack '<落点>/<名>.html'
 ```
 
-原地改写。成功输出一行：文件大小、内嵌图片张数、svg-diagram 描述份数、Excalidraw 源稿份数、警告条数。
+原地改写：本地 SVG 内联为 `<svg>`，位图转为 base64。成功输出一行：文件大小、内嵌图片张数、svg-diagram 描述份数、Excalidraw 源稿份数、警告条数。
 
 | 退出码 | 含义 | 处理 |
 |---|---|---|
@@ -87,13 +87,16 @@ PACK pack '<落点>/<名>.html'
 - 改图时先运行 `PACK extract '<名>.html' "$TMPDIR/tech-doc/<名>/figures"`，取回 `<名>.json` 或 `<名>.excalidraw`。
 - 按第四节修改源稿并重新渲染。将对应的 `<svg data-diagram="图名">…</svg>` 整段换成 `<img data-diagram="图名" src="新图.svg" alt="图注">`。白板图更新 `img[data-excalidraw]` 的 `src`，指向新 PNG。
 - 再执行 `pack`，更新图和同名内嵌源稿。
+- 换风格：按 [`styles.md`](styles.md) 替换 `:root` 并更新 `<meta name="tech-doc-style">`。圆角变了重渲 SVG，含 Excalidraw 图时按新令牌重画再 `pack`。
 
 ## 七、多篇合成一个 HTML
 
 多个子代理并行写各篇时，每篇写成**正文片段**文件 `<篇号>-<篇位>.html`：只含 `<h1>` 起的正文标签，不含 `<html>` `<head>` `<body>`。片段里的 `id` 全组唯一，建议以篇号开头（`20-core`）。篇间链接写 `<a href="20-essence.html#20-core">`，图照第四节写绝对路径或相对片段文件的路径。
 
 ```bash
-PACK assemble 10-guide.html 20-essence.html ... -o '<落点>/<名>.html' --title '<标题>'
+PACK assemble 10-guide.html 20-essence.html ... -o '<落点>/<名>.html' --title '<标题>' --style '<id>'
 ```
+
+`--style` 优先于第一篇的 `<meta name="tech-doc-style" content="<id>">`。两者都没有时用 `modern-minimalist`。只写正文片段时在每次合篇命令里传同一个风格 id。输入完整文档时取 `<main>` 的内容和内嵌图源。
 
 按命令行顺序拼进模板，每篇包成 `<section class="part" id="part-<文件名>">`，篇间链接改成页内跳转，再执行一遍 `pack`（第五节的退出码与警告同样适用）。

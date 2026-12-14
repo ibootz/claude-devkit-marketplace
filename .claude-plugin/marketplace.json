@@ -54,8 +54,8 @@
       "name": "devkit-tool",
       "source": "./plugins/devkit-tool",
       "category": "Development",
-      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、技术文档与简报、新事物认知与为我所用等 13 技能",
-      "version": "8.4.0"
+      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、技术文档与简报、新事物认知与为我所用",
+      "version": "8.5.0"
     },
     {
       "name": "devkit-discipline",
@@ -97,7 +97,7 @@
       "source": "./plugins/devkit-readable",
       "category": "Productivity",
       "description": "AI 输出更易读 - 可点击路径、自足引用、洞察框；画图四技能，出图前先定图型",
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     {
       "name": "devkit-session-auto-title",

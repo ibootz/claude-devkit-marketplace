@@ -116,12 +116,12 @@ when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个
 
 ## 收尾
 
-交付格式是 HTML 时，第 6 步回填完盲区之后再合成，保证 HTML 是最终版：
+交付格式是 HTML 时，第 6 步回填完盲区后再合成。把事实底稿里的风格 id 记入 `run-log.md`。每次合篇都传这个 id。省略 `--style` 时沿用第一篇的 `tech-doc-style` 元数据。首篇没有该项时用 `modern-minimalist`。
 
 ```bash
 uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py' assemble \
   10-*.html 20-*.html 30-*.html 40-*.html 50-*.html 70-*.html \
-  -o '../<新事物名>.html' --title '<新事物名>'
+  -o '../<新事物名>.html' --title '<新事物名>' --style '<id>'
 ```
 
 在产物目录里跑；先 `ls` 核对，列表里只写实际存在的文件（合篇、没出教程时去掉对应项，zsh 下匹配不到的通配会让整条命令报错），顺序就是读者的阅读顺序。`run-log.md`、`00-sources.md`、`01-fact-base.md`、`checkpoint.md` 是过程记录，不进 HTML。退出码与警告的处理见 `references/html.md` 第五节「打包与检查」，处理到警告为 0 条。

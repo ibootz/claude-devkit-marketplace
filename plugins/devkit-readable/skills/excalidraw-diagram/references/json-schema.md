@@ -27,8 +27,8 @@ All elements share these:
 | `fillStyle` | string | "solid", "hachure", "cross-hatch" |
 | `strokeWidth` | number | 1, 2, or 4 |
 | `strokeStyle` | string | "solid", "dashed", "dotted" |
-| `roughness` | number | 0 (smooth: mac default, mono, clean, brutal), 1 (hand-drawn), 2 (rough, unused) |
-| `opacity` | number | 0-100; 100 everywhere except mac shadow copies (7) |
+| `roughness` | number | 默认用 0。手绘线条用 1。 |
+| `opacity` | number | 统一用 100。 |
 | `seed` | number | Random seed for roughness |
 
 ## Text-Specific Properties
@@ -38,7 +38,7 @@ All elements share these:
 | `text` | The display text |
 | `originalText` | Same as text |
 | `fontSize` | Size in pixels (16-20 recommended) |
-| `fontFamily` | 6 = Nunito (mac style, the default); 3 = Cascadia monospace (mono style, and code / JSON evidence in every style); 5 = Excalifont (hand-drawn style); 2 = Helvetica (clean, brutal styles) |
+| `fontFamily` | 默认用 2（Helvetica）。等宽文字和代码用 3（Cascadia）。手写体用 5（Excalifont）。衬线体优先匹配可用的内置字体。 |
 | `textAlign` | "left", "center", "right" |
 | `verticalAlign` | "top", "middle", "bottom" |
 | `containerId` | ID of parent shape |

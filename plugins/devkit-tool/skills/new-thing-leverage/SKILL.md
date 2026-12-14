@@ -67,7 +67,7 @@ when_to_use: |
 
 - 每篇都有：2～3 条可选路径（每条写做法、代价、风险、能否回退）、推荐及理由、待对齐清单（问谁、问什么、为什么非问不可）、事前验尸、下一步。
 - 每条依据带来源标签与出处，标签沿用认知产物的四种：【资料】【公开】【推断】【空白】；使用者访谈里说的，出处写「访谈 第 n 轮」。
-- 画图规则同 `new-thing-understand` 的「画图」一节：默认 svg-diagram（点名 Excalidraw 才用 Excalidraw），写篇的子代理自己画、看 PNG、核对修改时间；主会话最后逐张看图。图的配色沿用事实底稿的图规约。
+- 画图规则同 `new-thing-understand` 的「画图」一节：默认 svg-diagram（点名 Excalidraw 才用 Excalidraw），写篇的子代理自己画图。渲染后查看 SVG 或 PNG。核对文件修改时间晚于本次渲染开始。主会话最后逐张看图。图的配色沿用事实底稿的图规约。
 
 **完成判据**：每篇的五个部分齐全；每条路径的代价与能否回退都有；待对齐清单每项写了问谁。
 
@@ -75,7 +75,7 @@ when_to_use: |
 
 1. 对照 `new-thing-understand` 的 `references/articles.md` 末尾的 Merrill 五原则检查表核对，重点是「问题中心」（方案回到访谈里的进步陈述）与「整合」（落到使用者的系统上）。
 2. 方案与访谈摘要的约束清单逐条对照：每条约束要么被某条路径满足，要么写明哪条路径违反了它。
-3. 交付格式是 HTML 时，在产物目录里重跑 new-thing-understand「收尾」那条 `html_pack.py assemble` 命令，文件列表在 `70-*.html` 之后追加实际出了的 `81-adopt.html`、`82-join.html`；`80-interview.md` 是过程记录，不进 HTML。
+3. 交付格式是 HTML 时，在产物目录里重跑 new-thing-understand「收尾」那条 `html_pack.py assemble` 命令。用 `--style <id>` 传入 `run-log.md` 记录的风格。记录缺失时先读原成品的 `tech-doc-style` 元数据。未指定时沿用首篇元数据或缺省风格。文件列表在 `70-*.html` 之后追加实际出了的 `81-adopt.html`、`82-join.html`；`80-interview.md` 是过程记录，不进 HTML。
 4. 告诉使用者：交付格式是 HTML 时只给那一个 HTML 文件；各篇一句话提要、推荐路径、待对齐清单最关键的 3 项、建议的下一步（通常是带着待对齐清单去找对应的人，或用 grilling 拷问推荐路径）。
 
 ## 参考文件

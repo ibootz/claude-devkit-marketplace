@@ -113,6 +113,11 @@ def check_static(soup: BeautifulSoup, raw: str, rep: Report) -> tuple[list[Tag],
         rep.warn(None, f"正文 {len(mains)} 页，超过 {kind} 类建议的 {limit} 页：把不影响结论的页挪进附页（class=\"appendix\"）")
 
     for i, sl in enumerate(slides, 1):
+        # 仅静态检查忽略图内文字。浏览器测量仍加载原文件。
+        if sl.find("svg"):
+            sl = copy.copy(sl)
+            for svg in sl.select("svg"):
+                svg.decompose()
         if "TODO:" in sl.get_text():
             rep.fail(i, "还有 TODO: 占位没填")
         k = slide_kind(sl)
@@ -195,6 +200,12 @@ MEASURE_JS = r"""
       if (b > maxB) { maxB = b; who = c.tagName.toLowerCase() + (c.classList.length ? '.' + c.classList[0] : ''); }
     }
     if (maxB > limit) o.footer = {px: Math.round(maxB - limit), who, hasSrc: !!src};
+    s.querySelectorAll('svg').forEach(svg => {
+      const width = svg.viewBox.baseVal.width;
+      if (svg.ownerSVGElement || !width) return;
+      o.imgs.push({ratio: svg.getBoundingClientRect().width / width,
+                   alt: svg.getAttribute('aria-label') || svg.querySelector('title')?.textContent || ''});
+    });
     s.querySelectorAll('img').forEach(im => {
       if (!im.complete || !im.naturalWidth) { o.imgs.push({broken: true, alt: im.alt || ''}); return; }
       o.imgs.push({ratio: im.getBoundingClientRect().width / im.naturalWidth, alt: im.alt || ''});
@@ -214,7 +225,7 @@ def check_wiki(slides: list[Tag], rep: Report, pre_wiki: bool) -> int:
 
     提示文案写全路径与下一步命令：上下文被压缩后，这条输出就是唯一还在的提醒。
     """
-    per = [(i, slide_kind(sl), len(sl.select("[data-auto]"))) for i, sl in enumerate(slides, 1)]
+    per = [(i, slide_kind(sl), len(sl.select("[data-auto]:not(svg, svg *)"))) for i, sl in enumerate(slides, 1)]
     total = sum(n for _, _, n in per)
     if total == 0:
         if not pre_wiki:

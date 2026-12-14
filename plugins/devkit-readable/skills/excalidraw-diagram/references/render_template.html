@@ -25,7 +25,7 @@
         const appState = data.appState || {};
         const files = data.files || {};
 
-        // Force white background in appState
+        // Fall back to white when viewBackgroundColor is unset
         appState.viewBackgroundColor = appState.viewBackgroundColor || "#ffffff";
         appState.exportWithDarkMode = false;
 

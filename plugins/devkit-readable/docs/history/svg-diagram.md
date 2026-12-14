@@ -1,6 +1,6 @@
 # devkit-svg-diagram — SVG 图解
 
-> **历史文档**：这是插件 `devkit-svg-diagram` 并入 `devkit-readable` 1.0.0（2026-12-10）前的 README，原样保留作设计记录。现行行为、开关与命名以 [`devkit-readable` 的 README](../../README.md) 为准；文中的旧插件名、旧 skill 命名空间（如 `devkit-tool:show-me`）与落盘写 `vscode://` 链接等旧规则均已失效。
+> **历史文档**：这是插件 `devkit-svg-diagram` 并入 `devkit-readable` 1.0.0（2026-12-10）前的 README，保留作设计记录。现行行为、开关与命名以 [`devkit-readable` 的 README](../../README.md) 为准；文中的旧插件名、旧 skill 命名空间（如 `devkit-tool:show-me`）与落盘写 `vscode://` 链接等旧规则均已失效。
 
 让 AI 画架构图、流程图、时序图时只写一份简短的 JSON 描述，由脚本按固定主题排版、渲染成 SVG，再转出 PNG。
 
@@ -9,7 +9,7 @@
 
 图 1 说的是：默认 `mac` 主题下，一份约 40 行的 JSON 描述渲染出的分层架构图——四个灰色分区、按颜色区分角色的卡片、底部图例。
 
-![Mac 扁平主题的分层架构图](../../gallery/layers-mac.svg)
+> 下文引用的旧主题示例图、字体许可和主题配置文件已删除，见提交 fcc5c19 之前的版本。
 
 
 ## 什么时候触发
@@ -25,15 +25,15 @@
 
 | 要表达 | 布局 | 例子 |
 |---|---|---|
-| 系统分几层、每层有哪些部件 | 分层（`zones`） | [分层架构图](../../gallery/layers-mac.svg) |
-| 步骤、分支、状态和它们之间的流转 | 网格（`nodes` + `edges`） | [流程图](../../gallery/flow-mac.svg) |
-| 谁按什么顺序调用谁 | 时序（`participants` + `messages`） | [时序图](../../gallery/sequence-mac.svg) |
-| 层级关系：组织架构、模块拆分 | 树（`tree`） | [组织架构树](../../gallery/tree-mac.svg) |
-| 哪个角色做流程里的哪一步：跨团队流程、审批 | 泳道（`lanes` + `steps`） | [审批泳道图](../../gallery/lanes-mac.svg) |
-| 任务、里程碑、依赖随时间排开：排期、发版计划 | 甘特（`tasks`） | [发版甘特图](../../gallery/tasks-mac.svg) |
-| 表、字段与基数关系：数据模型 | ER（`entities` + `relations`） | [数据模型 ER 图](../../gallery/entities-mac.svg) |
-| 按两个维度给事项归类：优先级、投入产出 | 四象限（`matrix`） | [优先级四象限](../../gallery/matrix-mac.svg) |
-| 以上都不合适时的兜底 | 自由坐标（`canvas`，逐个元素给 x / y / 宽高） | [自由坐标图](../../gallery/canvas-mac.svg) |
+| 系统分几层、每层有哪些部件 | 分层（`zones`） | 分层架构图 |
+| 步骤、分支、状态和它们之间的流转 | 网格（`nodes` + `edges`） | 流程图 |
+| 谁按什么顺序调用谁 | 时序（`participants` + `messages`） | 时序图 |
+| 层级关系：组织架构、模块拆分 | 树（`tree`） | 组织架构树 |
+| 哪个角色做流程里的哪一步：跨团队流程、审批 | 泳道（`lanes` + `steps`） | 审批泳道图 |
+| 任务、里程碑、依赖随时间排开：排期、发版计划 | 甘特（`tasks`） | 发版甘特图 |
+| 表、字段与基数关系：数据模型 | ER（`entities` + `relations`） | 数据模型 ER 图 |
+| 按两个维度给事项归类：优先级、投入产出 | 四象限（`matrix`） | 优先级四象限 |
+| 以上都不合适时的兜底 | 自由坐标（`canvas`，逐个元素给 x / y / 宽高） | 自由坐标图 |
 
 自由坐标同样只能按角色取主题配色，描述里写颜色会被检查报出。
 
@@ -44,21 +44,21 @@
 
 同一份描述换主题不用改内容，命令行加 `--theme <名字>` 即可。
 
-| 主题 | 样子 | 示例 |
-|---|---|---|
-| `mac`（默认） | 浅灰分区、淡色卡片、细描边、卡片底边下一道淡灰投影、圆体字（英文 Nunito，与 Excalidraw 的 Normal 字体同款；中文用系统苹方 / 微软雅黑） | [看图](../../gallery/layers-mac.svg) |
-| `brutal` | 新野兽派：饱和色块、粗黑描边、黑色硬投影 | [看图](../../gallery/layers-brutal.svg) |
-| `swiss` | 瑞士 / 包豪斯：蓝黄红黑色块、直角、粗黑分隔线、无阴影 | [看图](../../gallery/layers-swiss.svg) |
-| `isometric` | 伪等轴测：`mac` 配色与字体，卡片右下多一个同色系侧面 | [看图](../../gallery/layers-isometric.svg) |
-| `sketchnote` | 手绘速写笔记：米白纸底，描边、箭头都是手绘抖动线，手写字体（英文 Excalifont、中文小赖，与 Excalidraw 手绘体同款），分区标题带荧光笔底色 | [看图](../../gallery/layers-sketchnote.svg) |
-| `ligne` | 黑白线稿加一种蓝色强调：十个角色靠灰度与线型（粗细、虚线、点线）区分，黑白打印也分得清 | [看图](../../gallery/lanes-ligne.svg) |
-| `dark` | 深色扁平：近黑底、深色调卡片、中间调描边，无渐变、无发光，字体同 `mac` | [看图](../../gallery/lanes-dark.svg) |
+| 主题 | 样子 |
+|---|---|
+| `mac`（默认） | 浅灰分区、淡色卡片、细描边、卡片底边下一道淡灰投影、圆体字（英文 Nunito，与 Excalidraw 的 Normal 字体同款；中文用系统苹方 / 微软雅黑） |
+| `brutal` | 新野兽派：饱和色块、粗黑描边、黑色硬投影 |
+| `swiss` | 瑞士 / 包豪斯：蓝黄红黑色块、直角、粗黑分隔线、无阴影 |
+| `isometric` | 伪等轴测：`mac` 配色与字体，卡片右下多一个同色系侧面 |
+| `sketchnote` | 手绘速写笔记：米白纸底，描边、箭头都是手绘抖动线，手写字体（英文 Excalifont、中文小赖，与 Excalidraw 手绘体同款），分区标题带荧光笔底色 |
+| `ligne` | 黑白线稿加一种蓝色强调：十个角色靠灰度与线型（粗细、虚线、点线）区分，黑白打印也分得清 |
+| `dark` | 深色扁平：近黑底、深色调卡片、中间调描边，无渐变、无发光，字体同 `mac` |
 
 所有主题的文字与底色对比度都达到 WCAG 4.5:1；`ligne`、`dark` 的描边与连线对画布和分区底色也都在 3:1 以上。
 字体随插件内置在 `skills/svg-diagram/assets/fonts/`（约 2 MB，不联网下载）：Nunito（英文圆体，正文用）、Cascadia（等宽，代码块用）、Excalifont（英文手写）、小赖（中文手写，裁到 GB 2312 的 7000 来个常用字）。
 `to_png.py` 转图时只把图里用到的字抽出来嵌进 SVG（每张图多 7～35 KB），所以 SVG 发给谁、在哪台电脑上打开都一样。
-GB 2312 以外的生僻字落到系统字体（楷体、苹方 / 微软雅黑）。Nunito 不带中文字形，`mac`、`isometric`、`dark` 里的中文由系统苹方 / 微软雅黑显示；Nunito 的大写 I 与小写 l 长得一样，标识符易认错时放进代码块（Cascadia）。四款字体均为 SIL OFL 1.1 许可，许可原文与出处见 [`LICENSE-OFL.txt`](../../skills/svg-diagram/assets/fonts/LICENSE-OFL.txt)。
-主题定义集中在 [`skills/svg-diagram/themes/themes.json`](../../skills/svg-diagram/themes/themes.json)，加一个主题只需加一个对象，不改代码，做法见 [`references/themes.md`](../../skills/svg-diagram/references/themes.md)。
+GB 2312 以外的生僻字落到系统字体（楷体、苹方 / 微软雅黑）。Nunito 不带中文字形，`mac`、`isometric`、`dark` 里的中文由系统苹方 / 微软雅黑显示；Nunito 的大写 I 与小写 l 长得一样，标识符易认错时放进代码块（Cascadia）。四款字体均为 SIL OFL 1.1 许可，许可原文与出处见 `LICENSE-OFL.txt`。
+主题定义集中在 `skills/svg-diagram/themes/themes.json`，加一个主题只需加一个对象，不改代码，做法见 `references/themes.md`。
 
 
 ## 自带的检查

@@ -92,13 +92,16 @@ Templates use `roughness: 0` and sans-serif `fontFamily: 2`. Match fonts and rou
 ```
 
 ## Rectangle
+
+按角色基础色替换示例中的 `--primary`。在 sRGB 中计算混色，写入具体色值。中性矩形填充用 `--card`。中性描边用 `--border`。`--radius` 为 0 时将 `roundness` 设为 `null`。其余矩形用下方的圆角设置。
+
 ```json
 {
   "type": "rectangle",
   "id": "elem1",
   "x": 100, "y": 100, "width": 180, "height": 90,
-  "strokeColor": "<--primary>",
-  "backgroundColor": "<--card>",
+  "strokeColor": "<混合 --primary 48% 与 --card 52%>",
+  "backgroundColor": "<混合 --primary 12% 与 --card 88%>",
   "fillStyle": "solid",
   "strokeWidth": 1,
   "strokeStyle": "solid",

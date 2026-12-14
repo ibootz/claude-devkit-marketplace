@@ -68,3 +68,7 @@ S01 做不到让十个 role 彼此可区分时就放弃这套。role 是卡片�
 
 上文的决定不变，只是这些 skill 换了所在插件。2026-12-10 插件精简时，`show-me`、`diagram-types` 两个 skill 从 `devkit-tool` 移出，`devkit-svg-diagram`、`devkit-excalidraw-diagram` 两个插件整体并入新插件 `devkit-readable`；「背景」表里的 skill 名与「决定」里的风格目录链接已按新位置改写，其余文字保持 2026-11-22 原样。
 同批还给 `svg-diagram` / `excalidraw-diagram` 加了一道画图闸：本会话没调过 `diagram-types` 时，出图调用会被拦下，详见 `plugins/devkit-readable/README.md` 的「画图闸」一节。
+
+## 2026-12-13 更新
+
+本记录中的主题选择、内置色板与主题文件约定已由 devkit-readable 2.0.0 的页面令牌方案替代。图的配色和字体跟随页面令牌，圆角在渲染时确定。图型选择与布局的决定继续适用。

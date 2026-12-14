@@ -1,10 +1,10 @@
 # DevKit-Tool
 
-**版本**: 8.4.0
+**版本**: 8.5.0
 **作者**: zhangq
 **许可证**: MIT
 
-工具技能套件（原 `devkit-core`），当前聚焦 12 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、技术文档与简报（动笔前先问前置问题）、看懂新事物并接进自己的系统、多模型协作与 Claude Code 自身运维辅助工具。
+工具技能套件（原 `devkit-core`），当前聚焦 12 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、技术文档与简报（按场景必问或自定）、看懂新事物并接进自己的系统、多模型协作与 Claude Code 自身运维辅助工具。
 
 ---
 
@@ -14,9 +14,17 @@
 
 ---
 
+## 8.5.0 合篇保留风格，简报支持内联词条图
+
+`html_pack.py assemble` 可用 `--style <id>` 指定风格，省略时沿用首篇的风格。同名图源自动编号。词条弹窗可显示和放大内联 SVG，删除源文件后仍可重建。简报检查计入 SVG 缩放，正文预算和挂词排除图内文字。修正卡片、标签、按钮的对比度和深色简报留白。旧稿换风格前先迁移模板与图稿。
+
+## 8.4.0 文档与简报内置 10 套风格
+
+`html_pack.py new` 和 `deck.py new` 支持 `--style <id>`。可选风格见[风格表](skills/tech-doc/references/styles.md)。
+
 ## 8.2.0 文档与图共用设计令牌
 
-`tech-doc` 的文档和简报默认采用现代极简。内置 10 套风格，见 [`skills/tech-doc/references/styles.md`](skills/tech-doc/references/styles.md)。起稿时用 `new --style <id>` 选用风格。打包时本地 SVG 会内联，颜色和字体跟随页面，图源可用 `html_pack.py extract` 取回。修改圆角后需要重新渲染图稿。Markdown 继续引用 SVG 或 PNG 文件。
+`tech-doc` 的文档和简报默认采用现代极简。打包时本地 SVG 会内联，颜色和字体跟随页面，图源可用 `html_pack.py extract` 取回。修改圆角后需要重新渲染图稿。Markdown 继续引用 SVG 或 PNG 文件。
 
 ## 8.1.0：tech-doc 前置问题分两档，临时文档不再打断
 
@@ -318,9 +326,9 @@
 
 - `claude-session-launch` — 再起一个 Claude Code 会话干活时的两条路与选型判据：`claude --bg`（被 `claude agents` 托管，有 8 位短 id、`attach` / `logs` / `stop`）对上 osascript 弹 iTerm2 tab（普通 TTY 进程，Claude Code 侧零管控入口）。**选型要害是「托管」而不是「顺手」**。默认启动命令带 `--allow-dangerously-skip-permissions`（等同常见别名 `cy`，只让 bypass 可切换、不直接开启）；`-n` 给的名字就是 `claude agents` 面板里显示的名字与 `SendMessage` 寻址键，起会话时就按 `<分片依据>-<任务短语>` 起名。后台会话在 git 仓里会被放进基于主分支的 worktree、干完不自动合回，所以改仓库文件的活要在初始 prompt 末尾追加收尾段（提交 → `ExitWorktree {"action":"keep"}` 回主仓 → 合回主分支 → 推送 → 删 worktree 与临时分支，冲突或被拒即停）。教训一条（6.33.3 起写进 skill）：会话还在 worktree 里时，harness 拒绝一切用 `git -C` 指向主仓的命令，6.33.x 旧模板因此在合回这一步必然失败；`ExitWorktree` 的工具描述要求只在用户要求时调用，所以收尾段里要写明这是授权的主动调用。含四个实测坑：`claude logs <id>` 是满屏 ANSI 的 TTY 快照、不能贴给人也不能喂下游（结构化只走 `claude agents --json`）；判前后台看 `kind`（取值 `background` / `interactive`）而**不是** `type` / `mode`（那两个键根本不存在，拿它们判会静默走错分支），且 8 位 `id` 只有后台会话才有、所以 `attach` / `logs` / `stop` 对前台会话不可用；AppleScript 应用名是 `iTerm` 不是 `iTerm2`（`pgrep -l iTerm2` 查不到进程，不能据此判断 iTerm 没在跑）；osascript 新建 tab 的 cwd 继承 iTerm 默认目录而非发起目录、且**不报错**——所以显式 `cd /abs/path &&` 是默认做法不是可选项。另明确划界：派活给已存在的会话走 `ListAgents` + `SendMessage`，要会话接手本会话上下文（含新起一个来接手）先按本 skill 的「交接：让新会话接手本会话的活」写交接文档（6.34.0 起由 `handoff-to` 并入），本会话内并行干活走 `Agent` 子代理，本地测试服务走 Bash 的 `run_in_background`，三者都不该用起会话代替。
 - `show-me`、`diagram-types` 两个 skill 已移入 `devkit-readable`（见「7.0.0」一节），原说明保存在该插件的 `docs/history/show-me-and-diagram-types.md`。
-- `tech-doc` — 写给人读的文档与简报，6.30.0 新增，8.0.0 并入 `tech-doc-lite`。动笔前先问八道前置问题（读者是人还是 AI、用途、技术与否、熟悉度、读完要做什么、交付格式、有人讲还是自己看、阅读时间），按答案走完整文档（md 或单文件 HTML，五步：判类型、套骨架、写正文、配图、自检，见 `references/doc.md`）或简报（16:9 单文件 HTML 幻灯片，一页一个结论，逐页预算与溢出检查、词条悬停，见 `references/deck.md`），或先完整版再压成简报。九类文档骨架在 `references/doc-types.md`，每条写作规则的来源在 `references/sources.md`。
+- `tech-doc` — 写给人读的文档与简报，6.30.0 新增，8.0.0 并入 `tech-doc-lite`。正式交付物动笔前问八道前置问题。临时文档、改写或需求明确时用自定档。HTML 内置 10 套风格，配图跟随页面令牌。按答案走完整文档（md 或单文件 HTML，五步：判类型、套骨架、写正文、配图、自检，见 `references/doc.md`）或简报（16:9 单文件 HTML 幻灯片，一页一个结论，逐页预算与溢出检查、词条悬停，见 `references/deck.md`），或先完整版再压成简报。九类文档骨架在 `references/doc-types.md`，每条写作规则的来源在 `references/sources.md`。
 - `tech-doc-lite` — 已于 8.0.0 并入 `tech-doc`（简报流程见其 `references/deck.md`）。
-- `new-thing-understand` — 看懂一个新事物：开工一次问齐（资料、使用者背景、进步陈述、落点、档位），资料清点与冲突预检、自查一手来源（四种来源标签），主会话写事实底稿后由子代理并行写导读、本质、机制、坐标、融会贯通并自己画 Excalidraw 图，主会话回看后做一次检验检查点（讲给人听或答机制题，先答后馈，盲区回填）。6.38.0 新增。
+- `new-thing-understand` — 看懂一个新事物：开工一次问齐（资料、使用者背景、进步陈述、落点、档位），资料清点与冲突预检、自查一手来源（四种来源标签），主会话写事实底稿后由子代理并行写导读、本质、机制、坐标、融会贯通并默认用 `svg-diagram` 配图，主会话回看后做一次检验检查点（讲给人听或答机制题，先答后馈，盲区回填）。6.38.0 新增。
 - `new-thing-leverage` — 把看懂的新事物接进使用者自己的系统：先接上认知产物（缺就调 `new-thing-understand` 补最小集），按 10 项模板做萃取访谈，再按目的出纳入、融入方案文章，每篇止于方案级（2～3 条路径、推荐、事前验尸、待对齐清单）。6.38.0 新增。
 - `commit-push` — 提交推送一步做完，不反问「要不要提交推送」：调用即当轮授权。普通仓走 commit → `git pull --rebase` → push（先提交再变基的原因：`git pull --rebase` 拒绝带未暂存变更运行）；worktree 里只提交、`--no-ff` 合回主分支、清理 worktree 与临时分支、不推远端；`.gitmodules` 存在时转介 `cascade-pull` / `cascade-push`；改的是 Claude Code 插件源（仓根有 marketplace.json 且改动在 `plugins/**`）时收尾刷缓存：先升版本号（CLI 判新比 version，不升则 update 恒 no-op）、push 后走两层刷新并提示用户运行 `/reload-plugins`。
 - `orphan-process-cleaner`
@@ -362,7 +370,11 @@ plugins/devkit-tool/
 │   ├── codegraph-hint.js   # 纯注入（双挂 UserPromptSubmit + SubagentStart）：已建图仓才输出两行 codegraph 引导
 │   └── tests/codegraph-hint-gating.sh    # gating 回归用例（18 条，判据两侧都覆盖）
 ├── tests/
-│   └── probe-refresh-url-criterion.test.py  # url 源判据回归（27 条，纯离线不发请求）
+│   ├── probe-refresh-url-criterion.test.py  # url 源判据回归（27 条，纯离线不发请求）
+│   ├── tech-doc-deck-wiki.test.py           # 简报词条判定回归（离线）
+│   ├── tech-doc-pack.test.py                # 词条图打包、简报预算、合篇与图源往返回归（离线）
+│   ├── tech-doc-style.test.py               # tech-doc 10 套风格令牌、对比度与 new 命令回归
+│   └── tech-doc-wiki.test.py                # wiki.py 挂链接与取原文判据回归（离线）
 └── skills/
     ├── cascade-pull/       # 带 submodule 的仓库同步拉取（只处理直接声明的一层）
     │   └── scripts/        # diagnose-sync.sh / sync-to-gitlink.sh / preview-gitlink-bump.sh

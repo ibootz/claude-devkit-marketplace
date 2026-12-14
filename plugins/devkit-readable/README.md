@@ -1,6 +1,6 @@
 # devkit-readable — 让 AI 的输出更容易读
 
-**版本**：2.0.0
+**版本**：2.1.0
 **作者**：zhangq
 **许可证**：MIT（`skills/excalidraw-diagram` 移植自上游 MIT 项目，见 [历史 · excalidraw-diagram](docs/history/excalidraw-diagram.md#许可)）
 

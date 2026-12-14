@@ -6,7 +6,10 @@
   var pop=document.getElementById('wiki-pop'), body=document.getElementById('wbody');
   var back=document.getElementById('wback'), path=document.getElementById('wpath');
   if(!pop) return;
-  var figs={}; [].forEach.call(document.querySelectorAll('#wiki-figs img'),function(i){figs[i.getAttribute('data-fig')]=i.getAttribute('src');});
+  var figs=new Map();
+  document.querySelectorAll('#wiki-figs > :is(img,svg)[data-fig]').forEach(function(i){
+    figs.set(i.getAttribute('data-fig'),i);
+  });
   var hist=[];
   function art(k){ return document.querySelector('#wiki-store article[data-id="'+k+'"]'); }
 
@@ -66,7 +69,19 @@
     var k=hist[hist.length-1], a=art(k);
     body.innerHTML=a?a.innerHTML:'<p>词条 '+k+' 缺失</p>';
     [].forEach.call(body.querySelectorAll('figure.wf'),function(f){
-      var im=document.createElement('img'); im.src=figs[f.getAttribute('data-fig')]||''; im.alt=f.textContent;
+      var source=figs.get(f.getAttribute('data-fig'));
+      if(!source) return;
+      var im=source.cloneNode(true);
+      // 弹窗里的遮罩只引用克隆图内的定义。
+      if(im.localName==='svg'){
+        im.querySelectorAll('mask[id]').forEach(function(mask){
+          var ref='url(#'+mask.id+')';
+          mask.id='wiki-pop-'+mask.id;
+          im.querySelectorAll('[mask]').forEach(function(el){
+            if(el.getAttribute('mask')===ref) el.setAttribute('mask','url(#'+mask.id+')');
+          });
+        });
+      }
       im.onclick=function(){ f.classList.toggle('big'); };
       f.appendChild(im);
     });

@@ -2,7 +2,7 @@
 
 **编制说明：** 2026-10-25 编制，随 `devkit-excalidraw-diagram` 1.4.0 分发；2026-11-21 随 1.8.0 改为 Mac 色板，图片由 PNG 换成内嵌源场景的 SVG；2026-12-10 随该插件并入 `devkit-readable` 1.0.0。
 全部图由本插件的渲染链路生成（Excalidraw 0.18 `exportToSvg` + 无头 Chromium），业务统一用虚构电商「青禾商城」。
-图片统一用 **Mac 色板加等宽字体**（不带 mac 风格的投影），方框多为直角，只当记号与版式的参照；出图时的风格按 [SKILL.md · Styles](../../SKILL.md#styles)（各风格的参数与选用条件）选。
+图库的 Mac 色板和等宽字体只作样例。参考图中的记号与版式。出图时按 [页面令牌取色和选字体](../../SKILL.md#colors-and-fonts-from-document-tokens)。
 思维导图、事件风暴和第 11 节数据图表靠颜色区分类别，保留了原来的分类色。
 读者假定：懂开发，没用过 Excalidraw 或只拿它画过草图。
 
@@ -763,7 +763,7 @@
 6. **图标质量取决于社区素材库。**
    - AWS 库 `narhari-motivaras` 只有 4 个图标，06 号图改用 `childishgirl/aws-architecture-icons`。
    - 这些库的图标默认是排线填充，要转成实心；K8s 库缺 StatefulSet 图标。
-7. **等宽字体的代价（本图库与 mac 风格共有）。**
+7. **等宽字体的代价（本图库样例及选用等宽字体的图共有）。**
    - 中文字距偏大，框要比估算的留宽；O 与 0 难分。
    - Cascadia 字体会把代码里的 `->` 连写成 →、`<=` 连写成 ≤（语义不变）。
 

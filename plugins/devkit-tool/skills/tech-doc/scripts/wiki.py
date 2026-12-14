@@ -25,7 +25,7 @@ wiki.json 结构：
       "aliases": {"词面": "词条id"},               # 全局补充别名（词条 title/aliases 之外）
       "pages":   {"3": {"词面": "词条id", "某词": null}},   # 按页指定；null = 该页不挂这个词面
       "links":   [{"prefix": "docs/", "url": "https://git.example.com/g/r/blob/<rev>/docs/{path}#L{line}"}],
-      "figs":    {"flow": {"src": "/abs/figures/flow.svg", "caption": "审批流程"}},
+      "figs":    {"flow": {"src": "/abs/figures/flow.svg", "caption": "审批流程"}},  # 用 svg-diagram --inline --tokens <简报 HTML> 渲染
       "entries": [{"id": "", "title": "", "aliases": [], "summary": "", "related": [], "figs": ["flow"],
                    "quotes": [{"src": "docs/x.md", "line": 12, "text": ""}]}]
     }
@@ -41,6 +41,7 @@ import html
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -246,7 +247,7 @@ def wrap_page(sec: str, terms: dict[str, str]) -> tuple[str, set[str]]:
 
 
 def page_text(sec: str) -> str:
-    return html.unescape(re.sub(r"<[^>]+>", "", NOTES.sub("", sec)))
+    return html.unescape(re.sub(r"<[^>]+>", "", NOTES.sub("", Figures(sec).hide())))
 
 
 def _comments(s: str) -> list[tuple[int, int]]:
@@ -290,21 +291,72 @@ def embedded(s: str) -> dict | None:
     return json.loads(m.group(1).replace("<\\/", "</")) if m else None
 
 
-def old_fig_tags(s: str) -> dict[str, str]:
-    """上次注入的整个 <img> 标签：PACK 之后它带着内嵌数据与源稿名（data-diagram 等）。"""
-    m = re.search(r'<div\b[^>]*id="wiki-figs".*?</div>', s, re.S)
-    out = {}
-    for tag in re.findall(r"<img\b[^>]*>", m.group(0) if m else ""):
-        k = re.search(r'data-fig="([^"]+)"', tag)
-        if k:
-            out[k.group(1)] = tag
-    return out
+class Figures(HTMLParser):
+    """记录最外层 SVG 的原文位置，保留嵌套图、属性大小写和源稿名。"""
+
+    def __init__(self, source: str):
+        super().__init__()
+        self.source = source
+        self.lines = [0] + [m.end() for m in re.finditer(r"\n", source)]
+        self.depth = 0
+        self.svgs = []
+        self.gallery = {}
+        self.in_gallery = False
+        self.marker = "<!--wiki-svg-"
+        while self.marker in source:
+            self.marker += "_"
+        self.feed(source)
+        self.close()
+
+    def position(self):
+        line, col = self.getpos()
+        return self.lines[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        if not self.depth and tag == "div" and dict(attrs).get("id") == "wiki-figs":
+            self.in_gallery = True
+        if not self.depth and tag == "img" and self.in_gallery:
+            if key := dict(attrs).get("data-fig"):
+                self.gallery[key] = self.get_starttag_text()
+        if tag == "svg":
+            if not self.depth:
+                self.start = self.position()
+                self.key = dict(attrs).get("data-fig") if self.in_gallery else None
+            self.depth += 1
+
+    def handle_endtag(self, tag):
+        if tag == "div" and not self.depth:
+            self.in_gallery = False
+        if tag == "svg" and self.depth:
+            self.depth -= 1
+            if not self.depth:
+                end = self.source.index(">", self.position()) + 1
+                self.svgs.append((self.start, end))
+                if self.key:
+                    self.gallery[self.key] = self.source[self.start:end]
+
+    def hide(self):
+        """用注释占住图的位置，挂词、校验、统计和审阅都只看正文。"""
+        parts, last = [], 0
+        for i, (start, end) in enumerate(self.svgs):
+            parts.extend((self.source[last:start], f"{self.marker}{i}-->"))
+            last = end
+        return "".join(parts) + self.source[last:]
+
+    def restore(self, text):
+        def original(match):
+            start, end = self.svgs[int(match[1])]
+            return self.source[start:end]
+        return re.sub(re.escape(self.marker) + r"(\d+)-->", original, text)
 
 
 def fig_tag(k: str, v: dict, old: dict[str, str]) -> str:
     """源文件在就用源文件（改过的图才生效），不在才沿用上次打包进来的那张。"""
     if Path(v["src"]).is_file():
-        return (f'<img data-fig="{html.escape(k)}" src="{html.escape(v["src"])}" '
+        # 重渲染时沿用打包名，保证替换同一份图源。
+        name = re.search(r'\b(data-diagram|data-excalidraw)="[^"]+"', old.get(k, "").partition(">")[0])
+        attr = name[0] + " " if name else ""
+        return (f'<img {attr}data-fig="{html.escape(k)}" src="{html.escape(v["src"])}" '
                 f'alt="{html.escape(v.get("caption", k))}">')
     if k in old:
         return old[k]
@@ -343,8 +395,8 @@ def validate(data: dict, by: dict, pages: list[str]) -> tuple[list[str], list[st
 
 
 def build(s: str, data: dict) -> tuple[str, dict]:
-    oldfigs = old_fig_tags(s)
-    s = strip_injected(s)
+    drawings = Figures(s)
+    s = strip_injected(drawings.hide())
     by: dict = {}
     for it in data.get("entries", []):
         if it["id"] in by:
@@ -372,7 +424,7 @@ def build(s: str, data: dict) -> tuple[str, dict]:
                 warns.append(f"pages 第 {i} 页「{k}」一处都没挂上：词面跨了标签、只在 h1 或超链接里，"
                              "或被更长的词面先匹配走了")
     region = "".join(new_pages)
-    figs = "".join(fig_tag(k, v, oldfigs) for k, v in data.get("figs", {}).items())
+    figs = "".join(fig_tag(k, v, drawings.gallery) for k, v in data.get("figs", {}).items())
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     store = (
         BODY_BEGIN
@@ -389,7 +441,7 @@ def build(s: str, data: dict) -> tuple[str, dict]:
     used = set(re.findall(r'class="wk" data-k="([^"]+)" data-auto', region))
     stats = {"entries": len(by), "linked_entries": len(used), "links": region.count("data-auto"),
              "unused": sorted(set(by) - used), "warns": warns}
-    return s, stats
+    return drawings.restore(s), stats
 
 
 # ---------- 审阅材料 ----------
@@ -402,6 +454,7 @@ WK_RE = re.compile(r'<span\b[^>]*class="wk"[^>]*data-k="([^"]+)"[^>]*>(.*?)</spa
 
 
 def review(s: str, out: Path) -> int:
+    s = Figures(s).hide()
     a, b = split_deck(s)
     data = embedded(s) or {"entries": []}
     out.mkdir(parents=True, exist_ok=True)

@@ -36,7 +36,7 @@ doc.md 第四步的展开：选什么图、每张图怎么检查、全篇怎么�
 
 ## 三、全篇统一
 
-同一角色在全篇用相同的令牌、图例和线型。按 [svg-diagram 的角色映射](../../../../devkit-readable/skills/svg-diagram/references/tokens.md#role-mapping) 给卡片填 `role`。有页面时取页面令牌，否则用 `svg-diagram/tokens/default.json`。
+同一角色在全篇用相同的令牌、图例和线型。给卡片填 `role`。查 `devkit-readable:svg-diagram` 技能目录下 `references/tokens.md` 的角色映射一节。有页面时取页面令牌，否则用 `svg-diagram/tokens/default.json`。
 
 Markdown 退回 Mermaid 时，按缺省令牌填具体值。下面的节点取 `--card` 和 `--card-foreground`，描边取对应角色的基础色，外部服务另加虚线。
 

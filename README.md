@@ -87,7 +87,7 @@ AI 工作纪律注入 + 拦截：`UserPromptSubmit` 每轮注入主会话、`Sub
 
 - **文件链接与章节引用**（每轮与每个子代理启动时注入）：对话正文里提到本机文件就写成可点击链接，链接形态按宿主自动选；引用别处章节要带标题原文、20 字提要与引用关系；落盘 md 一律写相对路径。开关 `CLICKABLE_PATHS=off`、`READABLE_CITATIONS=off`
 - **洞察框**（会话开始时注入）：本轮真做了非平凡技术判断、且门道是本代码库特有的，多给一个 ★ Insight 框；不规定句长与段落形态，可与任意文风插件同开。开关 `DEVKIT_INSIGHT=0`
-- **四个画图技能**：`show-me` 挑最小够用的视图并定落点；`diagram-types` 从数百种图型里挑最贴切的一种；`svg-diagram` 是默认出图工具（JSON 描述按主题渲染成 SVG 与 PNG，九种布局、七套主题）；`excalidraw-diagram` 在点名 Excalidraw 或要可拖拽白板时出 `.excalidraw` 图
+- **四个画图技能**：`show-me` 挑最小够用的视图并定落点；`diagram-types` 从数百种图型里挑最贴切的一种；`svg-diagram` 是默认出图工具（支持九种布局，按页面令牌把 JSON 描述渲染成 SVG 或 PNG）；`excalidraw-diagram` 在点名 Excalidraw 或要可拖拽白板时出 `.excalidraw` 图
 - **画图闸**：调 `svg-diagram` / `excalidraw-diagram` 前，本会话没调过 `diagram-types`、且 `args` 不以「图型已定：」开头时拦下。开关 `DEVKIT_DIAGRAM_GATE=off`
 - `skills/excalidraw-diagram` 移植自上游 MIT 项目；各部分合并前的设计记录在插件的 `docs/history/`。开关、依赖与安装步骤见 [插件 README](plugins/devkit-readable/README.md)
 

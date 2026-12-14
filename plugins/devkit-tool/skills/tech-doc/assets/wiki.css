@@ -2,36 +2,36 @@
    每处出现都挂，所以平时只留一条淡虚线，悬停时才加深并弹出悬浮卡。 */
 .wk{color:inherit;border-bottom:1px dotted color-mix(in srgb,var(--primary,#2f6feb) 45%,transparent);cursor:help;text-decoration:none}
 .wk:hover,.wk:focus{border-bottom-color:var(--primary,#2f6feb);background:color-mix(in srgb,var(--primary,#2f6feb) 8%,transparent);outline:none}
-#wiki-tip{position:fixed;z-index:9998;max-width:min(380px,90vw);background:var(--card,#fff);color:var(--card-foreground,#1f2328);border:1px solid var(--border,#d0d7de);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:10px 14px;font-size:14px;line-height:1.6;cursor:pointer}
+#wiki-tip{position:fixed;z-index:9998;max-width:min(380px,90vw);background:var(--card,#fff);color:var(--card-foreground,#1f2328);border:1px solid var(--border,#d0d7de);border-radius:var(--radius,10px);box-shadow:0 8px 28px color-mix(in srgb,var(--foreground,#000) 18%,transparent);padding:10px 14px;font-size:14px;line-height:1.6;cursor:pointer}
 #wiki-tip[hidden]{display:none}
 #wiki-tip .wttl{font-weight:600;font-size:15px;margin-bottom:2px}
 #wiki-tip .wtsum{color:var(--card-foreground,#424a53)}
-#wiki-tip .wtq{margin-top:6px;padding:4px 10px;border-left:3px solid var(--primary,#2f6feb);background:var(--muted,#f6f8fa);border-radius:0 6px 6px 0;font-size:13px;color:var(--card-foreground,#424a53)}
-#wiki-tip .wtsrc{display:block;font-size:11.5px;color:var(--muted-foreground,#6e7781);margin-top:2px}
+#wiki-tip .wtq{margin-top:6px;padding:4px 10px;border-left:3px solid var(--primary,#2f6feb);background:color-mix(in srgb,var(--border,#f6f8fa) 24%,var(--card,#f6f8fa));border-radius:0 var(--radius,6px) var(--radius,6px) 0;font-size:13px;color:var(--card-foreground,#424a53)}
+#wiki-tip .wtsrc{display:block;font-size:11.5px;color:var(--card-foreground,#6e7781);margin-top:2px}
 #wiki-tip .wtmore{margin-top:6px;font-size:12px;color:var(--primary,#2f6feb)}
-#wiki-tip .wtag,#wbody .wtag{display:inline-block;font-size:11px;padding:0 6px;margin-right:6px;border-radius:4px;background:color-mix(in srgb,var(--chart-4,#fff8c5) 12%,var(--card,#fff8c5));color:var(--card-foreground,#7d4e00);border:1px solid var(--chart-4,#eac54f);vertical-align:1px}
+#wiki-tip .wtag,#wbody .wtag{display:inline-block;font-size:11px;padding:0 6px;margin-right:6px;border-radius:var(--radius,4px);background:color-mix(in srgb,var(--chart-4,#fff8c5) 12%,var(--card,#fff8c5));color:var(--card-foreground,#7d4e00);border:1px solid var(--chart-4,#eac54f);vertical-align:1px}
 #wiki-tip .wtag.ok,#wbody .wtag.ok{background:color-mix(in srgb,var(--chart-3,#dafbe1) 12%,var(--card,#dafbe1));color:var(--card-foreground,#116329);border-color:var(--chart-3,#4ac26b)}
-#wiki-pop{position:fixed;inset:0;z-index:9999;background:rgba(20,24,32,.45);display:flex;align-items:center;justify-content:center}
+#wiki-pop{position:fixed;inset:0;z-index:9999;background:color-mix(in srgb,var(--foreground,#141820) 45%,transparent);display:flex;align-items:center;justify-content:center}
 #wiki-pop[hidden]{display:none}
-#wiki-pop .wbox{background:var(--card,#fff);color:var(--card-foreground,#1f2328);width:min(980px,94vw);max-height:90vh;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;font-size:15px;line-height:1.7}
-#wiki-pop .wbar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border,#e5e7eb);font-size:13px;color:var(--muted-foreground,#57606a)}
-#wiki-pop .wbar button{border:1px solid var(--border,#d0d7de);background:var(--muted,#f6f8fa);color:var(--foreground,ButtonText);border-radius:6px;padding:3px 10px;cursor:pointer;font-size:13px}
+#wiki-pop .wbox{background:var(--card,#fff);color:var(--card-foreground,#1f2328);width:min(980px,94vw);max-height:90vh;border-radius:var(--radius,12px);box-shadow:0 20px 60px color-mix(in srgb,var(--foreground,#000) 30%,transparent);display:flex;flex-direction:column;font-size:15px;line-height:1.7}
+#wiki-pop .wbar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border,#e5e7eb);font-size:13px;color:var(--card-foreground,#57606a)}
+#wiki-pop .wbar button{border:1px solid var(--border,#d0d7de);background:color-mix(in srgb,var(--border,#f6f8fa) 24%,var(--card,#f6f8fa));color:var(--card-foreground,ButtonText);border-radius:var(--radius,6px);padding:3px 10px;cursor:pointer;font-size:13px}
 #wiki-pop .wbar button[disabled]{opacity:.4;cursor:default}
 #wpath{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #wbody{overflow:auto;padding:14px 22px 22px}
 #wbody h3{margin:4px 0 6px;font-size:22px}
-#wbody .wsum{color:var(--muted-foreground,#57606a);margin:0 0 12px}
-#wbody blockquote.wq{margin:10px 0;padding:8px 14px;border-left:4px solid var(--primary,#2f6feb);background:var(--muted,#f6f8fa);border-radius:0 6px 6px 0}
+#wbody .wsum{color:var(--card-foreground,#57606a);margin:0 0 12px}
+#wbody blockquote.wq{margin:10px 0;padding:8px 14px;border-left:4px solid var(--primary,#2f6feb);background:color-mix(in srgb,var(--border,#f6f8fa) 24%,var(--card,#f6f8fa));border-radius:0 var(--radius,6px) var(--radius,6px) 0}
 #wbody blockquote.wq p{margin:0}
 #wbody table.wq{border-collapse:collapse;width:100%;font-size:13.5px}
 #wbody table.wq td{border:1px solid var(--border,#d8dee4);padding:4px 6px;vertical-align:top;background:var(--card,#fff)}
-#wbody cite{display:block;margin-top:4px;font-style:normal;font-size:12px;color:var(--muted-foreground,#57606a)}
-#wbody cite a{color:var(--primary,#2f6feb)}
+#wbody cite{display:block;margin-top:4px;font-style:normal;font-size:12px;color:var(--card-foreground,#57606a)}
+#wbody cite a{color:var(--card-foreground,#2f6feb)}
 #wbody figure.wf{margin:10px 0 14px;text-align:center}
-#wbody figure.wf img{max-width:100%;height:auto;border:1px solid var(--border,#eaeef2);border-radius:8px;cursor:zoom-in}
-#wbody figure.wf.big img{max-width:none;cursor:zoom-out}
-#wbody figure.wf figcaption{font-size:12px;color:var(--muted-foreground,#57606a);margin-bottom:4px}
+#wbody figure.wf > :is(img,svg){max-width:100%;height:auto;border:1px solid var(--border,#eaeef2);border-radius:var(--radius,8px);cursor:zoom-in}
+#wbody figure.wf.big > :is(img,svg){max-width:none;cursor:zoom-out}
+#wbody figure.wf figcaption{font-size:12px;color:var(--card-foreground,#57606a);margin-bottom:4px}
 #wbody .wrel{margin-top:14px;padding-top:10px;border-top:1px dashed var(--border,#d0d7de);font-size:14px}
-#wbody .wnone{color:var(--chart-4,#9a6700)}
-#wbody code{background:var(--muted,#eff1f3);padding:0 4px;border-radius:4px;font-size:90%}
+#wbody .wnone{color:var(--card-foreground,#9a6700)}
+#wbody code{background:color-mix(in srgb,var(--border,#eff1f3) 24%,var(--card,#eff1f3));padding:0 4px;border-radius:var(--radius,4px);font-family:var(--font-mono,monospace);font-size:90%}
 @media print{#wiki-pop,#wiki-tip{display:none!important}.wk{border:0}}

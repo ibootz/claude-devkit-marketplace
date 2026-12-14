@@ -20,9 +20,6 @@ from render import (Box, ROUND_SHAPES, header_box, zone_title_boxes, column_widt
                     ellipse_segs, esc, line_seg, node_metrics, rect_segs, role_style, route, seg_hits_box, text_w,
                     top_offset, wrap, _dist, _lerp, _towards)
 
-COLOR_KEYS = ("fill", "stroke", "color", "colour", "background", "bg", "text_color", "border")
-COLOR_RE = re.compile(r"^(#[0-9a-fA-F]{3,8}|rgba?\(|hsla?\()")
-
 
 def _f(v):
     return f"{v:.1f}"
@@ -42,16 +39,6 @@ def _overlap(a: Box, b: Box, pad=0.0) -> bool:
 
 def _inside(a: Box, outer: Box) -> bool:
     return a.x >= outer.x and a.y >= outer.y and a.r <= outer.r and a.b <= outer.b
-
-
-def _color_lint(items, what, findings):
-    """Colors come from roles. A literal color in the spec would break document token inheritance, so it is reported."""
-    for it in items:
-        if not isinstance(it, dict):
-            continue
-        for k, v in it.items():
-            if k in COLOR_KEYS or (isinstance(v, str) and COLOR_RE.match(v.strip())):
-                findings.append(f"{what} {it.get('id', '?')!r}: {k!r} sets a color; colors come from the token configuration, use 'role' instead")
 
 
 class Links:
@@ -682,8 +669,6 @@ def layout_canvas(spec, th, findings):
     els = c.get("elements") or []
     W, H = c.get("width"), c.get("height")
     ox, oy = L["canvas_pad"], top_offset(spec, th)
-    _color_lint(els, "element", findings)
-    _color_lint(spec.get("edges") or [], "edge", findings)
     boxes, zboxes, lines, sized = {}, [], [], []
     for el in els:
         shape = el.get("shape", "card")

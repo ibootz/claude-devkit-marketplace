@@ -55,7 +55,7 @@
 | `SKILL.md` Styles 表、Text Rules、Quality Checklist 第 17 条；`references/element-templates.md`；`references/json-schema.md` 的 `roughness`、`fontFamily` 行；`references/design-guide.md` 第 4.5 条 | 1.10.0：Mac 扁平的正文字体由 Cascadia 等宽（`fontFamily: 3`）改为 Nunito 圆体（`fontFamily: 6`），配色、投影不变；原「圆体」风格并入 Mac 扁平，新增「等宽」风格（Mac 扁平 + Cascadia 正文），点名「等宽」「工程风」才用；代码 / JSON 片段仍用等宽 | 2026-11-26 用户嫌等宽字体丑，要与 svg-diagram 1.3.0 一起换成 Excalidraw 的圆体 |
 | `references/pyproject.toml`、`.gitignore`、上游 `README.md` | 未移植 | 依赖已内联进脚本；安装说明并入本文件 |
 
-改配色：编辑 `skills/excalidraw-diagram/references/color-palette.md`，所有图跟着变。
+旧色板 `skills/excalidraw-diagram/references/color-palette.md` 已删除，见提交 fcc5c19 之前的版本。
 
 
 ## 风格（1.8.0 起五种）

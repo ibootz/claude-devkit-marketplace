@@ -62,6 +62,107 @@ def oklab(color):
             0.0259040371*l + 0.7827717662*m - 0.8086757660*s)
 
 
+def resolve(expr, values):
+    """解析模板与渲染器使用的 var 和两色 sRGB 混合，回退色不参与计算。"""
+    expr = re.sub(r"var\(--([\w-]+)[^)]*\)", lambda m: values[m[1]], expr)
+    if expr.startswith("#"):
+        return expr
+    match = re.fullmatch(r"color-mix\(in srgb,\s*(#\w+) (\d+)%,\s*(#\w+)\)", expr)
+    assert match, expr
+    a, percent, b = match.groups()
+    p = int(percent) / 100
+    return "#" + "".join(f"{round(int(a[i:i+2], 16)*p + int(b[i:i+2], 16)*(1-p)):02x}"
+                         for i in (1, 3, 5))
+
+
+def rules(template):
+    css = (ASSETS / template).read_text(encoding="utf-8").split("</style>")[0]
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    css = re.sub(r"@media print\s*\{(?:[^{}]|\{[^{}]*\})*\}", "", css)
+    result = {}
+    for selector, props in re.findall(r"([^{}]+)\{([^{}]+)\}", css):
+        result.setdefault(selector.strip(), {}).update(
+            x.strip().split(":", 1) for x in props.split(";") if ":" in x)
+    return result
+
+
+DECK = rules("deck-template.html")
+DOC = rules("doc-template.html")
+sys.path.insert(0, str(SKILL.parents[2] / "devkit-readable/skills/svg-diagram/scripts"))
+import render
+
+
+def components(name, values):
+    texts, strokes = {}, {}
+
+    def ratio(label, fg, bg, stroke=False):
+        target = strokes if stroke else texts
+        target[label] = contrast(resolve(fg, values), resolve(bg, values))
+
+    for selector in ("#nav button", "#nav button:hover", ".tbd", ".tag", ".cover .kicker",
+                     ".crumb span", ".crumb span.done", ".crumb span.on", ".quote", "table.t th",
+                     ".card.rec::before", ".tag.blue", ".tag.green", ".tag.rose", ".tag.amber", ".tag.violet"):
+        rule = DECK[selector]
+        ratio(selector, rule["color"], rule["background"])
+    ratio("待定描边", DECK[".tbd"]["border"].split(" solid ")[1], DECK[".tbd"]["background"], True)
+    for selector in (".card", ".card.blue", ".card.green", ".card.rose", ".card.amber",
+                     ".card.violet", ".card.rec"):
+        bg = DECK[selector]["background"]
+        for item in (".card p,.card li", ".card .foot", ".card .idx", ".hl", ".hl.green", ".hl.amber", ".hl.rose"):
+            ratio(selector + item, DECK[item]["color"], bg)
+        border = DECK[selector].get("border-color") or DECK[selector]["border"].split(" solid ")[1]
+        ratio(selector, border, bg, True)
+    for selector in (".kpi .num", ".kpi.green .num", ".kpi.amber .num", ".kpi.rose .num",
+                     ".kpi.violet .num", ".kpi .label"):
+        ratio(selector, DECK[selector]["color"], DECK[".kpi"]["background"])
+    for selector in (".steps li", ".steps li.on", ".steps li.warn", ".steps li.bad"):
+        ratio(selector, DECK[".steps li span"]["color"], DECK[selector]["background"])
+    for selector in (".ask h3", ".ask li"):
+        ratio(selector, DECK[selector]["color"], DECK[".ask"]["background"])
+    ratio("封面链接", DECK["a"]["color"], DECK[".slide"]["background"])
+    for selector in ("code", ".tag"):
+        ratio(selector, DOC[selector]["color"], DOC[selector]["background"])
+
+    config = render.drawing_config({"--" + k: v for k, v in values.items()})
+    for role, style in config["roles"].items():
+        for label in ("text", "desc"):
+            ratio(role + label, style[label], style["fill"])
+        for bg in (style["fill"], "var(--background)", "var(--muted)"):
+            ratio(role + bg, style["stroke"], bg, True)
+    # 瑞士风格锁定了相同的主色和警示色。成图的三种描边仍须逐对可辨。
+    roles = ("primary", "ai", "warn")
+    for x, y in combinations(roles, 2):
+        a, b = (values[render.ROLE_TOKENS[k][2:]] for k in (x, y))
+        if name == "swiss-modernism-2-0" and (x, y) == ("primary", "warn"):
+            assert a == b == "#e30613" and config["roles"]["warn"]["dash"]
+        else:
+            assert math.dist(oklab(a), oklab(b)) >= 0.08, (name, x, y, a, b)
+        a, b = (resolve(config["roles"][k]["stroke"], values) for k in (x, y))
+        assert math.dist(oklab(a), oklab(b)) >= 0.08, (name, x, y, a, b)
+    for ratios, limit in ((texts, 4.5), (strokes, 3)):
+        for label, value in ratios.items():
+            if value < limit:
+                check(name + " " + label, round(value, 3), f"≥ {limit}")
+    print(f"    组件最小对比度  文字 {min(texts.values()):.3f}  描边 {min(strokes.values()):.3f}")
+
+
+def check_css():
+    for name in ("doc-template.html", "deck-template.html", "wiki.css"):
+        css = (ASSETS / name).read_text(encoding="utf-8")
+        if name.endswith(".html"):
+            css = css.split("<style>")[1].split("</style>")[0]
+        css = ROOT.sub("", css)
+        assert set(re.findall(r"var\(--([\w-]+)", css)) <= set(TOKENS)
+        bare = re.sub(r"var\([^)]+\)", "", css)
+        assert not re.search(r"#[0-9a-fA-F]{3,8}\b|(?:rgb|hsl)a?\(", bare), name
+        if name == "wiki.css":
+            assert "var(--muted," not in css and "var(--muted)" not in css
+            assert all("var(--radius," in r for r in re.findall(r"border-radius:([^;}]+)", css))
+    assert DECK["#nav button:hover"]["color"] == "var(--accent-foreground)"
+    for selector, prop in (("html.deck,html.deck body", "background"), ("html.deck .slide", "box-shadow")):
+        assert "color-mix(" in DECK[selector][prop]
+
+
 def check_styles():
     table = (SKILL / "references/styles.md").read_text(encoding="utf-8")
     ids = re.findall(r"^\| `([\w-]+)` \|", table, re.M)
@@ -87,6 +188,7 @@ def check_styles():
         ok = min(text) >= 4.5 and min(charts) >= 3 and distance >= 0.08
         print(f"  {'PASS' if ok else 'FAIL'}  {name:25}", " ".join(f"{x:.3f}" for x in text + charts),
               f"| {distance:.4f}")
+        components(name, values)
         if not ok:
             FAILED.append(name)
     return ids
@@ -98,7 +200,7 @@ def check_new(script, template, ids):
     check("模板与现代极简逐字一致", default, root(STYLES / "modern-minimalist.css"))
     with tempfile.TemporaryDirectory() as tmp:
         cmd = [sys.executable, str(SKILL / "scripts" / script), "new"]
-        for name in (None, "terminal-cli-mobile", "unknown"):
+        for name in (None, *ids, "unknown"):
             path = Path(tmp) / f"{name}.html"
             args = ["--style", name] if name else []
             run = subprocess.run([*cmd, str(path), "--title", "测试", *args], capture_output=True, text=True)
@@ -107,9 +209,18 @@ def check_new(script, template, ids):
                       run.returncode != 0 and all(s in run.stderr for s in ids) and not path.exists(), True)
             else:
                 expected = root(STYLES / f"{name}.css") if name else default
+                meta = f'<meta name="tech-doc-style" content="{name}">'
+                raw = path.read_text(encoding="utf-8")
+                if name and name != "modern-minimalist":
+                    assert meta in raw
+                else:
+                    assert "tech-doc-style" not in raw
+                    if name:
+                        assert raw == (Path(tmp) / "None.html").read_text(encoding="utf-8")
                 check(name or "缺省", root(path) if run.returncode == 0 else run.stderr, expected)
 
 
+check_css()
 style_ids = check_styles()
 check_new("html_pack.py", "doc-template.html", style_ids)
 check_new("deck.py", "deck-template.html", style_ids)

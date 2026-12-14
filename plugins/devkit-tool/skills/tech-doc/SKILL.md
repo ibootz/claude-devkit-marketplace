@@ -1,13 +1,13 @@
 ---
 name: tech-doc
-description: "写给人读的文档与简报：正式交付物动笔前先问一组前置问题（读者是人还是 AI、技术与否、用途、格式、阅读时间等；临时文档与改写由 AI 自定），按答案出完整文档（md 或单文件 HTML）或 HTML 幻灯片简报，判类型、套骨架、配图、交付前自检。新写、大改、评审给人读的文档前调用；写给 AI 的 skill / CLAUDE.md 走 writing-for-agents。"
+description: "写给人读的文档与简报：正式交付物动笔前先问一组前置问题（读者是人还是 AI、技术与否、用途、格式、阅读时间等；临时文档与改写由 AI 自定），按答案出完整文档（md 或单文件 HTML）或 HTML 幻灯片简报，判类型、套骨架、配图、交付前自检。HTML 文档与简报内置 10 套风格。配图跟随页面令牌。新写、大改、评审给人读的文档前调用；写给 AI 的 skill / CLAUDE.md 走 writing-for-agents。"
 when_to_use: "触发词：写文档 / 出报告 / 写方案 / 写需求 / 写复盘 / 写 README / 改文档 / 评审文档 / 简报 / 简版 / 汇报版 / 讲稿 / 做成 PPT / 给领导汇报 / 一页看懂 / 写成单个 HTML。devkit-discipline 判定 md 受众含人时点名调用。"
 ---
 
 # 写给人读的文档：先问前置问题，再按答案写
 
 本 skill 产出两种东西：**完整文档**（md 或单文件 HTML，读者自己读懂全部论证）与**简报**（16:9 的单文件 HTML 幻灯片，一页一个结论，讲给或递给听众）。
-写哪一种、给谁看、写多长，都由动笔前的**前置问题**定。每次调用都先问，问完再动笔。
+写哪一种、给谁看、写多长，都由动笔前的**前置问题**定。动笔前先按第零步判定必问或自定。
 
 单张图怎么画、放哪交给 `devkit-readable:show-me`，默认成品图（架构、流程、时序、状态）交给 `devkit-readable:svg-diagram`，点名要 Excalidraw 才交给 `devkit-readable:excalidraw-diagram`（装了 `devkit-readable` 时）；写给 AI 的文档归 `writing-for-agents`。
 
@@ -97,7 +97,7 @@ when_to_use: "触发词：写文档 / 出报告 / 写方案 / 写需求 / 写复
 
 - [`references/doc.md`](references/doc.md)：完整文档的五步流程与评审、改写已有文档。
 - [`references/doc-types.md`](references/doc-types.md)：九类文档的骨架与写法原则。
-- [`references/figures.md`](references/figures.md)：选图、每张图的检查细则、统一配色。
+- [`references/figures.md`](references/figures.md)：选图、每张图的检查细则、全篇统一。
 - [`references/html.md`](references/html.md)：单文件 HTML 的起稿、标签写法、配图内嵌、打包检查、修改与多篇合成。
 - [`references/deck.md`](references/deck.md)：简报的六步流程与修改已有简报。
 - [`references/styles.md`](references/styles.md) 列出 HTML 文档与简报共用的 10 套风格和选用规则。

@@ -4,7 +4,13 @@
 2. 用户点名风格或给出描述（如「深色」「终端风」「瑞士风」）时，选最贴近的一套，并在回复里写明用了哪套。
 3. 同一批交付的完整版和简报用同一套风格。
 
-起稿时给 `new` 传 `--style <id>`，已起稿的文件把 `:root` 整块替换为 `assets/styles/<id>.css` 的内容。
+起稿时给 `new` 传 `--style <id>`。合篇时给 `assemble` 传同一个 id。
+
+已有稿件先看 `:root`。
+
+- 新版稿含 `--background`、`--card`、`--card-foreground` 等 20 个令牌。用 `assets/styles/<id>.css` 中的 `:root` 整块替换原令牌。在 `<head>` 中添加或更新 `<meta name="tech-doc-style" content="<id>">`。
+- 8.2.0 前的旧稿使用 `--bg`、`--fg` 或 `--ink`、`--paper` 等变量。先用 `PACK extract` 取回图源。把正文或幻灯片迁到新版模板。把旧图稿改为按角色取色，再按目标风格渲染。用指向新 SVG 的 `<img>` 替换旧的 base64 图。简报用原词条库重跑 `WIKI build`。最后运行 `PACK pack`。
+- `--radius` 改变时，按新页面令牌重新渲染 SVG。Excalidraw 图存的是具体色值，换风格后要按新令牌重画再 `pack`。换图和打包步骤见 [修改已有 HTML](html.md#六修改已有-html) 与 [修改已有简报](deck.md#修改已有简报)。
 
 风格只换配色、字体和圆角，版式沿用 tech-doc 模板。表里的「观感」描述的是各风格的整页样例，其中的版式元素（章节号、硬阴影、便签等）不会出现在成品里，向用户说明所选风格时只讲配色与字体。
 

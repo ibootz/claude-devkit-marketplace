@@ -3,7 +3,7 @@
 
 Usage:
     python3 render.py spec.json -o out.svg            # render; lint findings go to stderr
-    python3 render.py spec.json -o out.svg --tokens page.html
+    python3 render.py spec.json -o out.svg [--inline] [--tokens page.html]
     python3 render.py --extract out.svg               # print the spec embedded in a rendered SVG
 
 Exit codes: 0 ok, 1 bad input, 2 rendered but lint found problems (read stderr, fix the spec, re-run).
@@ -90,15 +90,17 @@ def drawing_config(values):
 
     radius = radius_px(values["--radius"])
     card, fg, muted = var("card"), var("foreground"), var("muted-foreground")
+    ink = var("card-foreground")
     roles = {}
     for role, token in ROLE_TOKENS.items():
         base = var(token[2:])
         neutral = role in ("plain", "external")
+        weight = 55 if role == "warn" else 85
         roles[role] = {
             "fill": card if neutral else f"color-mix(in srgb, {base} 12%, {card})",
-            "stroke": base if neutral else f"color-mix(in srgb, {base} 48%, {card})",
-            "accent": base, "text": var("card-foreground"), "desc": muted,
-            "dashed": role == "external",
+            "stroke": muted if neutral else f"color-mix(in srgb, {base} {weight}%, {ink})",
+            "accent": base, "text": ink, "desc": ink,
+            "dashed": role == "external", "dash": "3 3" if role == "warn" else None,
         }
     return {
         "bg": var("background"), "layout": LAYOUT, "roles": roles,
@@ -905,11 +907,30 @@ def _strip_lines(o):
             _strip_lines(v)
 
 
+COLOR_KEYS = ("fill", "stroke", "color", "colour", "background", "bg", "text_color", "border")
+COLOR_RE = re.compile(r"^(#[0-9a-fA-F]{3,8}$|rgba?\(|hsla?\()", re.I)
+
+
+def _color_lint(item, findings, path="spec"):
+    """遍历原始描述，覆盖嵌套节点、边、消息和图例。"""
+    if isinstance(item, list):
+        for i, child in enumerate(item):
+            _color_lint(child, findings, f"{path}[{i}]")
+    elif isinstance(item, dict):
+        for key, value in item.items():
+            field = f"{path}.{key}"
+            if key in COLOR_KEYS or (isinstance(value, str) and COLOR_RE.match(value.strip())):
+                findings.append(f"{field} sets a color; colors come from the token configuration, use 'role' instead")
+            elif isinstance(value, (dict, list)):
+                _color_lint(value, findings, field)
+
+
 def render(spec: dict, tokens: dict | None = None, inline: bool = False) -> tuple[str, list[str]]:
     findings: list[str] = []
     values = dict(DEFAULT_TOKENS)
     values.update(tokens or {})
     th = drawing_config(values)
+    _color_lint(spec, findings)
     if "theme" in spec:
         findings.append(DEPRECATED)
     L, F = th["layout"], th["font"]

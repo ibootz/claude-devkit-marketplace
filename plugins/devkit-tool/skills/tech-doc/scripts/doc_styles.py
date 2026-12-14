@@ -13,9 +13,9 @@ STYLE_IDS = (
 ROOT = re.compile(r":root\s*\{[^{}]*\}")
 
 
-def add_style_argument(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--style", default=STYLE_IDS[0], choices=STYLE_IDS,
-                        help="页面与内联图的风格（默认 %(default)s）")
+def add_style_argument(parser: argparse.ArgumentParser, *, inherit=False) -> None:
+    parser.add_argument("--style", default=None if inherit else STYLE_IDS[0], choices=STYLE_IDS,
+                        help="指定合篇风格，省略时沿用第一篇的风格" if inherit else "页面与内联图的风格（默认 %(default)s）")
 
 
 def styled_template(template: Path, style: str) -> str:
@@ -27,4 +27,6 @@ def styled_template(template: Path, style: str) -> str:
     result, count = ROOT.subn(lambda _: block.group(), html, count=1)
     if not count:
         raise ValueError(f"{template.name} 缺少 :root 令牌")
+    if style != STYLE_IDS[0]:
+        result = result.replace("</head>", f'<meta name="tech-doc-style" content="{style}">\n</head>', 1)
     return result

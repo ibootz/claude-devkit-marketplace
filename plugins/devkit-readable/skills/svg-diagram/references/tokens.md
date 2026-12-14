@@ -29,7 +29,7 @@ SVG diagrams use the same shadcn-style CSS variable names as the document that c
 
 | Role | Base token |
 |---|---|
-| `plain` | `--border` / `--card` |
+| `plain` | `--muted-foreground` / `--card` |
 | `primary` | `--primary` |
 | `ai` | `--chart-1` |
 | `platform` | `--chart-2` |
@@ -38,9 +38,14 @@ SVG diagrams use the same shadcn-style CSS variable names as the document that c
 | `warn` | `--destructive` |
 | `manual` | `--chart-5` |
 | `data` | `--muted-foreground` |
-| `external` | `--border` / `--card` |
+| `external` | `--muted-foreground` / `--card` |
 
-Neutral cards use `--card` with a `--border` outline. External cards add a dash pattern. Other roles mix the base into `--card` in sRGB at 12% for fills and 48% for outlines. Emphasis uses the base directly. Keep a legend whenever roles carry meaning.
+中性卡片用 `--card` 填充。描边用 `--muted-foreground`。`external` 用长虚线。
+其余角色的填充按 sRGB 混合 12% 基础色与 88% `--card`。
+描边按 sRGB 混合 85% 基础色与 15% `--card-foreground`。
+`warn` 用短虚线，描边中基础色占 55%。
+卡片标题和说明都用 `--card-foreground`。
+强调线用基础色。角色承载语义时加图例。
 
 ## Supplying tokens
 

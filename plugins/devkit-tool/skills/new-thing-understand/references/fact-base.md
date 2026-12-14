@@ -21,10 +21,11 @@
 | 篇号 | 篇位 | 回答什么问题 | 目标理解层级 | 重访的核心概念 | 计划的图 |
 
 ## 图规约
-- 风格：<rounded-sans 默认；术语里标识符多时用 mono>
-- 角色配色：<新事物本身 / 使用者已知的东西 / 外部参与方 / 风险与空白，各用哪组 fill 与 stroke>
+- HTML 风格 id：<按 tech-doc 的 references/styles.md 选定，缺省 modern-minimalist>
+- 令牌来源：<目标页面、对应风格的 CSS 或 svg-diagram 的 tokens/default.json>
+- 角色映射：<新事物本身、使用者已知的东西、外部参与方、风险与空白各自的 role>
 - 图例：每篇第一张图下放图例，写颜色、线型、缩写各代表什么。
-- 文件名：figures/<篇号>-<主题>.png 与同名图源文件（svg-diagram 的 JSON 描述与 .svg，或 .excalidraw）
+- 文件名：默认 figures/<篇号>-<主题>.svg（Markdown 需要位图或 Excalidraw 时用 .png）。保留同名 JSON 描述或 .excalidraw 源稿。
 ```
 
 **目标理解层级**取三级之一：能列出要点 → 能讲清要点之间的关系 → 能迁移到新情境。全组文章覆盖三级，不全停在第一级。
@@ -39,7 +40,7 @@
 - 【上下文】
   - 必读：`01-fact-base.md` 全文、`00-sources.md` 的冲突清单、本 skill 的 `references/articles.md` 里本篇篇位那一节。
   - 写作：先调 `devkit-tool:tech-doc`，args 写 `run-log.md` 里那行「前置已定：」，末尾补 `类型=README 与导读`（导读篇）或 `类型=解释`（其余各篇），它就不再发问；按它判类型、套骨架、自检；交付格式是 HTML 时另读它的 `references/html.md` 第三、四、七节（标签写法、配图、片段约定），篇间链接写 `<篇号>-<篇位>.html#id`。
-  - 画图：调 `devkit-readable:svg-diagram` 出图（用户点名 Excalidraw 才调 `devkit-readable:excalidraw-diagram`；调用时 args 以「图型已定：<图型>」开头），按事实底稿的图规约配色与命名；渲染后 Read PNG 检查，有缺陷就改；核对 PNG 修改时间晚于本次渲染开始，渲染命令不接 `tail`、`head`；跑不通就原位放文本箭头图、标「待补图」与原因。
+  - 画图：调 `devkit-readable:svg-diagram` 出图（用户点名 Excalidraw 才调 `devkit-readable:excalidraw-diagram`；调用时 args 以「图型已定：<图型>」开头），按事实底稿的图规约选令牌、填角色与命名；HTML 渲染传 `--inline --tokens <目标页面或模板>`。渲染后查看 SVG 或 PNG。有缺陷就改。核对文件修改时间晚于本次渲染开始。渲染命令不接 `tail`、`head`。跑不通就原位放文本箭头图、标「待补图」与原因。
   - 资料原文的路径，供核对出处时回读。
 - 【约束】
   - 术语与数字以事实底稿为准。发现事实底稿有错或缺，不自行改它，写进回执。

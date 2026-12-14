@@ -75,6 +75,9 @@ check("屏蔽词「项目」不经 pages 不挂（.lead 里也不挂）", linked
 check("pages 指定的长词面「本项目」h2 与正文都挂", linked(p3, "本项目"), 2)
 check("屏蔽词「项目组」里的项目不挂", "项目组" in wiki.page_text(p3) and linked(p3, "项目"), 0)
 check("切读在第 2 页正文首次出现时挂", linked(p2, "切读"), 1)
+svg_sec = '<section class="slide"><p>正文词</p><svg><svg><text>图内词</text></svg></svg></section>'
+check("page_text 排除内联 svg 及其嵌套子树文字",
+      "正文词" in wiki.page_text(svg_sec) and "图内词" not in wiki.page_text(svg_sec), True)
 
 print("幂等")
 again, _ = wiki.build(out, wiki.embedded(out))
