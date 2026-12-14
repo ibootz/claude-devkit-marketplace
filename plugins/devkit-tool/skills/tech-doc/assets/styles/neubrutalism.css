@@ -1,0 +1,23 @@
+/* neubrutalism · 新野兽派 · 浅 */
+:root{
+  --background:#ffdb58;
+  --foreground:#000000;
+  --card:#ffffff;
+  --card-foreground:#000000;
+  --muted:#4ecdc4;
+  --muted-foreground:#2e2e2e;
+  --border:#000000;
+  --primary:#0b3db8;
+  --primary-foreground:#ffffff;
+  --accent:#ff6b6b;
+  --accent-foreground:#000000;
+  --destructive:#c00000;
+  --chart-1:#0b3db8;
+  --chart-2:#8500b8;
+  --chart-3:#00786f;
+  --chart-4:#ad5100;
+  --chart-5:#d00000;
+  --radius:0px;
+  --font-sans:"Helvetica Neue","Arial Black",Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Monaco,Consolas,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

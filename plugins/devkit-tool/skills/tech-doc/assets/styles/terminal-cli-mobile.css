@@ -1,0 +1,23 @@
+/* terminal-cli-mobile · 终端命令行 · 深 */
+:root{
+  --background:#050505;
+  --foreground:#33ff00;
+  --card:#0a1a0a;
+  --card-foreground:#33ff00;
+  --muted:#0a1a0a;
+  --muted-foreground:#ffb000;
+  --border:#1a3d1a;
+  --primary:#ffb000;
+  --primary-foreground:#050505;
+  --accent:#33ff00;
+  --accent-foreground:#050505;
+  --destructive:#ff6262;
+  --chart-1:#00e5ff;
+  --chart-2:#dd80ff;
+  --chart-3:#33ff00;
+  --chart-4:#ffb000;
+  --chart-5:#ff6262;
+  --radius:0px;
+  --font-sans:ui-monospace,"SF Mono",Menlo,Monaco,Consolas,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Monaco,Consolas,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

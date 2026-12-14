@@ -100,6 +100,7 @@ when_to_use: "触发词：写文档 / 出报告 / 写方案 / 写需求 / 写复
 - [`references/figures.md`](references/figures.md)：选图、每张图的检查细则、统一配色。
 - [`references/html.md`](references/html.md)：单文件 HTML 的起稿、标签写法、配图内嵌、打包检查、修改与多篇合成。
 - [`references/deck.md`](references/deck.md)：简报的六步流程与修改已有简报。
+- [`references/styles.md`](references/styles.md) 列出 HTML 文档与简报共用的 10 套风格和选用规则。
 - [`references/pages.md`](references/pages.md)：简报各页型的 HTML 片段。
 - [`references/wiki.md`](references/wiki.md)：简报词条的挂法与审核。
 - [`references/sources.md`](references/sources.md)：每条写作规则的来源与依据强度。

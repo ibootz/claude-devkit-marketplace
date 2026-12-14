@@ -1,0 +1,23 @@
+/* apple-native-experience · 苹果原生体验 · 浅 */
+:root{
+  --background:#f2f2f7;
+  --foreground:#1c1c1e;
+  --card:#ffffff;
+  --card-foreground:#1c1c1e;
+  --muted:#e5e5ea;
+  --muted-foreground:#6c6c70;
+  --border:#c6c6c8;
+  --primary:#0066cc;
+  --primary-foreground:#ffffff;
+  --accent:#0071ec;
+  --accent-foreground:#ffffff;
+  --destructive:#c6231b;
+  --chart-1:#0066cc;
+  --chart-2:#8942bc;
+  --chart-3:#248a3d;
+  --chart-4:#c97300;
+  --chart-5:#ce1650;
+  --radius:16px;
+  --font-sans:system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

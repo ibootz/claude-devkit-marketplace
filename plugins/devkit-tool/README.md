@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 8.2.0
+**版本**: 8.4.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -16,7 +16,7 @@
 
 ## 8.2.0 文档与图共用设计令牌
 
-`tech-doc` 的文档和简报默认采用现代极简。需要调整时修改模板 `:root` 中的令牌值。打包时本地 SVG 会内联，颜色和字体跟随页面，图源可用 `html_pack.py extract` 取回。修改圆角后需要重新渲染图稿。Markdown 继续引用 SVG 或 PNG 文件。
+`tech-doc` 的文档和简报默认采用现代极简。内置 10 套风格，见 [`skills/tech-doc/references/styles.md`](skills/tech-doc/references/styles.md)。起稿时用 `new --style <id>` 选用风格。打包时本地 SVG 会内联，颜色和字体跟随页面，图源可用 `html_pack.py extract` 取回。修改圆角后需要重新渲染图稿。Markdown 继续引用 SVG 或 PNG 文件。
 
 ## 8.1.0：tech-doc 前置问题分两档，临时文档不再打断
 

@@ -5,7 +5,7 @@
 """单文件 HTML 文档的打包工具：SVG 图内联，位图转 base64，源稿一并藏进文件，并自动生成目录。
 
 子命令（由 uv 按上方 PEP 723 声明自动装依赖）：
-    uv run html_pack.py new <doc.html> --title 标题
+    uv run html_pack.py new <doc.html> --title 标题 [--style <id>]
         按 assets/doc-template.html 新建一份空文档，正文写在 <main> 里。
     uv run html_pack.py pack <doc.html> [-o out.html] [--max-width 2000]
         把本地 SVG 内联，位图转为 data URI，并把图的源稿嵌进文件：
@@ -76,9 +76,10 @@ def local_path(url: str, base: Path) -> Path:
     return p if p.is_absolute() else (base / p).resolve()
 
 
-def template_html(title: str, body: str) -> str:
-    t = TEMPLATE.read_text(encoding="utf-8")
+def template_html(title: str, body: str, style: str | None = None) -> str:
     from html import escape
+    from doc_styles import styled_template
+    t = styled_template(TEMPLATE, style) if style else TEMPLATE.read_text(encoding="utf-8")
     return t.replace("{{TITLE}}", escape(title)).replace("{{BODY}}", body)
 
 
@@ -338,7 +339,7 @@ def cmd_new(a) -> int:
         raise Fail(f"已存在，不覆盖：{out}")
     out.parent.mkdir(parents=True, exist_ok=True)
     from html import escape
-    out.write_text(template_html(a.title, f"<h1>{escape(a.title)}</h1>\n"), encoding="utf-8")
+    out.write_text(template_html(a.title, f"<h1>{escape(a.title)}</h1>\n", a.style), encoding="utf-8")
     print(f"已新建 {out}")
     return 0
 
@@ -359,6 +360,8 @@ def cmd_extract(a) -> int:
 
 
 def main() -> int:
+    from doc_styles import add_style_argument
+
     for s in (sys.stdout, sys.stderr):
         try:
             s.reconfigure(encoding="utf-8")
@@ -367,6 +370,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="单文件 HTML 文档打包")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new"); p.add_argument("doc", type=Path); p.add_argument("--title", required=True)
+    add_style_argument(p)
     p = sub.add_parser("pack"); p.add_argument("doc", type=Path); p.add_argument("-o", "--output", type=Path)
     p.add_argument("--max-width", type=int, default=2000, help="位图宽于此值时等比缩小，0 表示不缩")
     p = sub.add_parser("assemble"); p.add_argument("parts", nargs="+", type=Path)

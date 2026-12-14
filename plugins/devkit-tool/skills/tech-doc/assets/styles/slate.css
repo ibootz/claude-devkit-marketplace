@@ -1,0 +1,23 @@
+/* slate · 石板墨蓝 · 浅 */
+:root{
+  --background:#fbfbfc;
+  --foreground:#1c1e21;
+  --card:#ffffff;
+  --card-foreground:#1c1e21;
+  --muted:#f2f3f5;
+  --muted-foreground:#666b73;
+  --border:#dcdcdd;
+  --primary:#2c5a9e;
+  --primary-foreground:#ffffff;
+  --accent:#e3eaf5;
+  --accent-foreground:#2c5a9e;
+  --destructive:#963f43;
+  --chart-1:#515965;
+  --chart-2:#8a929e;
+  --chart-3:#507d79;
+  --chart-4:#796987;
+  --chart-5:#97764f;
+  --radius:3px;
+  --font-sans:-apple-system,BlinkMacSystemFont,system-ui,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Monaco,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

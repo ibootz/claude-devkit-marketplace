@@ -1,0 +1,23 @@
+/* ocean-depths · 深海 · 深 */
+:root{
+  --background:#1a2332;
+  --foreground:#f1faee;
+  --card:#131b27;
+  --card-foreground:#f1faee;
+  --muted:#223245;
+  --muted-foreground:#a8dadc;
+  --border:#2f4358;
+  --primary:#a8dadc;
+  --primary-foreground:#1a2332;
+  --accent:#2e8e8e;
+  --accent-foreground:#0e1622;
+  --destructive:#ff928a;
+  --chart-1:#7ebcff;
+  --chart-2:#c1a1fa;
+  --chart-3:#55d9b3;
+  --chart-4:#f8c56c;
+  --chart-5:#ff928a;
+  --radius:12px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Monaco,Consolas,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

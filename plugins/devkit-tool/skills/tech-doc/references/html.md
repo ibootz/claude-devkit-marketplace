@@ -17,7 +17,7 @@
 PACK new '<落点>/<名>.html' --title '<标题>'
 ```
 
-它按 `assets/doc-template.html` 生成骨架：样式、左侧目录位 `<nav class="toc">`、正文位 `<main>`。正文写在 `<main>` 里。未指定风格时用现代极简，即模板的缺省令牌。用户指定风格时只改 `:root` 令牌值，内联 SVG 的颜色和字体实时跟随。圆角写进了路径，修改后要重新渲染。
+它按 `assets/doc-template.html` 生成骨架：样式、左侧目录位 `<nav class="toc">`、正文位 `<main>`。正文写在 `<main>` 里。默认用现代极简，用户指定风格时按 [`styles.md`](styles.md) 选好风格，给 `new` 传 `--style <id>`。内联 SVG 的颜色和字体实时跟随。圆角写进了路径，修改后要重新渲染。
 
 ## 三、正文写法
 

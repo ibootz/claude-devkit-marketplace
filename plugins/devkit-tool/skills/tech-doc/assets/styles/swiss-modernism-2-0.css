@@ -1,0 +1,23 @@
+/* swiss-modernism-2-0 · 瑞士现代主义 2.0 · 浅 */
+:root{
+  --background:#ffffff;
+  --foreground:#000000;
+  --card:#ffffff;
+  --card-foreground:#000000;
+  --muted:#f5f5f5;
+  --muted-foreground:#525252;
+  --border:#000000;
+  --primary:#e30613;
+  --primary-foreground:#ffffff;
+  --accent:#e30613;
+  --accent-foreground:#ffffff;
+  --destructive:#e30613;
+  --chart-1:#e30613;
+  --chart-2:#000000;
+  --chart-3:#007460;
+  --chart-4:#995000;
+  --chart-5:#244bb0;
+  --radius:0px;
+  --font-sans:"Helvetica Neue",Helvetica,Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:Menlo,Monaco,Consolas,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

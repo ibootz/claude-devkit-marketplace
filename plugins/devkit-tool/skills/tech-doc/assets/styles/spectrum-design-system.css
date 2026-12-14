@@ -1,0 +1,23 @@
+/* spectrum-design-system · Adobe Spectrum · 浅 */
+:root{
+  --background:#f8f8f8;
+  --foreground:#2c2c2c;
+  --card:#ffffff;
+  --card-foreground:#2c2c2c;
+  --muted:#eaeaea;
+  --muted-foreground:#6d6d6d;
+  --border:#e1e1e1;
+  --primary:#0d66d0;
+  --primary-foreground:#ffffff;
+  --accent:#1473e6;
+  --accent-foreground:#ffffff;
+  --destructive:#c9252d;
+  --chart-1:#0d66d0;
+  --chart-2:#8645c7;
+  --chart-3:#08795c;
+  --chart-4:#a65500;
+  --chart-5:#c21875;
+  --radius:4px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Monaco,Consolas,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

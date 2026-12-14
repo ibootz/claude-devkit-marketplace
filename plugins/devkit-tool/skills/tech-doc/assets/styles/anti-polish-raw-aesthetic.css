@@ -1,0 +1,23 @@
+/* anti-polish-raw-aesthetic · 反精致手稿 · 浅 */
+:root{
+  --background:#fafaf8;
+  --foreground:#1a1a1a;
+  --card:#fdfcf6;
+  --card-foreground:#1a1a1a;
+  --muted:#efe6d4;
+  --muted-foreground:#4a4a4a;
+  --border:#c4a77d;
+  --primary:#7a4a12;
+  --primary-foreground:#fdfcf6;
+  --accent:#c4a77d;
+  --accent-foreground:#1a1a1a;
+  --destructive:#9e3424;
+  --chart-1:#34597a;
+  --chart-2:#7b4a70;
+  --chart-3:#426b4c;
+  --chart-4:#99600d;
+  --chart-5:#9e3424;
+  --radius:6px;
+  --font-sans:"Bradley Hand","Marker Felt","Chalkboard SE",Noteworthy,"Kaiti SC",STKaiti,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:"Courier New",ui-monospace,"SF Mono",Menlo,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}

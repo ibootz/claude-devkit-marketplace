@@ -5,7 +5,7 @@
 """tech-doc 简报（单文件 HTML 幻灯片）的起稿与检查。
 
 子命令（uv 按上方 PEP 723 声明自动装依赖）：
-    uv run deck.py new <deck.html> --title 标题 [--kind decision|sync]
+    uv run deck.py new <deck.html> --title 标题 [--kind decision|sync] [--style <id>]
         按 assets/deck-template.html 起稿，只带一页封面；其余页按 references/pages.md 写进 #stage。
     uv run deck.py check <deck.html> [--shots 目录] [--no-browser] [--pre-wiki]
         静态检查每页的字数与组件预算（规则与 SKILL.md「每页预算」一致），再用 Chromium 打开：
@@ -302,6 +302,8 @@ def make_sheet(files: list[Path], out: Path, cols: int = 3, w: int = 426) -> Non
 
 
 def cmd_new(a) -> int:
+    from doc_styles import styled_template
+
     out: Path = a.deck
     if out.exists():
         print(f"已存在，不覆盖：{out}", file=sys.stderr)
@@ -316,7 +318,7 @@ def cmd_new(a) -> int:
         '  <aside class="notes"><ul><li>TODO: 开场说什么</li></ul></aside>\n'
         "</section>\n"
     )
-    t = TEMPLATE.read_text(encoding="utf-8")
+    t = styled_template(TEMPLATE, a.style)
     t = t.replace("{{TITLE}}", title).replace("{{KIND}}", a.kind).replace("{{SLIDES}}", cover)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(t, encoding="utf-8")
@@ -358,12 +360,15 @@ def cmd_install(_a) -> int:
 
 
 def main() -> int:
+    from doc_styles import add_style_argument
+
     ap = argparse.ArgumentParser(description="tech-doc 简报起稿与检查")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new")
     p.add_argument("deck", type=Path)
     p.add_argument("--title", required=True)
     p.add_argument("--kind", choices=sorted(MAIN_PAGES_WARN), default="decision")
+    add_style_argument(p)
     p = sub.add_parser("check")
     p.add_argument("deck", type=Path)
     p.add_argument("--shots", type=Path)
