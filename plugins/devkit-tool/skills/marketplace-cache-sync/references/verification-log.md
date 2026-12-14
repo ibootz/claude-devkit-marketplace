@@ -427,3 +427,5 @@ PreToolUse:Bash hook error: [node …/cd-blocker/1.0.0/hooks/guards/cd-guard.js]
 **处置**：`probe-refresh.py --stage plugin --sha-check '^cctx-dev'` 把「版本号未变、sha 变了」的记录写进 `/tmp/plugins_manual_sync.txt`，`sync-sha-plugins.py` 以远端 ref 内容为准同步缓存目录（保留 `.in_use/` 与 `.quality-lint-state.json`，`--apply` 前打包备份）。手动同步不更新 `installed_plugins.json` 的 `gitCommitSha`，所以下次探测仍会列出同一条 sha 差，同步脚本重跑显示「已最新」即止。
 
 端到端验证：拿一份 gpb 缓存副本，改 `README.md`、删 `version-map.yml`，dry-run 正确报「新增 1 / 修改 1」，`--apply` 后回读 0 差异、备份 tar 生成。
+
+同轮另一条：推送新提交后 `claude plugin marketplace update claude-devkit-marketplace` 先后报 `Git clone timed out after 120s` 与（带 `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS=300000` 重试后）`Git clone timed out after 300s`，而同一时刻 `git push` 到同一远端只用了几秒。原因是 CLI 每次**重新浅克隆整仓**。改用市场目录自己的增量拉取：`git -C ~/.claude/plugins/marketplaces/<name> fetch --depth 1 origin main && git reset --hard FETCH_HEAD`，**4.3 秒**完成；随后 `claude plugin update --scope user devkit-tool@<mkt>` 7.2 秒从 8.2.0 升到 8.3.0，回读 `installPath` / 磁盘 `plugin.json` / 记录 `version` 三处一致。

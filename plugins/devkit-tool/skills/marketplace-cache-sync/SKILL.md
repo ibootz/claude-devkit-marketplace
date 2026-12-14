@@ -333,6 +333,7 @@ du -sch ~/.claude/plugins/cache/temp_git_*/ | tail -1
 | `plugin list --json` 一条命令等 23 秒 | 共享同一类固定开销。enabled 直读 `~/.claude/settings.json` 与 `<projectPath>/.claude/settings.json`，探测器已内置 |
 | `claude plugin marketplace remove <name>` 回执里夹着一行 `Also uninstalled N plugin from this marketplace` | 那不是提示而是**真删**：`installed_plugins.json` 里该插件的记录一并消失。迁移 directory 源到 git 源就是这个代价——remove → `marketplace add <git-url>` → 按**迁移前快照**逐条 `plugin install --scope` 重装。项目侧 `enabledPlugins` 声明不会被删，重装即复原，但**装到的是当前最新版**而非原版本，有意钉版的项目会被顶掉 |
 | `marketplace update` / `add` 报 `Git clone timed out after 120s` | 默认超时不够，与网络无关——重试不加变量没用。照报错提示带 `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS=300000` 重跑（实测两仓各 3m45s / 3m08s） |
+| 加长超时后仍报 `Git clone timed out after 300s`，但本仓 `git push` 明明很快 | CLI 每次是**重新浅克隆**整个市场仓，与本地增量 fetch 的成本不是一回事。不等它：市场目录本身就是 git clone，`git -C <marketplaces/<name>> fetch --depth 1 origin <ref>` + `git reset --hard FETCH_HEAD`，实测 4.3 秒；之后照常 `plugin update` 刷插件缓存（7 秒）。2026-12-14 实测 |
 | `marketplace update` 报 `could not open '…<name>..clone/.git/objects/pack/tmp_pack_*'` 或 `fetch-pack: invalid index-pack output` | **与超时无关**——重试即过，实测重试那次耗时低于 120s 默认值，加超时变量是碰巧。疑似多会话并发 clone 同一路径互踩，成因未确认。失败不留 `..clone` 残留，直接重跑 |
 | 第五步清理后某个会话每次工具调用都报 hook 错 | 删掉了那个会话**正在加载**的版本目录——hook 路径在会话启动时已固化成带版本号的绝对路径，进程不会因配置改动重解析。`--stage cleanup` 已按 `.in_use/<pid>` 存活进程与刷新前快照两条判据自动保留；手工删除时也先查 `.in_use/`，见第五步 (b)「必须剔除的那一项」 |
 | `claude plugin update` 回执 `already at the latest version`，但远端仓明明加了文件 | 上游改了内容没升版本号。CLI 与版本号判据都按版本号走，缓存永远不动。用 `--sha-check` 挑出来交给 `sync-sha-plugins.py`，见「插件源与判据」(c)、第二步补充 |
