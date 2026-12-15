@@ -227,7 +227,7 @@ def apply(root, items, also=None, dry_run=False):
                          'reason': FROZEN_DIRS[top] + '，未改'})
     renames = [dict(it, how=None) for it in items]
     if not dry_run:
-        moved = []
+        moved, written = [], []
         try:
             for r in renames:
                 if r['file']:
@@ -235,18 +235,27 @@ def apply(root, items, also=None, dry_run=False):
                     dst = os.path.join(root, *r['new'].split('/'))
                     r['how'] = _move(src, dst)
                     moved.append((src, dst))
+            for x in links:
+                p = mapping.get(_key(x['_path']), x['_path'])  # 被改名的正文本身里也有链接时，写到新路径
+                with open(p, encoding='utf-8', newline='') as f:
+                    orig = f.read()
+                with open(p, 'w', encoding='utf-8', newline='') as f:
+                    written.append((p, orig))
+                    f.write(x['_text'])
         except OSError as e:
+            for p, orig in reversed(written):
+                try:
+                    with open(p, 'w', encoding='utf-8', newline='') as f:
+                        f.write(orig)
+                except OSError:
+                    pass
             for src, dst in reversed(moved):
                 try:
                     _move(dst, src)
                 except OSError:
                     pass
-            raise RenameError([{'code': 'RENAME_FAILED', 'where': root,
-                                'message': f'改名失败，已回滚已改的文件：{type(e).__name__}: {e}'}])
-        for x in links:
-            p = mapping.get(_key(x['_path']), x['_path'])  # 被改名的正文本身里也有链接时，写到新路径
-            with open(p, 'w', encoding='utf-8', newline='') as f:
-                f.write(x['_text'])
+            raise RenameError([{'code': 'RENAME_FAILED', 'where': getattr(e, 'filename', None) or root,
+                                'message': f'改名或改写链接失败，已还原改过的文件并把正文移回：{type(e).__name__}: {e}'}])
     return {'dry_run': dry_run, 'renames': renames,
             'links': [{'file': x['file'], 'count': x['count']} for x in links],
             'links_total': sum(x['count'] for x in links), 'left': left}

@@ -112,7 +112,18 @@ with tempfile.TemporaryDirectory() as T:
     code, j = cli_json('check', '--space', root)
     outdated = [w['where'] for w in j['warnings'] if w['code'] == 'BODY_NAME_OUTDATED']
     expect('check 对旧命名的三个单元报 BODY_NAME_OUTDATED，手工指定的不报', sorted(outdated) == sorted([a, b, c]), j['warnings'])
-    expect('BODY_NAME_OUTDATED 只是警告，不进 errors', j['errors'] == [] or 'BODY_NAME_OUTDATED' not in codes(j, 'errors'), j)
+    expect('BODY_NAME_OUTDATED 只是警告：不进 errors，check 退出码 0', code == 0 and 'BODY_NAME_OUTDATED' not in codes(j, 'errors'), j)
+
+    ro = write(outside, '只读.md', f'[A](../sp/design/{a}.md)\n')
+    os.chmod(ro, 0o444)
+    if not os.access(ro, os.W_OK):  # root 跑测试时只读不生效，跳过
+        before = snapshot_tree(root), snapshot_tree(outside)
+        code, j = cli_json('rename-bodies', '--space', root, '--also', outside)
+        expect('改写链接中途失败：RENAME_FAILED，退出码 1，空间与空间外目录一个字节都没变',
+               code == 1 and 'RENAME_FAILED' in codes(j, 'errors')
+               and (snapshot_tree(root), snapshot_tree(outside)) == before, j)
+    os.chmod(ro, 0o644)
+    os.remove(ro)
 
     before = snapshot_tree(root), snapshot_tree(outside)
     code, j = cli_json('rename-bodies', '--space', root, '--dry-run', '--also', outside)
@@ -243,7 +254,9 @@ with tempfile.TemporaryDirectory() as T:
            code == 1 and [x['id'] for x in r['missing']] == [fa] and r['present'] == len(sp.objects) - 1, r)
     expect('缺指纹：DOC_FINGERPRINT_MISSING', 'DOC_FINGERPRINT_MISSING' in codes(j, 'errors'), j['errors'])
     code, j = cli_json('check', '--space', root)
-    expect('人读文档存在但缺指纹：check 报 DOC_STALE', 'DOC_STALE' in codes(j), j['warnings'])
+    expect('人读文档存在但缺指纹：check 报 DOC_STALE，只是警告，退出码 0', 'DOC_STALE' in codes(j) and code == 0, j)
+    code, j = cli_json('doc-check', '--space', root, '--stamp')
+    expect('--stamp 缺 --pack：用法错误，退出码 2', code == 2 and codes(j, 'errors') == ['USAGE'], j)
     code, j = cli_json('doc-check', '--space', root, '--stamp', '--pack', out)
     expect('还缺 ID 时不盖章', code == 1 and 'DOC_MISSING_ID' in codes(j, 'errors')
            and 'dd-data-fingerprint' not in read(doc), j)
