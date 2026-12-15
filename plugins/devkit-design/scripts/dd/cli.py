@@ -105,6 +105,7 @@ def build_parser():
                    description='数据层：字段、取值、状态流转历史、ID、文件位置、引用的 rel 与两端类型、断链、状态不变式。\n'
                                '正文层：design/ 与 records/ 里 [[ID]] 的格式与断链；design/ 里〔事实〕〔假设〕'
                                '断言必须带 [[ID]]（断言 = 从标记到同块内下一个标记或块尾）；单元到收敛中后正文必须存在。\n'
+                               '读本：views/reader.html 存在且与按当前数据重新生成的结果不同时给 READER_STALE 警告（数据层有错时不查）。\n'
                                '有错误时退出码 1；警告不影响退出码。',
                    formatter_class=argparse.RawDescriptionHelpFormatter)
     _analysis_parsers(sub, common)
@@ -286,7 +287,7 @@ def _analysis_parsers(sub, common):
                        description='把空间编成一份单文件 HTML：封面与数据基线、一句话与怎么读、全景、逐个单元的正文、'
                                    '附录（拍板索引、台账、术语、上游与快照、对象条目）。正文 [[ID]] 改写成可点的引用，'
                                    '本地图片 base64 内嵌，样式内联，离线双击即开。\n'
-                                   '缺省写 views/reader.html（render 与写命令后的自动渲染也会生成它）；--out 另存到空间外。'
+                                   '缺省写 views/reader.html（render 也会生成它；写命令后的自动渲染不生成，落后时 check 给 READER_STALE）；--out 另存到空间外。依据类（事实、假设、上游、快照、过程记录）的 [[ID]] 与紧跟在编号对得上的链接之后的拍板显示成单元内编号的角标。'
                                    '单元顺序：空间字段 unit_order 列的在前，其余按上下级与创建时刻；'
                                    '用 set <SP-ID> unit_order=\'["UN-…","UN-…"]\' 指定。\n'
                                    '正文图片找不到、在空间外或是远程图片时给 READER_IMAGE_MISSING 警告并显示占位块；'
@@ -335,6 +336,8 @@ def run(args):
         sp = _space(args)
         errs = validate_data(sp)
         perrs, warns = validate_prose(sp)
+        if not errs:  # 数据层有错时不查读本，先修错误
+            warns = warns + reader.stale_warnings(sp)
         return {'objects': len(sp.objects)}, errs + perrs, warns
     sp = _space(args)
     if c == 'snapshot':

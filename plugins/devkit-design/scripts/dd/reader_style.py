@@ -72,6 +72,10 @@ figcaption{font-size:13px;color:var(--muted);margin-top:8px}
 a.ref{color:var(--link);border-bottom:1px dashed #9db8e3;text-decoration:none}
 a.ref:hover{background:var(--soft);border-bottom-style:solid}
 .rt{font-size:.74em;color:#6f87b0;margin-right:2px;letter-spacing:.02em}
+sup.cite{font-size:.66em;line-height:0;vertical-align:super;margin:0 1px 0 1px;white-space:nowrap}
+sup.cite a{color:var(--link);text-decoration:none;padding:0 1px;border-radius:3px}
+sup.cite a:hover{background:#e8f0fd}
+sup.cite .cn{margin-left:1px;font-weight:600}
 .ref.broken,.local{color:var(--muted);border-bottom:1px dotted #c3c6cb;cursor:help}
 .mark{font-size:.76em;padding:0 6px;border-radius:4px;margin-right:3px;font-weight:600;vertical-align:1px;white-space:nowrap}
 .m-事实{background:#e3f4e6;color:#1f6b33}.m-假设{background:#fff3dc;color:#8a5300}.m-判断{background:#e8effb;color:#2b5fae}

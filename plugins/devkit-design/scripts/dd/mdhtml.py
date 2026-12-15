@@ -24,6 +24,7 @@ MARK_RE = re.compile('〔(事实|假设|判断)〕')
 ESC_RE = re.compile(r'\\([\\`*_{}\[\]()#+\-.!|>~])')
 IMG_RE = re.compile(r'!\[([^\]\n]*)\]\(\s*<?([^)\s>]*)>?(?:\s+"([^"\n]*)")?\s*\)')
 LINK_RE = re.compile(r'\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\(\s*<?([^)\s>]*)>?(?:\s+"([^"\n]*)")?\s*\)')
+FOLLOW_RE = re.compile(LINK_RE.pattern + r'([ \t]*)\[\[([^\[\]\n]*)\]\]')  # 链接后紧跟 [[ID]]
 AUTOLINK_RE = re.compile(r'<(https?://[^\s<>]+)>')
 BARE_URL_RE = re.compile(r'https?://[^\s<>"\'，。；、）」』】]+')
 SLOT_RE = re.compile('\x00(\\d+)\x00')
@@ -32,7 +33,8 @@ SLOT_RE = re.compile('\x00(\\d+)\x00')
 class Hooks:
     """调用方覆盖这些方法。返回值都是 HTML 片段（已转义）。"""
 
-    def ref(self, oid, nested=False):
+    def ref(self, oid, nested=False, after_link=None):
+        """after_link：[[ID]] 紧跟在 md 链接之后（只隔空格、制表符）时，是该链接文字的纯文本；否则 None。"""
         return html.escape(oid)
 
     def link(self, url, inner, title=None):
@@ -71,6 +73,9 @@ def inline(text, hooks, nested=False):
 
     t = re.sub(r'(`+)(.+?)\1', code, text)
     t = ESC_RE.sub(lambda m: put(html.escape(m.group(1))), t)
+    if not nested:  # 先认出「链接后紧跟 [[ID]]」，把链接文字交给 ref 判断要不要去重；链接本身留给下面照常处理
+        t = FOLLOW_RE.sub(lambda m: m.group(0)[:m.start(5) - m.start(0) - 2] +
+                          put(hooks.ref(m.group(5).strip(), False, after_link=plain(m.group(1)))), t)
     t = REF_RE.sub(lambda m: put(hooks.ref(m.group(1).strip(), nested)), t)
     t = IMG_RE.sub(lambda m: put(hooks.image(m.group(2), plain(m.group(1)), m.group(3))), t)
     if nested:  # 链接文字里不再套链接

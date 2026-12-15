@@ -10,6 +10,7 @@ import base64
 import html
 import os
 import posixpath
+import re
 from datetime import timezone
 
 from . import analysis
@@ -49,6 +50,16 @@ LEDGER_TYPES = views.LEDGER_TYPES + ['contract']
 ENTRY_SKIP = {'schema', 'id', 'type', 'title', 'refs', 'history', 'status'}
 
 e = lambda s: html.escape('' if s is None else str(s))  # noqa: E731
+
+
+CITE_TYPES = ('fact', 'assumption', 'upstream', 'snapshot', 'record')  # 依据类：正文里显示成角标（02 §19）
+NUM_RE = re.compile(r'(?<![A-Za-z0-9])[A-Za-z]{1,4}-?[0-9]{1,4}(?![0-9])')
+
+
+def same_number(link_text, title):
+    """链接文字里有没有一个编号（如 Q145、EX-010）也出现在 title 里；前不接字母数字、后不接数字，区分大小写。"""
+    t = str(title or '')
+    return any(re.search(r'(?<![A-Za-z0-9])' + re.escape(k) + r'(?![0-9])', t) for k in NUM_RE.findall(link_text or ''))
 
 
 def _short(title):
@@ -95,6 +106,8 @@ class Reader:
         self.toc = []                # (级别, id, 文字, 编号)
         self.missing = []
         self.images = 0
+        self.cites = 0               # 正文里显示成角标的 [[ID]] 处数
+        self.dedup = 0               # 其中按拍板去重规则显示成角标的处数
         self.mentions = {}           # 对象 ID -> 正文提到它的单元 ID 列表
         self.body_paths = {}         # 空间内相对路径 -> 对象 ID（单元、过程记录正文）
         for o in sorted_objs(self.objects.values()):
@@ -127,6 +140,16 @@ class Reader:
         elif not self.anchored(oid):
             return f'<span class="local" title="{e(self.title_attr(o))}">{rt}{text}</span>'
         return f'<a class="ref" href="#{oid}" title="{e(self.title_attr(o))}">{rt}{text}</a>'
+
+    def cite(self, oid, n):
+        """正文角标：类型简称 + 单元内编号，上标；悬停与跳转同 ref。"""
+        o = self.objects[oid]
+        if self.entries is None:
+            self.linked.add(oid)
+        label = f'{e(SHORT_LABEL.get(o.get("type"), ""))}<span class="cn">{n}</span>'
+        if self.entries is not None and not self.anchored(oid):
+            return f'<sup class="cite"><span class="local" title="{e(self.title_attr(o))}">{label}</span></sup>'
+        return f'<sup class="cite"><a href="#{oid}" title="{e(self.title_attr(o))}">{label}</a></sup>'
 
     def refs(self, ids, **kw):
         return '、'.join(self.ref(x, **kw) for x in ids) if ids else '<span class="muted">—</span>'
@@ -472,7 +495,7 @@ class Reader:
         page = page.replace('<body>\n', '<body id="top">\n', 1)
         cited = {oid for oid in self.mentions if oid in self.objects}
         info = {'units': len(self.units), 'cited': len(cited), 'entries': len(self.entries),
-                'images': self.images, 'missing_images': self.missing}
+                'images': self.images, 'missing_images': self.missing, 'cites': self.cites, 'dedup': self.dedup}
         return page, info
 
 
@@ -480,7 +503,7 @@ class _FieldHooks(mdhtml.Hooks):
     def __init__(self, r):
         self.r = r
 
-    def ref(self, oid, nested=False):
+    def ref(self, oid, nested=False, after_link=None):
         return self.r.ref(oid) if not nested else e(_short((self.r.objects.get(oid) or {}).get('title') or oid))
 
     def link(self, url, inner, title=None):
@@ -507,11 +530,25 @@ class _BodyHooks(_FieldHooks):
         self.dir = posixpath.dirname(self.rel)
         self.n = 0
         self.slugs = {}
+        self.cite_no = {}  # 对象 ID -> 本单元里的角标编号
         for i, (lv, t) in enumerate(mdhtml.headings(text), 1):
             self.slugs.setdefault(_slug(mdhtml.plain(t)), f'{unit["id"]}-h{i}')
 
     def level(self, lv):
         return min(6, max(4, lv + 2))
+
+    def ref(self, oid, nested=False, after_link=None):
+        """依据类与「链接后紧跟、编号对得上」的拍板显示成角标，其余照旧内联标题（02 §19）。"""
+        o = self.r.objects.get(oid)
+        if nested or o is None:
+            return super().ref(oid, nested)
+        dedup = o.get('type') == 'decision' and after_link is not None and same_number(after_link, o.get('title'))
+        if o.get('type') not in CITE_TYPES and not dedup:
+            return super().ref(oid, nested)
+        n = self.cite_no.setdefault(oid, len(self.cite_no) + 1)
+        self.r.cites += 1
+        self.r.dedup += 1 if dedup else 0
+        return self.r.cite(oid, n)
 
     def heading_id(self, level, text):
         self.n += 1
@@ -614,7 +651,23 @@ def warnings_of(r):
     return out
 
 
+def stale_warnings(space):
+    """check 用：views/reader.html 存在且与按当前数据重新生成的结果字节不同时给 READER_STALE；不存在不报。"""
+    p = os.path.join(space.root, *READER_FILE.split('/'))
+    if not os.path.isfile(p):
+        return []
+    try:
+        page, _ = build(space)
+    except Exception as ex:  # noqa: BLE001  生成不了也说明读本没法更新，给可见的警告
+        return [problem('READER_FAILED', READER_FILE, f'检查读本是否落后时生成失败：{type(ex).__name__}: {ex}')]
+    with open(p, 'rb') as f:
+        if f.read() == page.encode('utf-8'):
+            return []
+    return [problem('READER_STALE', READER_FILE, '读本落后于当前数据或正文（与重新生成的结果不同）；'
+                                                 '跑 dd.py render 或 dd.py reader 更新')]
+
+
 def text_of(r):
     return (f'读本：{r["file"]}（{"已重写" if r["written"] else "未变"}；{r["bytes"]} 字节，{r["chars"]} 字符；'
             f'单元 {r["units"]} 个，正文引用对象 {r["cited"]} 个，附录条目 {r["entries"]} 个，'
-            f'内嵌图片 {r["images"]} 张，缺图 {len(r["missing_images"])} 处）')
+            f'内嵌图片 {r["images"]} 张，缺图 {len(r["missing_images"])} 处，角标 {r["cites"]} 处（拍板去重 {r["dedup"]} 处））')
