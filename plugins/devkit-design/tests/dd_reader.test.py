@@ -170,6 +170,20 @@ with tempfile.TemporaryDirectory() as T:
     seq, _ = reader.unit_sequence(load(root))
     expect('作废单元不进正文顺序', u not in [x['id'] for x in seq])
 
+print('\n[7b] 多行字段按块转：列表成列表，标题降到 h5 以下且不带 id')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    u = mk(root, 'unit', title='单元')
+    d = mk(root, 'decision', status='已定', title='多行拍板')
+    write(root, f'design/{u}.md', f'见 [[{d}]]\n')
+    ops.set_fields(load(root), d, ['content=# 小标题\n\n- 第一条\n- 第二条'], now=NOW)
+    page = html(root)
+    entry = page[page.index(f'id="{d}"'):]
+    entry = entry[:entry.index('</section>')]
+    expect('多行字段里的列表转成 <ul>', '<ul><li>第一条</li><li>第二条</li></ul>' in entry.replace('\n', ''), entry)
+    expect('字段里的标题降为 h5、不带 id', '<h5>小标题</h5>' in entry and '<h1' not in entry, entry)
+
 print('\n[8] mdhtml：不透传 HTML、引用块、有序列表起始号')
 h = mdhtml.convert('<script>x</script>\n\n> 引用\n\n3. 三\n4. 四\n', mdhtml.Hooks())
 expect('原始 HTML 被转义', '&lt;script&gt;' in h and '<script>' not in h, h)

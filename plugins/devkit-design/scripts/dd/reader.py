@@ -494,6 +494,9 @@ class _FieldHooks(mdhtml.Hooks):
     def mark(self, kind):
         return f'<span class="mark m-{kind}">{kind}</span>'
 
+    def level(self, lv):  # 字段里的标题降到 h5、h6，不带 id，不进目录
+        return min(6, lv + 4)
+
 
 class _BodyHooks(_FieldHooks):
     """单元正文：标题降级并带单元前缀的 id；链接、图片按 02 §19 改写。"""
