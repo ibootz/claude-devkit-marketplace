@@ -12,7 +12,7 @@ import tempfile
 
 sys.dont_write_bytecode = True  # 先于导入 _dd_helpers，免得在插件里留 __pycache__
 
-from _dd_helpers import (NOW, cli, cli_json, expect, finish, init_space, load, ops, refused,  # noqa: E402
+from _dd_helpers import (body_of, NOW, cli, cli_json, expect, finish, init_space, load, ops, refused,  # noqa: E402
                          snapshot_tree, write)
 from dd import closing, export, handoff, migrate, store  # noqa: E402
 from dd.analysis import parse_now, stale  # noqa: E402
@@ -37,7 +37,7 @@ def ready_unit(root, title, maturity='已实现', body='正文\n'):
     rq = mk(root, 'requirement', title=f'{title}的需求')
     fa = mk(root, 'fact', f'maturity={maturity}', title=f'{title}的事实') if maturity else mk(root, 'fact', title=f'{title}的事实')
     un = mk(root, 'unit', title=title)
-    write(root, f'design/{un}.md', body)
+    write(root, body_of(root, un), body)
     link(root, un, 'covers', rq)
     link(root, un, 'relies_on', fa)
     move(root, un, '收敛中')
@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('经 decided_by → 拍板 → relies_on 找到的蓝图事实也算', fb in f6 and r['verdict'] == '不能交接'
            and dc in f6[fb]['via'], f6.get(fb))
 
-    # 02 §17 Q1：正文 [[ID]] 只提到的事实不算门禁依赖，另报 MENTION_ONLY
+    # 05 §17 Q1：正文 [[ID]] 只提到的事实不算门禁依赖，另报 MENTION_ONLY
     fm = mk(root, 'fact', 'maturity=未表态', title='正文提到的事实')
     u5, _, _ = ready_unit(root, '正文提到', body=f'# 背景\n\n〔事实〕插件模板能力本方案不用 [[{fm}]]\n\n再提一次 [[{fm}]]\n')
     r = handoff.gate(load(root), u5, NOW_DT)
@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('只被正文提到的未表态事实 → 不进条件 6 依赖，门禁不判不能交接', r['verdict'] == '无条件'
            and fm not in [f['id'] for f in cond(r, 6)['data']['facts']], (r['verdict'], cond(r, 6)['reasons']))
     expect('MENTION_ONLY 结构化列出事实、成熟度与正文每一处位置', len(mo) == 1 and mo[0]['id'] == fm
-           and mo[0]['maturity'] == '未表态' and mo[0]['where'] == [f'design/{u5}.md:3', f'design/{u5}.md:5'], mo)
+           and mo[0]['maturity'] == '未表态' and mo[0]['where'] == [f'{body_of(root, u5)}:3', f'{body_of(root, u5)}:5'], mo)
     expect('MENTION_ONLY 进 warnings（不阻断），提示 link relies_on 或忽略',
            any(w.startswith('MENTION_ONLY：') and fm in w and f'link {u5} relies_on {fm}' in w for w in r['warnings']),
            r['warnings'])
@@ -127,7 +127,7 @@ with tempfile.TemporaryDirectory() as T:
            cond(r, 6)['data']['mention_only'] == [] and r['verdict'] == '无条件'
            and [w.split('：')[0] for w in r['warnings']] == ['COND_UNUSED'], r['warnings'])
 
-    # 02 §17 Q2：书面约定按实现中处理 → 有条件，缺 conditions 报 COND_MISSING
+    # 05 §17 Q2：书面约定按实现中处理 → 有条件，缺 conditions 报 COND_MISSING
     uw, _, fwr = ready_unit(root, '依赖书面约定', maturity='书面约定')
     r = handoff.gate(load(root), uw, NOW_DT)
     expect('书面约定且没写 conditions → 不能交接，COND_MISSING，原因写明书面约定，data.tier 有条件',
@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory() as T:
     # 没有任何事实依赖
     rq = mk(root, 'requirement')
     u6 = mk(root, 'unit', title='无事实')
-    write(root, f'design/{u6}.md', '正文\n')
+    write(root, body_of(root, u6), '正文\n')
     link(root, u6, 'covers', rq)
     move(root, u6, '收敛中')
     r = handoff.gate(load(root), u6, NOW_DT)
@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory() as T:
 
     # 条件 1
     u7 = mk(root, 'unit', title='无需求')
-    write(root, f'design/{u7}.md', '正文\n')
+    write(root, body_of(root, u7), '正文\n')
     move(root, u7, '收敛中')
     r = handoff.gate(load(root), u7, NOW_DT)
     expect('没有 covers → 条件 1 不满足', cond(r, 1)['result'] == '不满足' and r['verdict'] == '不能交接', cond(r, 1))
@@ -390,7 +390,7 @@ with tempfile.TemporaryDirectory() as T:
     init_space(root)
     fa = mk(root, 'fact', 'maturity=已实现')
     un = mk(root, 'unit', title='甲')
-    write(root, f'design/{un}.md', f'〔事实〕有出处 [[{fa}]]\n\n〔判断〕这样最省事\n\n〔判断〕风险可控\n\n〔假设〕平台会补 [[{fa}]]\n')
+    write(root, body_of(root, un), f'〔事实〕有出处 [[{fa}]]\n\n〔判断〕这样最省事\n\n〔判断〕风险可控\n\n〔假设〕平台会补 [[{fa}]]\n')
     mk(root, 'assumption', 'blocking=true', title='未验证')
     iss = mk(root, 'issue', 'grade=拍板级', title='评审发现')
     pr = mk(root, 'record', 'kind=审视', title='审视')
@@ -423,7 +423,7 @@ with tempfile.TemporaryDirectory() as T:
     from dd import upstream
     upstream.snapshot_add(load(root), us, src, 'v1', now=NOW)
     a, rq, fa = ready_unit(root, '含 | 竖线的单元', body='# 标题\n\n〔事实〕见 [[FA-PLACE]]\n')
-    with open(os.path.join(root, f'design/{a}.md'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(root, body_of(root, a)), 'w', encoding='utf-8') as f:
         f.write(f'# 标题\n\n〔事实〕平台支持 [[{fa}]]\n')
     move(root, a, '可交接')
     handoff.handoff(load(root), [a], now=NOW)
@@ -439,7 +439,7 @@ with tempfile.TemporaryDirectory() as T:
             with open(p, encoding='utf-8') as f:
                 files[os.path.relpath(p, out).replace(os.sep, '/')] = f.read()
     expect('导出含 README、objects、design、records、handoffs、views',
-           {'README.md', f'design/{a}.md', 'objects/unit.md', 'objects/fact.md', 'views/README.md', 'views/units.md',
+           {'README.md', body_of(root, a), 'objects/unit.md', 'objects/fact.md', 'views/README.md', 'views/units.md',
             'views/upstream/README.md', f'views/upstream/{us}.md'} <= set(files)
            and any(k.startswith('records/') for k in files) and any(k.startswith('handoffs/') for k in files), sorted(files))
     expect('全部是 .md', all(k.endswith('.md') for k in files), [k for k in files if not k.endswith('.md')])
@@ -458,7 +458,7 @@ with tempfile.TemporaryDirectory() as T:
                 bad.append((k, tgt))
     expect('每条相对链接的文件与锚点都存在', not bad, bad[:5])
     expect('正文 [[ID]] 改成「标题(ID)」链接到 objects 的锚点',
-           f'({fa})](<../objects/fact.md#{fa}>)' in files[f'design/{a}.md'], files[f'design/{a}.md'])
+           f'({fa})](<../objects/fact.md#{fa}>)' in files[body_of(root, a)], files[body_of(root, a)])
     expect('对象节列字段的中文含义与英文名', '状态（status）' in files['objects/unit.md'] and '成熟度（maturity）' in files['objects/fact.md'])
     expect('README 说明强度标记与快照不导出', '〔事实〕' in files['README.md'] and '不导出快照内容' in files['README.md'])
     before = {k: v for k, v in files.items()}
@@ -549,7 +549,7 @@ with tempfile.TemporaryDirectory() as T:
         expect(f'数据层坏了 {args[0]} 仍退出码 0，另给 DATA_INVALID 警告',
                code == 0 and 'DATA_INVALID' in [w['code'] for w in j['warnings']], j.get('warnings'))
 
-print('\n[8] 有条件交接三项 conditions：字段校验、gate 规则、clock 同步、引用图（02 §15）')
+print('\n[8] 有条件交接三项 conditions：字段校验、gate 规则、clock 同步、引用图（05 §15）')
 with tempfile.TemporaryDirectory() as T:
     root = os.path.join(T, 'sp')
     init_space(root)
@@ -652,7 +652,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('gate 文本输出列出三项', '三项 ' + fb in out and '失败退路「退路」' in out, out)
     expect('check 全过', cli('--space', root, 'check')[0] == 0, cli('--space', root, 'check')[1])
 
-print('\n[9] 02 §17：门禁条件 2、4 的人判记录、无适用项、交接包渲染与正文引用的来源索引')
+print('\n[9] 05 §17：门禁条件 2、4 的人判记录、无适用项、交接包渲染与正文引用的来源索引')
 with tempfile.TemporaryDirectory() as T:
     root = os.path.join(T, 'sp')
     init_space(root)
@@ -729,7 +729,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('handoff 回执列人判，与 gate 首行同一说法', code == 0 and line and f'{b} 条件 2 需人判，条件 4 无适用项' in line[0]
            and '条件 2 需人判，条件 4 无适用项' in first, (line, first))
 
-print('\n[10] 02 §17：兄弟单元互判、move、handoff 不让人判记录失效；兄弟新收敛才失效')
+print('\n[10] 05 §17：兄弟单元互判、move、handoff 不让人判记录失效；兄弟新收敛才失效')
 with tempfile.TemporaryDirectory() as T:
     root = os.path.join(T, 'sp')
     init_space(root)
@@ -754,7 +754,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('再出 v2 仍显示已判，没有 JUDGMENT_OUTDATED', code == 0 and '判定人 张强' in md and '判定人 李四' in md
            and '需人判（交接时未记录人判结论）' not in md, j if code else md[:800])
     C = mk(root, 'unit', title='兄弟丙')
-    write(root, f'design/{C}.md', '正文\n')
+    write(root, body_of(root, C), '正文\n')
     move(root, C, '收敛中', at=t(16))
     ra = handoff.gate(load(root), A, parse_now(t(17)))
     expect('判定后有兄弟新收敛 → 条件 2 回到需人判，JUDGMENT_OUTDATED 点名该兄弟', cond(ra, 2)['result'] == '需人判'

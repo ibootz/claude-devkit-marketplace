@@ -11,7 +11,7 @@ import tempfile
 
 sys.dont_write_bytecode = True  # 先于导入 _dd_helpers，免得在插件里留 __pycache__
 
-from _dd_helpers import (NOW, SeqRng, cli, cli_json, expect, finish, ids, init_space, load, ops,
+from _dd_helpers import (body_of, NOW, SeqRng, cli, cli_json, expect, finish, ids, init_space, load, ops,
                          refused, snapshot_tree, store, write)
 from dd.schema import PREFIX  # noqa: E402  （_dd_helpers 负责把 scripts/ 放进 sys.path）
 
@@ -84,7 +84,8 @@ with tempfile.TemporaryDirectory() as T:
            (made['unit']['status'], made['issue']['status'], made['assumption']['status'],
             made['record']['status'], made['decision']['status']) == ('探索中', '新事项', '未验证', '有效', '已定'))
     expect('没有状态机的类型不带 status', 'status' not in made['fact'] and 'status' not in made['term'])
-    expect('unit 的 body 自动为 design/<ID>.md', made['unit']['body'] == f'design/{made["unit"]["id"]}.md')
+    expect('unit 的 body 自动为 design/<ID>-<清洗后的标题>.md', made['unit']['body'] == f'design/{made["unit"]["id"]}-unit-样例.md',
+           made['unit']['body'])
     expect('record 的 body 为 records/<日期>-<ID>-<标题>.md，标题里的斜杠与空格被替换',
            made['record']['body'] == f'records/20261213-{made["record"]["id"]}-第一轮-拷问-接口.md', made['record']['body'])
     with open(os.path.join(root, 'data', 'term', made['term']['id'] + '.json'), encoding='utf-8') as f:
@@ -140,7 +141,7 @@ with tempfile.TemporaryDirectory() as T:
     init_space(root)
     un = mk(root, 'unit')['id']
     expect('探索中 → 收敛中 无正文被拒 GUARD_BODY', refused(mv, root, un, '收敛中') == ['GUARD_BODY'])
-    write(root, f'design/{un}.md', '# 单元\n\n〔判断〕先按批量接口设计。\n')
+    write(root, body_of(root, un), '# 单元\n\n〔判断〕先按批量接口设计。\n')
     o = mv(root, un, '收敛中')
     expect('有正文后 探索中 → 收敛中 成功并写 history',
            o['status'] == '收敛中' and o['history'] == [
@@ -246,7 +247,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('自引用 → REF_SELF', refused(lk, root, un['id'], 'supersedes', un['id']) == ['REF_SELF'])
     code, out = cli('link', un['id'], 'covers', ho['id'], '--space', root)
     expect('命令行报错写出该 rel 允许的两端类型', code == 1 and '设计单元 → 需求条目' in out, out)
-    # amends：过程记录 → 过程记录（02 §14）
+    # amends：过程记录 → 过程记录（05 §14）
     pr_old, pr_new = mk(root, 'record', 'kind=讨论'), mk(root, 'record', 'kind=讨论')
     lk(root, pr_new['id'], 'amends', pr_old['id'])
     expect('amends 过程记录 → 过程记录：写进 refs',

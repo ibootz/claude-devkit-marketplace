@@ -1,16 +1,16 @@
 """引用图：把对象之间的全部指向并成一张有向图，供 impact / stale / coverage / brief / render / graph 共用。
 
-边的五种来源（02 §4「脚本据此建图」；正文 [[ID]] 「并入同一张图」；conditions 见 02 §15）：
+边的五种来源（02 §4「脚本据此建图」；正文 [[ID]] 「并入同一张图」；conditions 见 05 §15）：
 - refs：rel 取 02 §4 表的值；
 - basis：rel 记为 basis；
 - 存 ID 的专有字段（upstream、snapshot、parent、split_from、units、left_to_impl、terms）：rel 记为字段名；
-- 设计单元 conditions 每项的 fact（有条件交接三项，02 §15）：rel 记为 conditions，via 为 field:conditions；
+- 设计单元 conditions 每项的 fact（有条件交接三项，05 §15）：rel 记为 conditions，via 为 field:conditions；
 - 设计单元与过程记录的正文里的 [[ID]]：rel 记为 mentions，发出方是 body 指向该正文的对象。
   没有对象认领的正文（check 报 BODY_ORPHAN）不进图。
 
 每条边是 Edge(src, dst, rel, via)。via 说明边从哪来：refs / basis / field:<字段> / <正文路径>:<行号>。
 
-影响流向（FLOW，02 只给了 rel 的含义，流向是推定，见 02 §10）：
+影响流向（FLOW，02 只给了 rel 的含义，流向是推定，见 04 §10）：
 - 'back'：dst 变了波及 src（src 依赖 dst），如 relies_on、covers、amends、basis、mentions、conditions、全部 ID 字段；
 - 'fwd'：src 变了波及 dst，如 blocks（假设推翻 → 被阻塞的单元）、absorbed_into、raises；
 - 'both'：binds（契约与它约束的单元互相牵连）。
@@ -33,7 +33,7 @@ FLOW = {
     'binds': 'both', 'blocks': 'fwd', 'corrects': 'back', 'amends': 'back', 'supersedes': 'back',
     'absorbed_into': 'fwd', 'raises': 'fwd', 'about': 'back',
     'basis': 'back', 'mentions': 'back',
-    'conditions': 'back',   # 单元 conditions 里的事实：与 relies_on 同向（02 §15）
+    'conditions': 'back',   # 单元 conditions 里的事实：与 relies_on 同向（05 §15）
 }
 # 存 ID 的专有字段，一律 'back'（持有方依赖被指向方）
 ID_FIELDS = sorted({k for t, fs in SPECIFIC.items() for k, spec in fs.items()
@@ -49,7 +49,7 @@ DEAD = {
 }
 # 已结：时钟不再计、阻塞视为已解除。
 #   有状态机的类：终态，加 关键假设 已证实。
-#   错位、对外诉求没有状态机，只看可选字段，取最保守口径（见 02 §10）：
+#   错位、对外诉求没有状态机，只看可选字段，取最保守口径（见 04 §10）：
 #     错位 owed 写成空数组 [] 才算已处置（没写 owed = 仍欠确认）；
 #     对外诉求 landed 为 true 才算已处置。
 #   临时绕行、其余无状态机的类：永不视为已结。

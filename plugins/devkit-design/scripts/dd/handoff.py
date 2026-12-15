@@ -1,8 +1,8 @@
 """交接：gate（判一个单元的门禁）与 handoff（生成新一版交接包）。
 
 门禁六条（01 §2.3）里 1、3、5、6 由脚本判；2、4 没有适用项时标「无适用项」，有适用项时读单元 gate_judgments
-里的人判记录，没判过（或判过之后候选对象又有变化）输出「需人判」并给出判断所需的数据（02 §17）。
-条件 6 只沿结构化关系收集依赖事实；单元正文 [[ID]] 只提到、没有结构化关系连到的事实不算依赖，另报 MENTION_ONLY 警告（02 §17）。
+里的人判记录，没判过（或判过之后候选对象又有变化）输出「需人判」并给出判断所需的数据（05 §17）。
+条件 6 只沿结构化关系收集依赖事实；单元正文 [[ID]] 只提到、没有结构化关系连到的事实不算依赖，另报 MENTION_ONLY 警告（05 §17）。
 另加两项机械检查（不在六条里，但不加就会出现「刚判可交接、stale 就报状态矛盾」的自相矛盾）：
 - 单元状态：只有收敛中、可交接、已交接的单元谈得上交接；
 - 其余阻塞：错位、事项以 blocks 指向单元且未处置（02 §4 状态矛盾的同一口径）。
@@ -23,7 +23,7 @@ OK, FAIL, HUMAN, NA = '满足', '不满足', '需人判', '无适用项'
 TIER_FREE, TIER_COND, TIER_NO = '无条件', '有条件', '不能交接'
 CONVERGED = ('收敛中', '可交接', '已交接')
 # 判成熟度时沿这些边找单元依赖的事实；经拍板、关键假设再走一层层下去，不经其他类型。
-# 不含正文 [[ID]]（mentions）：用户 2026-12-14 拍板，门禁只认结构化关系，正文只提到的事实报 MENTION_ONLY（02 §17）。
+# 不含正文 [[ID]]（mentions）：用户 2026-12-14 拍板，门禁只认结构化关系，正文只提到的事实报 MENTION_ONLY（05 §17）。
 # impact、stale 仍计 mentions（graph.FLOW 不动）。
 FACT_RELS = {'relies_on', 'basis', 'assumes', 'decided_by'}
 STRUCT_RELS_TEXT = 'relies_on、basis、assumes、decided_by、conditions'
@@ -90,7 +90,7 @@ def _cond_entries(o):
 
 
 def check_conditions(space, o, facts, tier6, now):
-    """有条件交接三项的机械检查（02 §15）。facts 是条件 6 收集的依赖事实（含间接）。
+    """有条件交接三项的机械检查（05 §15）。facts 是条件 6 收集的依赖事实（含间接）。
     返回 {problems, hints, entries}：problems 让条件 6 不满足，hints 只提示。"""
     from .ops import earliest_recheck
     from .validate import _type_ok
@@ -171,7 +171,7 @@ def _judgment_time(v, tz):
 def _changed_after(c, at):
     """候选对象在判定时刻 at 之后是否有足以推翻人判的变化。
     兄弟单元只看 history 里在 at 之后流转到收敛中（新收敛、从已交接或暂缓退回）：它的 updated 会被写人判、
-    move 到可交接、进交接包这类与契约无关的操作顶上去，按 updated 判会让互为兄弟的单元互相作废（02 §17）。
+    move 到可交接、进交接包这类与契约无关的操作顶上去，按 updated 判会让互为兄弟的单元互相作废（05 §17）。
     契约、事项看 updated。"""
     if c.get('type') == 'unit':
         hist = c.get('history') if isinstance(c.get('history'), list) else []
@@ -771,7 +771,7 @@ def handoff_md(space, h, gates, diff, now_s):
     L += [f'- {P(r)}' + (f'；出处：{space.objects[r]["coordinate"]}' if space.objects[r].get('coordinate') else '')
           for r in rq] or ['（无）']
     L.append('')
-    # 附录：正文引用的来源索引——单元正文 [[ID]] 提到、本文前面各节没有列出的对象（02 §17）
+    # 附录：正文引用的来源索引——单元正文 [[ID]] 提到、本文前面各节没有列出的对象（05 §17）
     listed = set(h['units']) | set(fids) | asm | decs | mms | set(cts) | set(h['left_to_impl']) | set(rq)
     cited = sorted({e.dst for u in h['units'] for e in g.out_.get(u, []) if e.rel == 'mentions'
                     and e.dst in space.objects and e.dst not in listed})
@@ -801,5 +801,5 @@ def text_handoff(r):
              '差异摘要：' + h['diff_summary'],
              '人判：' + '；'.join(f'{u} {human_summary(g)}' for u, g in r['gates'].items())]
     if any(t == TIER_COND for t in r['tiers'].values()):
-        lines.append('有条件交接单元的使用限制、重核时点、失败退路已逐条写进交接包 md 与 unit_conditions（02 §15）')
+        lines.append('有条件交接单元的使用限制、重核时点、失败退路已逐条写进交接包 md 与 unit_conditions（05 §15）')
     return '\n'.join(lines)

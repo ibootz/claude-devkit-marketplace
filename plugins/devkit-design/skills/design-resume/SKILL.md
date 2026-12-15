@@ -23,7 +23,7 @@ when_to_use: 会话开始要继续某个设计空间，或用户说「现在什�
 
 ### 1. 取数
 
-1. `dd check`：有错误先报给负责人并按报错修好，再往下走（`brief` 等只读命令在坏数据上照常跑，但 `warnings` 里会有 `DATA_INVALID`）。
+1. `dd check`：有错误先报给负责人并按报错修好，再往下走（`brief` 等只读命令在坏数据上照常跑，但 `warnings` 里会有 `DATA_INVALID`）。警告里有 `DOC_STALE`（空间根的人读文档落后于数据）或 `BODY_NAME_OUTDATED`（单元正文文件名与标题不符）时，写进摘要的建议下一步：前者转 design-close「5. 生成或重写」，后者跑 `dd rename-bodies --dry-run` 给负责人看清单。
 2. `dd list --type unit`：没有单元时不出摘要，看 `space.json` 的 `goal`。`goal` 已写（刚立项）：转 design-write「1. 定单元与下一步」建第一个单元，本 skill 到此结束。`goal` 为空：先问「这个空间帮谁做哪个决定」，按 [space-and-upstream.md 第 1 节](../../references/space-and-upstream.md#1-空间选哪一类问54)补齐后再转 design-write。
 3. `dd brief --json`：到期、失效假设、零阻塞单元、高杠杆卡点、最近变化、过时与错误计数。`brief` 的快照比对栏目前恒为空，比对用下一步的 `snapshot diff`。
 4. 负责人说上游更新了：先让他给出新材料的本机路径，`dd snapshot add <US-ID> <本地源路径> --version <版本>` 落新快照（命中密钥的处置同 design-init「4. 拉第一份快照」，交人确认）；只是口头说了变动、没有材料时，记进本次重核的过程记录，相关单元按证据不足处理。

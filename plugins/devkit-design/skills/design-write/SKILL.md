@@ -23,7 +23,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 ### 1. 定单元与下一步
 
-1. 选单元：`dd list --type unit`；负责人没点名时，取 `dd brief` 零阻塞单元里的第一个并说明理由。九步第 5 步分块之前，整个议题是一个单元：还没有单元就 `dd new unit --title <议题> --owner <负责人>`，回执里的 `body` 是正文路径 `design/<ID>.md`。
+1. 选单元：`dd list --type unit`；负责人没点名时，取 `dd brief` 零阻塞单元里的第一个并说明理由。九步第 5 步分块之前，整个议题是一个单元：还没有单元就 `dd new unit --title <议题> --owner <负责人>`，回执里的 `body` 是正文路径 `design/<ID>-<标题>.md`；以后改单元标题用 `dd set <UN-ID> title=…`，正文文件与指向它的链接由脚本跟着改名（空间外引用它的目录加 `--also <目录>`）。
 2. `dd show <UN-ID>`：看它承接的需求、依赖的事实与假设、阻塞它的对象。
 3. 读 [nine-steps.md 第 1 节](../../references/nine-steps.md#1-九步与回环第四五轮问32)，按「手里缺什么证据」判下一步（不按上次停在第几步判）。
 
@@ -79,7 +79,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 ### 6. 校验
 
-1. `dd check`：断言缺引用、断链按 assertions.md 第 1～3 节处理。标为事实却挂不出 `fact` 的，改标〔假设〕并 `new assumption`，不凭空造事实。
+1. `dd check`：断言缺引用、断链按 assertions.md 第 1～3 节处理；`BODY_NAME_OUTDATED` 跑 `dd rename-bodies --dry-run` 给负责人看清单后执行。标为事实却挂不出 `fact` 的，改标〔假设〕并 `new assumption`，不凭空造事实。
 2. `dd stale --json`：本单元相关的 `ORPHAN`（没有 `covers` 的单元）、`BASIS_INVALID` 当轮处理或写明留到哪一步。
 
 完成判据：`check` 退出码 0；回复里列出本轮新建与改动的对象（「标题(ID)」）和建议的下一步。

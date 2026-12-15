@@ -2,7 +2,7 @@
 //
 // 【拦什么】目标文件位于某个设计空间（向上找得到 type=space 的 space.json）内，且满足其一：
 //   - 在 records/ 下（任意深度）且已存在、非空：过程记录正文落盘后不改（02 §7、01 §4 问26）。
-//   - 是 handoffs/ 的直接子级 *.md 且已存在、非空：交接包 md 生成后冻结（02 §11 handoff）。
+//   - 是 handoffs/ 的直接子级 *.md 且已存在、非空：交接包 md 生成后冻结（04 §11 handoff）。
 // 新建（文件不存在）与空文件放行：还没有正文落盘，记录的正文由 AI 新建后一次 Write 写入。
 // Codex 的 apply_patch 一次可改多个文件：补丁里每个文件的路径（Update 带 Move to 时源路径与目的路径都算）逐个判，
 // 任一命中即整个补丁 deny；Delete File 删已落盘的非空记录同样 deny（删除也是改写正文）。
@@ -16,7 +16,7 @@
 //      Add / Update / Delete File 与 Move to 行的路径）解析出的绝对路径；
 //      向上找到的 space.json 的 type 字段；相对空间根的第一段是否等于 records / handoffs；文件是否存在且 size > 0。
 //   2. 假阳性：人要求 AI 修正某条记录里的笔误。规格不留这个口子（正文落盘后不改）；
-//      出口是新建记录并以 amends 关联（02 §14），或人自己在编辑器里改，或设 DEVKIT_DESIGN_GUARD=off。
+//      出口是新建记录并以 amends 关联（05 §14），或人自己在编辑器里改，或设 DEVKIT_DESIGN_GUARD=off。
 //   3. 假阴性：经 Bash 改写（含在 shell 里调 apply_patch 命令）。目标路径经符号链接从空间外指进来、或写成 Records/ 这类大小写变体时
 //      按 realpath 判，仍会拦（测试里各有一条用例）。
 //   4. 一次改对：deny 文案给出可照抄的 dd.py 命令（带本插件 dd.py 的绝对路径与空间根）。

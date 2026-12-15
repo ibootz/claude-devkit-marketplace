@@ -13,7 +13,7 @@ import tempfile
 
 sys.dont_write_bytecode = True  # 先于导入 _dd_helpers，免得在插件里留 __pycache__
 
-from _dd_helpers import NOW, cli, cli_json, expect, finish, init_space, load, ops, write  # noqa: E402
+from _dd_helpers import body_of, NOW, cli, cli_json, expect, finish, init_space, load, ops, write  # noqa: E402
 from dd import views  # noqa: E402
 
 FIRST_LINE = '本文件由脚本生成，勿手改；改数据后重新生成'
@@ -56,7 +56,7 @@ def populate(root):
     fa = mk(root, 'fact', f'upstream={us}', f'snapshot={sn}', 'maturity=已实现')
     rq = mk(root, 'requirement', f'upstream={us}')
     un = mk(root, 'unit', title='含 | 竖线与 [方括号] 的单元')
-    write(root, f'design/{un}.md', '正文\n')
+    write(root, body_of(root, un), '正文\n')
     ops.link(load(root), un, 'covers', rq, now=NOW)
     ops.link(load(root), un, 'relies_on', fa, now=NOW)
     asn = mk(root, 'assumption', 'blocking=true', 'clock={"deadline": "2026-12-20"}')
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as T:
     init_space(root)
     ids = populate(root)
     got = all_views(root)
-    expect('写命令后固定视图与每个上游一份都已自动生成，读本不随写命令生成',
+    expect('写命令后固定视图与每个上游一份都已自动生成',
            sorted(got) == sorted(views.VIEW_FILES + [f'upstream/{ids["us"]}.md']), sorted(got))
     expect('不再生成单文件 upstream.md', 'upstream.md' not in got)
     expect('所有视图里的相对链接（含 views/upstream/ 下）都指向存在的文件', not dead_links(root, got),
@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as T:
     units = got['units.md'].decode('utf-8')
     un = ids['un']
     expect('单元链到 design/ 正文，标题里的 | [ ] 已转义',
-           f'[含 \\| 竖线与 \\[方括号\\] 的单元({un})](<../design/{un}.md>)' in units, units)
+           f'[含 \\| 竖线与 \\[方括号\\] 的单元({un})](<../{body_of(root, un)}>)' in units, units)
     ledger = got['ledger.md'].decode('utf-8')
     expect('台账条目链到 data/ 下 JSON', f'(<../data/assumption/{ids["asn"]}.json>)' in ledger, ledger)
     expect('错位按 owed 分组、对外诉求按 sent 分组', '### 仍欠确认（1）' in ledger and '### 已发出待答复（1）' in ledger, ledger)
@@ -116,7 +116,6 @@ with tempfile.TemporaryDirectory() as T:
     expect('覆盖视图标出已覆盖', '已覆盖' in cov, cov)
 
     print('\n[2] 确定性：同样数据 render 两次字节相同；内容不变不重写')
-    cli('render', '--space', root)  # 读本只由 render 生成，先生成一次再比
     before = all_views(root)
     code, j = cli_json('render', '--space', root)
     expect('再 render 一次：0 个改动，字节完全相同',
@@ -143,6 +142,16 @@ with tempfile.TemporaryDirectory() as T:
     os.remove(os.path.join(root, 'views', 'upstream', 'note.md'))
     code, j = cli_json('render', '--space', root)
     expect('再 render：written 与 removed 都为空', j['result']['written'] == [] and j['result']['removed'] == [], j['result'])
+    write(root, 'views/reader.html', f'<!DOCTYPE html>\n<!-- {views.NOTICE} -->\n<html></html>\n')
+    code, j = cli_json('render', '--space', root)
+    expect('0.8.1 遗留的 views/reader.html（第 2 行是生成提示）render 时删掉',
+           j['result']['removed'] == ['views/reader.html'] and not os.path.exists(os.path.join(root, 'views', 'reader.html')),
+           j['result'])
+    write(root, 'views/reader.html', '<!DOCTYPE html>\n<html>手写的</html>\n')
+    code, j = cli_json('render', '--space', root)
+    expect('手写的 views/reader.html 不删', j['result']['removed'] == []
+           and os.path.isfile(os.path.join(root, 'views', 'reader.html')), j['result'])
+    os.remove(os.path.join(root, 'views', 'reader.html'))
 
     print('\n[2c] 超长警告：单个视图超 2 万字符给 VIEW_TOO_LONG')
     expect('views.oversize 按字符数分提醒拆与必须拆',

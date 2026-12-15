@@ -50,7 +50,7 @@ def _stdin_name_ok(name):
 
 def snapshot_add(space, upstream_id, source, version, title=None, owner=None, confirm_clean=False,
                  by=None, entropy=False, now=None, rng=None, stdin_data=None, name=None):
-    """source 与 stdin_data 二选一。stdin_data 是标准输入读到的字节，按 name 落成快照目录里的单个文件（02 §17）：
+    """source 与 stdin_data 二选一。stdin_data 是标准输入读到的字节，按 name 落成快照目录里的单个文件（05 §17）：
     在内存里先扫后写，不经空间外的临时文件，供「只能写空间内、不能整份复制」时导入摘记。"""
     ops._precheck(space)
     up = space.objects.get(upstream_id)

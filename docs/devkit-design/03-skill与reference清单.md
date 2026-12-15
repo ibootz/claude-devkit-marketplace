@@ -1,9 +1,9 @@
 # devkit-design skill 与 reference 清单
 
-编制：2026-12-13。前置：[01-插件规格](01-插件规格.md)（七项能力、§4 脚本与判断的分界）、[02-数据与脚本规格](02-数据与脚本规格.md)（命令行子命令）。
+编制：2026-12-13。前置：[01-插件规格](01-插件规格.md)（七项能力、§4 脚本与判断的分界）、[02-数据与脚本规格](02-数据与脚本规格.md)（命令行子命令）、[06-人读文档与文件名](06-人读文档与文件名.md)（人读文档与正文改名，0.9.0）。
 本稿是规格阶段的最后一份：定插件目录、七个 skill 各管什么、各调哪些子命令，以及判断类规则拆成哪几份 reference。全部取值为「默认」，可推翻；本稿没有拍板级事项。
 
-**一句话**：七个 skill 与 01 第 3 节的七项能力一一对应，每个 skill 只写「何时用、按什么顺序调哪些子命令、哪一步要读哪份 reference」；判断规则集中在 9 份 reference 里，多个 skill 共用。
+**一句话**：七个 skill 与 01 第 3 节的七项能力一一对应，每个 skill 只写「何时用、按什么顺序调哪些子命令、哪一步要读哪份 reference」；判断规则集中在 10 份 reference 里，多个 skill 共用。
 
 ---
 
@@ -43,11 +43,11 @@ plugins/devkit-design/
 |---|---|---|---|---|
 | `design-init` | A | 开始一项新的接入设计；登记一个新上游；拉第一份快照 | `init`、`new upstream`、`snapshot add`、`scan`、`render` | 空间类型与上游关系 |
 | `design-resume` | B | 会话开始继续某个设计；「上游更新了」「现在什么状态」 | `brief`、`snapshot diff`、`stale`、`clock`、`impact`、`move` | 重核与影响判定 |
-| `design-write` | C | 推进某个单元；写方案正文；补需求覆盖 | `new unit`、`link`、`coverage`、`check`、`show` | 九步写法与方法清单；断言与引用写法 |
+| `design-write` | C | 推进某个单元；写方案正文；补需求覆盖 | `new unit`、`set`（改标题连带正文改名）、`link`、`coverage`、`check`、`show` | 九步写法与方法清单；断言与引用写法 |
 | `design-decide` | D | 冒出问题要不要问用户；登记拍板、假设、错位、对外诉求；起草对齐稿 | `new issue/decision/assumption/mismatch/request/workaround`、`move`、`set`、`impact` | 决策三问与提问预算；错位与对外诉求 |
 | `design-review` | E | 用户同意后做多角色审视、多模型作答、预演或 spike | `new record`、`link`、`move` | 审视与预演护栏 |
 | `design-handoff` | F | 单元要交给实施；实施方报回问题 | `gate`、`handoff`、`stale`、`coverage`、`move` | 交接门禁与回流分诊 |
-| `design-close` | G | 设计空间结束；迁入旧材料；重组或迁出 | `close-check`、`health`、`export`、`migrate`、`stale` | 收尾、迁移与保真 |
+| `design-close` | G | 设计空间结束；迁入旧材料；重组或迁出；写给人读的文档 | `close-check`、`health`、`export`、`migrate`、`rename-bodies`、`doc-pack`、`doc-check`、`stale` | 收尾、迁移与保真；人读文档 |
 
 **共同写法**（每个 SKILL.md 都遵守）
 - 正文只写流程：先跑哪个子命令、看它输出的哪一栏、遇到什么情况读哪份 reference。判断规则不复述，链到 reference。
@@ -59,7 +59,7 @@ plugins/devkit-design/
 
 ## 3. reference 清单
 
-01 第 4 节「写进 reference（判断类）」列的十项，按使用它的 skill 归并成 9 份。
+01 第 4 节「写进 reference（判断类）」列的十项，按使用它的 skill 归并成 9 份；0.9.0 加第 10 份 `human-doc.md`。
 
 | reference | 内容 | 来源 | 读它的 skill |
 |---|---|---|---|
@@ -72,6 +72,7 @@ plugins/devkit-design/
 | `review-and-rehearsal.md` 审视与预演护栏 | 多角色审视的角色挑选；预演前四项确认与副作用台账；spike 边界；多模型缺席的处理 | 问62、问65 | review |
 | `handoff-and-backflow.md` 交接门禁与回流分诊 | 门禁六条里需要判断的第 2、4 条；有条件交接的写法；回流分诊各去向的判法 | 问41、问43、问49、问63 | handoff |
 | `close-and-migrate.md` 收尾、迁移与保真 | 收尾四种去向与结转清单；迁入、重组、迁出的保真核对清单 | 问37、问54、问61 | close |
+| `human-doc.md` 人读文档 | tech-doc 可用性前置；素材包、调用参数与写作要求、核对与盖章、落后处理 | 2026-12-15 Q2-b、Q3-a | close（resume、write 转来） |
 
 **reference 的写法**（写给 AI 读）
 - 每份开头写「什么时候读」与「什么时候不用读」。
@@ -88,7 +89,7 @@ plugins/devkit-design/
 2. 分析与视图：`impact`、`stale`、`coverage`、`clock`、`brief`、`render`。
 3. 上游与交接：`snapshot`、`scan`、`gate`、`handoff`、`close-check`、`health`、`export`、`migrate`。
 4. 两个 hook。
-5. 9 份 reference。
+5. 9 份 reference（0.9.0 加 `human-doc.md`，共 10 份）。
 6. 7 个 SKILL.md，最后写，因为它们只编排前面几层。
 7. 在表现差距评估接入 NovaBuddy 上走一次「立项 → 交接」，即 [README](README.md) 写的结束条件。
 

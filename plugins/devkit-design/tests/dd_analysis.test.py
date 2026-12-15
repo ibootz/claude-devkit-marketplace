@@ -11,7 +11,7 @@ import tempfile
 
 sys.dont_write_bytecode = True  # 先于导入 _dd_helpers，免得在插件里留 __pycache__
 
-from _dd_helpers import NOW, cli_json, expect, finish, init_space, load, ops, write  # noqa: E402
+from _dd_helpers import body_of, NOW, cli_json, expect, finish, init_space, load, ops, write  # noqa: E402
 from dd import analysis  # noqa: E402
 
 
@@ -27,7 +27,7 @@ def move(root, oid, to, note=None, at=NOW):
     ops.move(load(root), oid, to, note, now=at)
 
 
-def body(root, uid, text):
+def put_body(root, uid, text):
     write(root, load(root).objects[uid]['body'], text)
 
 
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as T:
 
     # 单元已到可交接，阻塞方仍未处置
     u2 = mk(root, 'unit')
-    body(root, u2, '正文\n')
+    put_body(root, u2, '正文\n')
     blk_open, blk_done = mk(root, 'assumption', 'blocking=true'), mk(root, 'assumption', 'blocking=true')
     mm_open = mk(root, 'mismatch')                     # 没写 owed：按仍欠确认
     mm_done = mk(root, 'mismatch', 'owed=[]')          # owed 为空：已处置
@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory() as T:
     link(root, un_dead, 'covers', rq_dead_only)
     move(root, un_dead, '作废', note='不做了')
     fa = mk(root, 'fact', f'upstream={us}')
-    body(root, un, f'〔事实〕已有 [[{fa}]]。\n引用不存在的 [[FA-ZZZZ]]\n')
+    put_body(root, un, f'〔事实〕已有 [[{fa}]]。\n引用不存在的 [[FA-ZZZZ]]\n')
     pr = mk(root, 'record', 'kind=调研')
     dc_bare, dc_ok = mk(root, 'decision', status='已定'), mk(root, 'decision', f'basis={pr}', status='已定')
     dc_gone = mk(root, 'decision', status='已撤题')
@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory() as T:
     tamper(root, un2, refs=[{'rel': 'covers', 'to': 'RQ-ZZZZ'}])  # 手改出的数据层断链
     got = analysis.stale(load(root))
     broken = {(x['id'], x['target']): x['via'] for x in got['items'] if x['code'] == 'BROKEN_LINK'}
-    expect('正文 [[FA-ZZZZ]] → 断链，via 带正文路径与行号', broken.get((un, 'FA-ZZZZ')) == f'design/{un}.md:2', broken)
+    expect('正文 [[FA-ZZZZ]] → 断链，via 带正文路径与行号', broken.get((un, 'FA-ZZZZ')) == f'{body_of(root, un)}:2', broken)
     expect('手改 refs 指向不存在的 ID → 断链', broken.get((un2, 'RQ-ZZZZ')) == 'refs', broken)
     expect('正文里存在的 [[ID]] 不报断链', (un, fa) not in broken, broken)
     orph = {x['id'] for x in got['items'] if x['code'] == 'ORPHAN'}

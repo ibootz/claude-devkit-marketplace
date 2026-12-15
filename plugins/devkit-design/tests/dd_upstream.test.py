@@ -265,7 +265,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('数据层坏了 snapshot diff 仍退出码 0，另给 DATA_INVALID 警告',
            code == 0 and 'DATA_INVALID' in [w['code'] for w in j['warnings']] and j['result']['counts']['modified'] == 1, j)
 
-print('\n[7] 02 §17：snapshot add --stdin 先扫后写；手工登记的快照 check 报待核验')
+print('\n[7] 05 §17：snapshot add --stdin 先扫后写；手工登记的快照 check 报待核验')
 with tempfile.TemporaryDirectory() as T:
     root = os.path.join(T, 'sp')
     init_space(root)

@@ -5,11 +5,10 @@
 """
 import json
 import os
-import re
 from datetime import datetime
 
 from . import ids as idsmod
-from . import store
+from . import naming, rename, store
 from .schema import (MACHINES, READONLY_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC, TYPE_LABEL,
                      TYPES, field_spec)
 from .validate import check_transition, problem, rel_allowed, rel_rule_text, validate_data
@@ -31,7 +30,7 @@ def after_write(space):
 
     此时数据已落盘，render 失败不能再报「被拒绝」：转成 RENDER_FAILED 警告，提示手动重跑 render。"""
     from . import views
-    try:  # 只生成 md 视图；读本只由 render / reader 生成，落后时 check 给 READER_STALE（02 §19）
+    try:
         views.render(space)
     except Exception as e:  # noqa: BLE001  视图失败不影响已落盘的数据
         WARNINGS.append(problem('RENDER_FAILED', 'views/',
@@ -50,12 +49,15 @@ def _precheck(space):
         raise DDError(before, FIX_HINT)
 
 
-def _commit(space, changed):
+def _commit(space, changed, before_save=None):
+    """before_save：校验通过后、落盘前要做的文件操作（如单元正文改名）；它抛 DDError 时什么都不写。"""
     _precheck(space)
     after_sp = space.copy_with(changed)
     after = validate_data(after_sp)
     if after:
         raise DDError(after, '本次改动会让数据不合规，已拒绝写入，未改动任何文件。')
+    if before_save is not None:
+        before_save()
     for o in changed:
         space.save(o)
     after_write(after_sp)
@@ -102,7 +104,7 @@ def parse_assignments(type_, pairs):
     return out
 
 
-# ---------- 有条件交接三项 → clock 同步（02 §15）----------
+# ---------- 有条件交接三项 → clock 同步（05 §15）----------
 
 def earliest_recheck(conditions, tz=None):
     """conditions 里最早的 recheck_at：返回 (原值, 到期时刻)；没有合格条目返回 (None, None)。"""
@@ -139,11 +141,11 @@ def sync_conditions_clock(obj, fields):
     ck['deadline'] = v
     obj['clock'] = ck
     return problem('CLOCK_SYNCED', obj['id'], f'clock.deadline {old or "（原无）"} → {v}：取 conditions 里最早的重核时点'
-                                              '（02 §15）；clock 其余子项未动')
+                                              '（05 §15）；clock 其余子项未动')
 
 
 def fill_judgment_at(obj, fields, now):
-    """本次写入带了单元 gate_judgments 时，给没写 at 的条目补上本次写入时刻（02 §17）。
+    """本次写入带了单元 gate_judgments 时，给没写 at 的条目补上本次写入时刻（05 §17）。
     gate 拿 at 与候选对象的 updated 比，判这条人判是否已被后来的变化盖过。"""
     if obj.get('type') != 'unit' or 'gate_judgments' not in fields or not isinstance(obj.get('gate_judgments'), dict):
         return
@@ -183,11 +185,6 @@ def init(path, title, owner, kind, extra_pairs=None, rng=None, now=None):
 
 # ---------- new ----------
 
-def _slug(title):
-    s = re.sub(r'[\s/\\:*?"<>|#\[\]]+', '-', title).strip('-.')
-    return s[:40] or 'record'
-
-
 def new(space, type_, title, owner, status=None, pairs=None, rng=None, now=None):
     if type_ == 'space':
         raise DDError([problem('USAGE', 'space', '设计空间用 init 建，不用 new')])
@@ -216,10 +213,10 @@ def new(space, type_, title, owner, status=None, pairs=None, rng=None, now=None)
     elif status is not None:
         raise DDError([problem('STATUS_FORBIDDEN', type_, f'{TYPE_LABEL[type_]}没有状态机，不能带 --status')])
     if type_ == 'unit':
-        obj['body'] = f'design/{oid}.md'
+        obj['body'] = naming.unit_body(oid, title)
     elif type_ == 'record':
         day = datetime.fromisoformat(now).strftime('%Y%m%d')
-        obj['body'] = f'records/{day}-{oid}-{_slug(title)}.md'
+        obj['body'] = naming.record_body(day, oid, title)
     obj.update(fields)
     synced = sync_conditions_clock(obj, fields)
     fill_judgment_at(obj, fields, now)
@@ -249,7 +246,8 @@ def _get(space, oid):
     return json.loads(json.dumps(o))
 
 
-def set_fields(space, oid, pairs, unsets=None, now=None):
+def set_fields(space, oid, pairs, unsets=None, now=None, also=None):
+    """改设计单元 title（且没同时给 body）时，按 06 §3 同步改正文文件名与指向它的链接；also 是空间外也要改写链接的目录。"""
     obj = _get(space, oid)
     fields = parse_assignments(obj['type'], pairs)
     for k in unsets or []:
@@ -263,9 +261,54 @@ def set_fields(space, oid, pairs, unsets=None, now=None):
     now = now or store.now_iso()
     fill_judgment_at(obj, fields, now)
     obj['updated'] = now
-    _commit(space, [obj])
+    before = None
+    if obj['type'] == 'unit' and 'title' in fields and 'body' not in fields:
+        items, _ = rename.plan(space, titles={oid: obj['title']}, only={oid})
+        if items:
+            bad = rename.conflicts(space, items)
+            if bad:
+                raise DDError(bad, '改标题会让正文改名撞上已有文件，已拒绝，未改动任何文件。')
+            obj['body'] = items[0]['new']
+
+            def before():
+                try:
+                    r = rename.apply(space.root, items, also)
+                except rename.RenameError as e:
+                    raise DDError(e.problems)
+                WARNINGS.append(problem('BODY_RENAMED', oid, rename.text_of(r)))
+    _commit(space, [obj], before)
     _note(synced)
     return obj
+
+
+def rename_bodies(space, only=None, also=None, dry_run=False, now=None):
+    """把单元正文改成 design/<ID>-<标题>.md（06 §3）。返回 (回执, skipped)。"""
+    _precheck(space)
+    for x in only or []:
+        if x not in space.objects or space.objects[x].get('type') != 'unit':
+            raise DDError([problem('NOT_FOUND', x, f'{x} 不是本空间的设计单元')])
+    items, skipped = rename.plan(space, only=set(only) if only else None)
+    bad = rename.conflicts(space, items)
+    if bad:
+        raise DDError(bad, '有单元的目标文件名已被占用，整条命令已拒绝，未改动任何文件。')
+    if dry_run or not items:
+        return dict(rename.apply(space.root, items, also, dry_run=True), dry_run=dry_run), skipped
+    now = now or store.now_iso()
+    changed = []
+    for it in items:
+        o = json.loads(json.dumps(space.objects[it['id']]))
+        o['body'] = it['new']
+        o['updated'] = now
+        changed.append(o)
+    box = {}
+
+    def before():
+        try:
+            box['r'] = rename.apply(space.root, items, also)
+        except rename.RenameError as e:
+            raise DDError(e.problems)
+    _commit(space, changed, before)
+    return box['r'], skipped
 
 
 # ---------- move ----------

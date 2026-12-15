@@ -15,6 +15,7 @@ from datetime import date, datetime
 
 from . import body as bodymod
 from . import ids as idsmod
+from . import naming
 from .schema import (BODY_DIR, ID_ALPHABET, CLOCK_FIELDS, CONDITION_ITEM_FIELDS, COMMON_FIELDS, COMMON_REQUIRED, HISTORY_ITEM_FIELDS,
                      JUDGMENT_ITEM_FIELDS, JUDGMENT_KEYS, MACHINES, PREFIX, REF_ITEM_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
                      SPECIFIC_REQUIRED, TYPE_LABEL, TYPES, TYPE_OF_PREFIX, field_spec)
@@ -110,7 +111,7 @@ def rel_rule_text(rel):
 # ---------- 单个对象 ----------
 
 def _validate_unit_order(obj, oid, known):
-    """设计空间 unit_order（读本单元顺序，02 §19）：每项是存在的设计单元，不重复。形状（字符串数组）由通用类型检查管。"""
+    """设计空间 unit_order（单元成文顺序，06 §5）：每项是存在的设计单元，不重复。形状（字符串数组）由通用类型检查管。"""
     v = obj.get('unit_order')
     if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
         return []
@@ -216,7 +217,7 @@ def _validate_clock(obj, oid):
 
 
 def _validate_conditions(obj, oid, known):
-    """设计单元 conditions：[{fact, limit, recheck_at, fallback}]，四项必填，fact 指向存在的上游事实且不重复（02 §15）。"""
+    """设计单元 conditions：[{fact, limit, recheck_at, fallback}]，四项必填，fact 指向存在的上游事实且不重复（05 §15）。"""
     if 'conditions' not in obj:
         return []
     c = obj['conditions']
@@ -255,7 +256,7 @@ def _validate_conditions(obj, oid, known):
 
 
 def _validate_judgments(obj, oid):
-    """设计单元 gate_judgments：{"2"|"4": {result, by, note, at}}，四项必填（at 由写命令缺省补上），02 §17。"""
+    """设计单元 gate_judgments：{"2"|"4": {result, by, note, at}}，四项必填（at 由写命令缺省补上），05 §17。"""
     if 'gate_judgments' not in obj:
         return []
     g = obj['gate_judgments']
@@ -511,6 +512,12 @@ def validate_prose(space):
         elif not isinstance(o.get('scan'), dict):
             warns.append(problem('SNAPSHOT_UNVERIFIED', oid, f'快照目录 {pth} 在，但没有 scan 记录，不是经 snapshot add 先扫后落盘的；'
                                                              '视为待核验，用 dd scan 扫一遍并由人确认'))
+    for oid, o in sorted(space.objects.items()):
+        if o.get('type') == 'unit' and naming.follows_unit_convention(oid, o.get('body')):
+            want = naming.unit_body(oid, o.get('title'))
+            if os.path.normpath(o['body']).replace(os.sep, '/') != want:
+                warns.append(problem('BODY_NAME_OUTDATED', oid, f'正文 {o["body"]} 与标题算出的文件名 {want} 不一致'
+                                                                '（06 §2）；先 dd rename-bodies --dry-run 看清单，再去掉 --dry-run 执行'))
     d = os.path.join(space.root, 'design')
     if os.path.isdir(d):
         for fn in sorted(os.listdir(d)):

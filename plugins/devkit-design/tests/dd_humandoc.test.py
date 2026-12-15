@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""0.9.0 回归：文件名清洗、单元正文改名与链接改写（set 改标题、rename-bodies）、
+check 的 BODY_NAME_OUTDATED 与 DOC_STALE、人读文档素材包 doc-pack 与核对 doc-check。
+
+全部在 tempfile 临时空间里现造现删。跑法：python3 tests/dd_humandoc.test.py（Windows 换成 python 或 py -3）
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True  # 先于导入 _dd_helpers，免得在插件里留 __pycache__
+
+from _dd_helpers import NOW, cli, cli_json, expect, finish, init_space, load, ops, snapshot_tree, write  # noqa: E402
+from dd import humandoc, naming, rename  # noqa: E402
+
+
+def mk(root, type_, title, *pairs, status=None):
+    return ops.new(load(root), type_, title, '张强', status, list(pairs), now=NOW)['id']
+
+
+def read(p):
+    with open(p, encoding='utf-8') as f:
+        return f.read()
+
+
+def codes(j, key='warnings'):
+    return [w['code'] for w in j.get(key) or []]
+
+
+print('[1] 文件名清洗规则（06 §2）')
+cases = {
+    '工作现场：全景与数据落点': '工作现场全景与数据落点',
+    '人发：模块划分与命令清单（含外部依赖与待核边界）': '人发模块划分与命令清单（含外部依赖与待核边界）',
+    '工作现场：跨现场事件（T1、T5、T6）': '工作现场跨现场事件（T1、T5、T6）',
+    'a/b\\c*d?e"f<g>h|i#j[k]l(m)n`o': 'a-b-c-d-e-f-g-h-i-j-k-l-m-n-o',
+    '  前后空白\t与　全角空格\n换行  ': '前后空白-与-全角空格-换行',
+    '--..点与横线..--': '点与横线',
+    'x: y': 'x-y',
+    '：：': '',
+    '': '',
+}
+for src, want in cases.items():
+    expect(f'slug({src!r}) == {want!r}', naming.slug(src) == want, naming.slug(src))
+long = '长' * 39 + '-' + '尾' * 10
+expect('截到 40 字后再去掉尾部的 - 与 .', naming.slug(long) == '长' * 39, naming.slug(long))
+expect('分解形的 e+重音 先 NFC 合成', naming.slug('café') == 'café')
+expect('单元正文：design/<ID>-<标题>.md；标题清洗后为空只写 ID',
+       naming.unit_body('UN-PC3D', '工作现场：全景与数据落点') == 'design/UN-PC3D-工作现场全景与数据落点.md'
+       and naming.unit_body('UN-AAAA', '：') == 'design/UN-AAAA.md')
+expect('过程记录：records/<日期>-<ID>-<标题>.md；标题为空不再补 record',
+       naming.record_body('20261215', 'PR-AAAA', '拷问：接口') == 'records/20261215-PR-AAAA-拷问接口.md'
+       and naming.record_body('20261215', 'PR-AAAA', '') == 'records/20261215-PR-AAAA.md')
+expect('人读文档：<空间标题>.html；标题清洗后为空用空间 ID',
+       naming.doc_file({'id': 'SP-CU7Q', 'title': '表现差距评估一期设计'}) == '表现差距评估一期设计.html'
+       and naming.doc_file({'id': 'SP-CU7Q', 'title': '?'}) == 'SP-CU7Q.html')
+expect('只有 design/ 直接子级、<ID>.md 或 <ID>-….md 归脚本管名',
+       naming.follows_unit_convention('UN-AAAA', 'design/UN-AAAA.md')
+       and naming.follows_unit_convention('UN-AAAA', 'design/UN-AAAA-旧标题.md')
+       and not naming.follows_unit_convention('UN-AAAA', 'design/sub/UN-AAAA.md')
+       and not naming.follows_unit_convention('UN-AAAA', 'design/总览.md')
+       and not naming.follows_unit_convention('UN-AAAA', 'design/UN-AAAAB.md'))
+
+print('\n[2] 链接改写：按「解析后等于旧路径」匹配，锚点保留，代码里不改')
+with tempfile.TemporaryDirectory() as T:
+    old = os.path.join(T, 'design', 'UN-AAAA.md')
+    new = os.path.join(T, 'design', 'UN-AAAA-新 标题(一).md')
+    mapping = {rename._key(old): new}
+    src = ('同目录 [a](UN-AAAA.md#八外部依赖) 与 [b](<UN-AAAA.md>)\n'
+           '上一层 [c](../design/UN-AAAA.md) 和 [d](design/UN-AAAA.md)\n'
+           '行内 `[e](UN-AAAA.md)` 不改\n'
+           '```\n[f](UN-AAAA.md)\n```\n'
+           '[ref]: UN-AAAA.md\n'
+           '别处同名 [g](other/UN-AAAA.md)、外链 [h](https://x/UN-AAAA.md)\n')
+    out, n = rename.rewrite_text(src, os.path.join(T, 'design'), mapping)
+    expect('同目录与尖括号形式都改，新名含空格括号时写成 <…>，锚点保留',
+           '[a](<UN-AAAA-新 标题(一).md#八外部依赖>)' in out and '[b](<UN-AAAA-新 标题(一).md>)' in out, out)
+    expect('../design/ 形式按解析结果改', '[c](<../design/UN-AAAA-新 标题(一).md>)' in out, out)
+    expect('解析不到旧路径的（design/design/…、别处同名、外链）不改',
+           '[d](design/UN-AAAA.md)' in out and '[g](other/UN-AAAA.md)' in out and '[h](https://x/UN-AAAA.md)' in out, out)
+    expect('行内 code 与代码块里不改', '`[e](UN-AAAA.md)`' in out and '```\n[f](UN-AAAA.md)\n```' in out, out)
+    expect('引用式定义也改', '[ref]: <UN-AAAA-新 标题(一).md>' in out, out)
+    expect('改写处数 = 4（a、b、c、引用式定义）', n == 4, n)
+    out2, n2 = rename.rewrite_text('[x](%E5%8D%95%E5%85%83.md)', T, {rename._key(os.path.join(T, '单元.md')): os.path.join(T, '新.md')})
+    expect('百分号编码的目标先解码再比', out2 == '[x](新.md)' and n2 == 1, out2)
+
+print('\n[3] rename-bodies：dry-run 不写、执行改名改链、冻结目录列为残留、BODY_NAME_OUTDATED')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    a = mk(root, 'unit', '工作现场：全景')
+    b = mk(root, 'unit', '人发：命令')
+    c = mk(root, 'unit', '还没写正文')
+    d = mk(root, 'unit', '手工指定', 'body=design/总览.md')
+    # 模拟 0.8.1 及以前的命名：body 改回 design/<ID>.md
+    for oid in (a, b, c):
+        p = os.path.join(root, 'data', 'unit', oid + '.json')
+        o = json.loads(read(p))
+        o['body'] = f'design/{oid}.md'
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(json.dumps(o, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
+    write(root, f'design/{a}.md', f'# A\n\n见 [B]({b}.md#二) 与 `{b}.md`\n')
+    write(root, f'design/{b}.md', f'# B\n\n回到 [A](./{a}.md)\n')
+    write(root, 'design/总览.md', f'# 总览\n\n[A]({a}.md)\n')
+    write(root, 'figures/INDEX.md', f'[A](../design/{a}.md)\n')
+    write(root, f'records/20261201-旧记录.md', f'[A](../design/{a}.md)\n')
+    write(root, 'handoffs/v1/README.md', f'[A](../../design/{a}.md)\n')
+    outside = os.path.join(T, 'docs')
+    write(outside, '上手指南.md', f'[A](<../sp/design/{a}.md#一>)\n[空间外不相干](design/{a}.md)\n')
+    code, j = cli_json('check', '--space', root)
+    outdated = [w['where'] for w in j['warnings'] if w['code'] == 'BODY_NAME_OUTDATED']
+    expect('check 对旧命名的三个单元报 BODY_NAME_OUTDATED，手工指定的不报', sorted(outdated) == sorted([a, b, c]), j['warnings'])
+    expect('BODY_NAME_OUTDATED 只是警告，不进 errors', j['errors'] == [] or 'BODY_NAME_OUTDATED' not in codes(j, 'errors'), j)
+
+    before = snapshot_tree(root), snapshot_tree(outside)
+    code, j = cli_json('rename-bodies', '--space', root, '--dry-run', '--also', outside)
+    r = j['result']
+    expect('dry-run：退出码 0，三个单元在清单里，c 标为只改 body',
+           code == 0 and sorted(x['id'] for x in r['renames']) == sorted([a, b, c])
+           and [x['file'] for x in r['renames'] if x['id'] == c] == [False], j)
+    expect('dry-run：一个字节都没改', (snapshot_tree(root), snapshot_tree(outside)) == before)
+    expect('dry-run：手工指定的单元列在 skipped', [s['id'] for s in r['skipped']] == [d], r['skipped'])
+    files = {x['file']: x['count'] for x in r['links']}
+    expect('dry-run：链接清单含 design 正文、总览、figures 与 --also 目录，不含 records、handoffs',
+           files.get(f'design/{a}.md') == 1 and files.get(f'design/{b}.md') == 1 and files.get('design/总览.md') == 1
+           and files.get('figures/INDEX.md') == 1 and files.get(os.path.join(outside, '上手指南.md')) == 1
+           and not any(k.startswith(('records/', 'handoffs/')) for k in files), files)
+    left = {(x['file'], x['name']) for x in r['left']}
+    expect('残留清单：records/、handoffs/ 里的旧链接与行内代码里的旧文件名',
+           ('records/20261201-旧记录.md', f'{a}.md') in left and ('handoffs/v1/README.md', f'{a}.md') in left
+           and (f'design/{a}.md', f'{b}.md') in left, r['left'])
+    code, out = cli('rename-bodies', '--space', root, '--dry-run', '--also', outside)
+    expect('文本输出以「将改名 2 个文件」开头', out.startswith('将改名 2 个文件，另有 1 个单元只改 body'), out)
+
+    code, j = cli_json('rename-bodies', '--space', root, '--also', outside)
+    sp = load(root)
+    na, nb = sp.objects[a]['body'], sp.objects[b]['body']
+    expect('执行：body 改为 design/<ID>-<标题>.md', na == f'design/{a}-工作现场全景.md' and nb == f'design/{b}-人发命令.md'
+           and sp.objects[c]['body'] == f'design/{c}-还没写正文.md', (na, nb))
+    expect('执行：文件已移动，旧文件不在', os.path.isfile(os.path.join(root, na)) and not os.path.exists(os.path.join(root, 'design', a + '.md')))
+    expect('执行：被改名的正文里的链接也改了（写到新路径）',
+           f'[B]({b}-人发命令.md#二)' in read(os.path.join(root, na)) and f'[A](./{a}-工作现场全景.md)' in read(os.path.join(root, nb)))
+    expect('执行：总览、figures、空间外文档的链接改了，锚点保留',
+           f'[A]({a}-工作现场全景.md)' in read(os.path.join(root, 'design', '总览.md'))
+           and f'[A](../design/{a}-工作现场全景.md)' in read(os.path.join(root, 'figures', 'INDEX.md'))
+           and f'[A](<../sp/design/{a}-工作现场全景.md#一>)' in read(os.path.join(outside, '上手指南.md')))
+    expect('执行：空间外指向别处的同名链接与 records、handoffs 不动',
+           f'[空间外不相干](design/{a}.md)' in read(os.path.join(outside, '上手指南.md'))
+           and f'(../design/{a}.md)' in read(os.path.join(root, 'records', '20261201-旧记录.md'))
+           and f'(../../design/{a}.md)' in read(os.path.join(root, 'handoffs', 'v1', 'README.md')))
+    expect('执行后 views/units.md 已链到新文件名', f'design/{a}-工作现场全景.md' in read(os.path.join(root, 'views', 'units.md')))
+    code, j = cli_json('check', '--space', root)
+    expect('执行后 check 不再报 BODY_NAME_OUTDATED', 'BODY_NAME_OUTDATED' not in codes(j), j['warnings'])
+    code, j = cli_json('rename-bodies', '--space', root)
+    expect('再跑一次：无需改名', code == 0 and j['result']['renames'] == [], j)
+
+    print('\n[4] set 改标题：正文与链接跟着改名；撞名整条拒绝')
+    code, j = cli_json('set', '--space', root, a, 'title=工作现场：全景与数据落点', '--also', outside)
+    na2 = load(root).objects[a]['body']
+    expect('set title：body 与文件改名，警告里有 BODY_RENAMED 清单',
+           code == 0 and na2 == f'design/{a}-工作现场全景与数据落点.md' and os.path.isfile(os.path.join(root, na2))
+           and 'BODY_RENAMED' in codes(j), j)
+    expect('set title：链接跟着改', f'[A]({a}-工作现场全景与数据落点.md)' in read(os.path.join(root, 'design', '总览.md'))
+           and f'#一>' in read(os.path.join(outside, '上手指南.md'))
+           and f'{a}-工作现场全景与数据落点.md#一' in read(os.path.join(outside, '上手指南.md')))
+    write(root, f'design/{b}-占用.md', '别人的文件\n')
+    before = snapshot_tree(root)
+    code, j = cli_json('set', '--space', root, b, 'title=占用')
+    expect('目标文件名已被占用：BODY_TARGET_EXISTS，退出码 1，一个字节都没改',
+           code == 1 and 'BODY_TARGET_EXISTS' in codes(j, 'errors') and snapshot_tree(root) == before, j)
+    code, j = cli_json('set', '--space', root, b, 'title=另一个', f'body=design/{b}-人发命令.md')
+    expect('同时给 body 时按给的 body，不改名', code == 0 and load(root).objects[b]['body'] == f'design/{b}-人发命令.md', j)
+    code, j = cli_json('set', '--space', root, d, 'title=手工指定改名')
+    expect('手工指定 body 的单元改标题不改名', code == 0 and load(root).objects[d]['body'] == 'design/总览.md', j)
+
+    print('\n[5] git 里用 git mv')
+    git = shutil.which('git')
+    if git:
+        g = os.path.join(T, 'g')
+        init_space(g)
+        e = mk(g, 'unit', '在 git 里')
+        write(g, load(g).objects[e]['body'], '正文\n')
+        subprocess.run([git, '-C', g, 'init', '-q'], check=True)
+        subprocess.run([git, '-C', g, 'add', '-A'], check=True)
+        subprocess.run([git, '-C', g, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], check=True)
+        code, j = cli_json('set', '--space', g, e, 'title=改过的标题')
+        st = subprocess.run([git, '-C', g, '-c', 'core.quotepath=false', 'status', '--porcelain'], capture_output=True, text=True).stdout
+        expect('被跟踪的正文用 git mv：暂存区里是重命名', f'R  design/{e}-在-git-里.md -> design/{e}-改过的标题.md' in st, st)
+    else:
+        expect('本机没有 git，跳过（视为通过）', True)
+
+print('\n[6] doc-pack：素材包落在空间外，含全部 ID、单元顺序与指纹')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    sp = init_space(root)
+    u1 = mk(root, 'unit', '第二个写')
+    u2 = mk(root, 'unit', '第一个写')
+    u3 = mk(root, 'unit', '子单元', f'parent={u1}')
+    fa = mk(root, 'fact', '一条事实')
+    write(root, load(root).objects[u1]['body'], f'# 一\n\n〔事实〕见 [[{fa}]]\n')
+    sid = load(root).space_obj['id']
+    code, j = cli_json('set', '--space', root, sid, f'unit_order=["{u2}"]')
+    code, j = cli_json('doc-pack', '--space', root, os.path.join(root, 'pack'))
+    expect('素材包放进空间：PACK_IN_SPACE，退出码 1', code == 1 and 'PACK_IN_SPACE' in codes(j, 'errors'), j)
+    out = os.path.join(T, 'pack')
+    code, j = cli_json('doc-pack', '--space', root, out)
+    expect('导出成功：退出码 0', code == 0, j)
+    m = json.loads(read(os.path.join(out, 'manifest.json')))
+    ids = {r['id'] for r in m['required_ids']}
+    expect('应出现的 ID 含全部对象与空间本身', ids == set(load(root).objects), (ids, set(load(root).objects)))
+    expect('单元顺序：unit_order 在前，其余按上下级', [u['id'] for u in m['units']] == [u2, u1, u3], m['units'])
+    expect('目标文件是空间根 <空间标题>.html', m['doc_file'] == os.path.join(root, '测试空间.html'), m['doc_file'])
+    expect('指纹形如 dd1-<16 位>，meta 行原样给出', m['fingerprint'].startswith('dd1-') and len(m['fingerprint']) == 20
+           and m['meta'] == f'<meta name="dd-data-fingerprint" content="{m["fingerprint"]}">')
+    expect('units/ 按序号命名并带正文；没写正文的标出', os.path.isfile(os.path.join(out, 'units', f'02-{u1}-第二个写.md'))
+           and f'[[{fa}]]' in read(os.path.join(out, 'units', f'02-{u1}-第二个写.md'))
+           and '（正文还没写）' in read(os.path.join(out, 'units', f'01-{u2}-第一个写.md')))
+    expect('export/ 子目录有对象与视图，README 有写作须知', os.path.isfile(os.path.join(out, 'export', 'objects', 'fact.md'))
+           and os.path.isfile(os.path.join(out, 'export', 'views', 'units.md'))
+           and '名称(ID)' in read(os.path.join(out, 'README.md')))
+    code, j = cli_json('doc-pack', '--space', root, out)
+    expect('目标非空：PACK_NOT_EMPTY', code == 1 and 'PACK_NOT_EMPTY' in codes(j, 'errors'), j)
+    code, j = cli_json('doc-pack', '--space', root)
+    tmp_out = j['result']['out']
+    expect('不给目录：建临时目录', code == 0 and os.path.isfile(os.path.join(tmp_out, 'manifest.json')), j)
+    shutil.rmtree(tmp_out, ignore_errors=True)
+
+    print('\n[7] doc-check 与 DOC_STALE')
+    code, j = cli_json('check', '--space', root)
+    expect('人读文档不存在：check 不报 DOC_STALE', 'DOC_STALE' not in codes(j), j['warnings'])
+    doc = m['doc_file']
+    sp = load(root)
+    vis = ''.join(f'<p>{o.get("title")}({oid})</p>' for oid, o in sp.objects.items() if oid != fa)
+    write(root, '测试空间.html', '<!DOCTYPE html><html><head><title>t</title></head><body>'
+          f'<details><summary>细节</summary>{vis}</details>'
+          f'<script type="application/json">{{"x": "{fa}"}}</script><div data-id="{fa}"></div>'
+          f'<p>{fa}X 与 X{fa} 不算</p></body></html>')
+    code, j = cli_json('doc-check', '--space', root)
+    r = j['result']
+    expect('script 与属性里的、粘连的 ID 不算出现：缺 1 个；details 里的算出现',
+           code == 1 and [x['id'] for x in r['missing']] == [fa] and r['present'] == len(sp.objects) - 1, r)
+    expect('缺指纹：DOC_FINGERPRINT_MISSING', 'DOC_FINGERPRINT_MISSING' in codes(j, 'errors'), j['errors'])
+    code, j = cli_json('check', '--space', root)
+    expect('人读文档存在但缺指纹：check 报 DOC_STALE', 'DOC_STALE' in codes(j), j['warnings'])
+    code, j = cli_json('doc-check', '--space', root, '--stamp', '--pack', out)
+    expect('还缺 ID 时不盖章', code == 1 and 'DOC_MISSING_ID' in codes(j, 'errors')
+           and 'dd-data-fingerprint' not in read(doc), j)
+    html = read(doc).replace('不算</p>', f'不算</p><p>一条事实({fa})</p>')
+    with open(doc, 'w', encoding='utf-8') as f:
+        f.write(html)
+    code, j = cli_json('doc-check', '--space', root, '--stamp', '--pack', out)
+    expect('0 缺失、素材包指纹一致：盖章成功，指纹写进 <head>', code == 0 and j['result']['stamped']
+           and f'<meta name="dd-data-fingerprint" content="{m["fingerprint"]}">' in read(doc), j)
+    code, j = cli_json('doc-check', '--space', root)
+    expect('盖章后 doc-check：退出码 0，指纹一致', code == 0 and j['result']['fingerprint']['status'] == '一致', j)
+    code, j = cli_json('check', '--space', root)
+    expect('盖章后 check 不报 DOC_STALE', 'DOC_STALE' not in codes(j), j['warnings'])
+    code, j = cli_json('doc-check', '--space', root, '--stamp', '--pack', out)
+    expect('再盖一次：只留一条指纹 meta', code == 0 and read(doc).count('dd-data-fingerprint') == 1)
+    with open(os.path.join(root, load(root).objects[u1]['body']), 'a', encoding='utf-8') as f:
+        f.write('\n补一句。\n')
+    code, j = cli_json('check', '--space', root)
+    expect('改了单元正文：check 报 DOC_STALE', 'DOC_STALE' in codes(j), j['warnings'])
+    code, j = cli_json('doc-check', '--space', root)
+    expect('doc-check 报 DOC_FINGERPRINT_MISMATCH，退出码 1', code == 1 and 'DOC_FINGERPRINT_MISMATCH' in codes(j, 'errors'), j)
+    code, j = cli_json('doc-check', '--space', root, '--stamp', '--pack', out)
+    expect('素材包导出后数据变了：DOC_DATA_CHANGED，不盖章', code == 1 and 'DOC_DATA_CHANGED' in codes(j, 'errors'), j)
+    fp1 = humandoc.fingerprint(load(root))
+    mk(root, 'term', '新术语', 'ours=x')
+    expect('新增对象也改变指纹', humandoc.fingerprint(load(root)) != fp1)
+    code, j = cli_json('doc-check', '--space', root, os.path.join(T, 'nope.html'))
+    expect('文件不存在：DOC_NOT_FOUND', code == 1 and 'DOC_NOT_FOUND' in codes(j, 'errors'), j)
+
+print('\n[8] 读本命令已删除')
+code, out = cli('reader', '--help')
+expect('dd reader 不再是命令：退出码 2', code == 2, out)
+
+finish()

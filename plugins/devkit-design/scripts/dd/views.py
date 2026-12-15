@@ -23,6 +23,7 @@ VIEW_FILES = ['README.md', 'units.md', 'decisions.md', 'ledger.md', 'upstream/RE
 UPSTREAM_DIR = 'upstream'
 UNATTACHED = 'unattached.md'  # 与 ID 格式（两位大写前缀-四位字符）不会撞名
 LEGACY_FILES = ['upstream.md']  # 0.8.0 及以前的单文件上游视图，render 时删除
+LEGACY_HTML = ['reader.html']  # 0.8.1 的脚本读本，0.9.0 起不再生成（06 §6），render 时删除
 WARN_CHARS, MAX_CHARS = 20000, 35000  # 文档组织规范：超 2 万提醒拆，超 3.5 万必须拆（按字符计）
 NONE = '（无）'
 LEDGER_TYPES = ['issue', 'assumption', 'mismatch', 'request', 'workaround']
@@ -179,7 +180,7 @@ def view_decisions(c):
 
 
 def ledger_point_text(o):
-    """台账一行的「要点」纯文本（未转义；读本也用）。"""
+    """台账一行的「要点」纯文本（未转义）。"""
     t = o.get('type')
     if t == 'issue':
         parts = [f'grade={o.get("grade")}' if o.get('grade') else '', f'exit={o.get("exit")}' if o.get('exit') else '',
@@ -357,6 +358,16 @@ def _generated(p):
         return False
 
 
+def _generated_html(p):
+    """0.8.1 读本的第 2 行逐字是 <!-- 生成提示 -->；只认这一种，手写的 HTML 不删。"""
+    try:
+        with open(p, encoding='utf-8') as f:
+            f.readline()
+            return f.readline().rstrip('\n') == f'<!-- {NOTICE} -->'
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def render(space):
     """生成并落盘；删掉不再生成的旧视图（首行是生成提示的才删）。
     返回 {'written': [...], 'unchanged': [...], 'removed': [...], 'oversize': [...]}，路径以 views/ 开头。"""
@@ -387,6 +398,11 @@ def render(space):
     for name in stale:
         p = os.path.join(d, *name.split('/'))
         if name not in files and os.path.isfile(p) and _generated(p):
+            os.remove(p)
+            removed.append('views/' + name)
+    for name in LEGACY_HTML:
+        p = os.path.join(d, name)
+        if os.path.isfile(p) and _generated_html(p):
             os.remove(p)
             removed.append('views/' + name)
     return {'written': written, 'unchanged': same, 'removed': removed,

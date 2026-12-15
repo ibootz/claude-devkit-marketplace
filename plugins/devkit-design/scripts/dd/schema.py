@@ -60,8 +60,8 @@ def reflist(*types):
 
 
 STRENGTHS = ['事实', '假设', '判断']                     # 02:51
-MATURITY = ['已实现', '实现中', '书面约定', '蓝图', '明确不支持', '未表态']  # 01 §2.3 门禁表；书面约定见 02 §17
-# 门禁判「有条件」的成熟度：实现中，以及上游书面写明但实现未经源码或实测核实的书面约定（02 §17，用户 2026-12-14 拍板）
+MATURITY = ['已实现', '实现中', '书面约定', '蓝图', '明确不支持', '未表态']  # 01 §2.3 门禁表；书面约定见 05 §17
+# 门禁判「有条件」的成熟度：实现中，以及上游书面写明但实现未经源码或实测核实的书面约定（05 §17，用户 2026-12-14 拍板）
 PENDING_MATURITY = ('实现中', '书面约定')
 
 # 通用字段（02 §2）。status / refs / history / basis / strength / clock 单独校验。
@@ -73,10 +73,10 @@ COMMON_FIELDS = {
 }
 CLOCK_FIELDS = {'deadline': 'when', 'trigger': 'str', 'on_expire': 'str'}
 REF_ITEM_FIELDS = {'rel', 'to', 'note'}
-# 设计单元 conditions 每项：fact 指向上游事实；limit 使用限制、recheck_at 重核时点、fallback 失败退路（02 §15）
+# 设计单元 conditions 每项：fact 指向上游事实；limit 使用限制、recheck_at 重核时点、fallback 失败退路（05 §15）
 CONDITION_ITEM_FIELDS = {'fact': ('ref', ('FA',)), 'limit': 'str', 'recheck_at': 'when', 'fallback': 'str'}
 HISTORY_ITEM_FIELDS = {'at', 'from', 'to', 'by', 'note'}
-# 设计单元 gate_judgments：{"2"|"4": {result, by, note, at}}；result 只取满足 / 不满足，at 缺省由写命令补当前时刻（02 §17）
+# 设计单元 gate_judgments：{"2"|"4": {result, by, note, at}}；result 只取满足 / 不满足，at 缺省由写命令补当前时刻（05 §17）
 JUDGMENT_KEYS = ('2', '4')
 JUDGMENT_RESULTS = ('满足', '不满足')
 JUDGMENT_ITEM_FIELDS = {'result': ('enum', list(JUDGMENT_RESULTS)), 'by': 'str', 'note': 'str', 'at': 'when'}
@@ -87,7 +87,7 @@ SPECIFIC = {
     'space': {
         'kind': enum('方案交接', '调研预演', '讨论对齐'), 'goal': 'str', 'answer_user': 'str',
         'budget': 'str', 'terms': reflist('term'),
-        # 读本里单元的顺序（02 §19）。取字符串数组而不取 reflist：排序是版式偏好，不进引用图；存在性与类型由 validate 单独查
+        # 单元成文顺序（06 §5，doc-pack 按它排素材）。取字符串数组而不取 reflist：排序是版式偏好，不进引用图；存在性与类型由 validate 单独查
         'unit_order': 'strlist',
     },
     'upstream': {
@@ -107,8 +107,8 @@ SPECIFIC = {
     'unit': {
         'body': 'str', 'parent': ref('unit'), 'split_from': reflist('unit'),
         'handoff_tier': enum('无条件', '有条件'),
-        'conditions': 'list',     # 有条件交接三项，逐项形状见 CONDITION_ITEM_FIELDS（02 §15）
-        'gate_judgments': 'dict',  # 门禁条件 2、4 的人判记录，逐项形状见 JUDGMENT_ITEM_FIELDS（02 §17）
+        'conditions': 'list',     # 有条件交接三项，逐项形状见 CONDITION_ITEM_FIELDS（05 §15）
+        'gate_judgments': 'dict',  # 门禁条件 2、4 的人判记录，逐项形状见 JUDGMENT_ITEM_FIELDS（05 §17）
     },
     'contract': {
         'scope': enum('单元间', '团队间', '空间间'), 'level': enum('红线', '可协商'),
@@ -131,7 +131,7 @@ SPECIFIC = {
     'handoff': {
         'version': 'scalar', 'units': reflist('unit'), 'baseline': 'list',
         'left_to_impl': reflist('issue'), 'diff_summary': 'str',
-        'unit_conditions': 'dict',  # 有条件单元的三项快照：{单元ID: [条目]}（02 §15）
+        'unit_conditions': 'dict',  # 有条件单元的三项快照：{单元ID: [条目]}（05 §15）
     },
     'term': {'ours': 'str', 'product': 'str', 'platform': 'str', 'renamed_from': 'str'},
 }
@@ -143,7 +143,7 @@ SPECIFIC_REQUIRED = {
 }
 BODY_DIR = {'unit': 'design', 'record': 'records'}
 
-# ---------- 引用关系（02 §4 表；amends 见 02 §14）----------
+# ---------- 引用关系（02 §4 表；amends 见 05 §14）----------
 # rel -> [(允许的 from 类型集合, 允许的 to 类型集合)]；to 为 None 表示任意类型。
 LEDGER = ['issue', 'assumption', 'mismatch', 'request', 'workaround']  # 「台账条目」借 02:143 ledger 视图的五类，推断
 RELS = {
@@ -154,7 +154,7 @@ RELS = {
     'binds':         [({'contract'}, {'unit'})],
     'blocks':        [({'mismatch', 'assumption', 'issue'}, {'unit'})],
     'corrects':      [({'decision'}, {'decision'})],
-    'amends':        [({'record'}, {'record'})],     # 02 §14，用户 2026-12-13 拍板
+    'amends':        [({'record'}, {'record'})],     # 05 §14，用户 2026-12-13 拍板
     'supersedes':    [({'handoff'}, {'handoff'}), ({'unit'}, {'unit'})],
     'absorbed_into': [({'record'}, {'unit', 'decision'} | set(LEDGER))],
     'raises':        [({'record', 'unit'}, {'issue', 'mismatch', 'request'})],
