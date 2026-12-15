@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 8.5.0
+**版本**: 8.6.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -13,6 +13,14 @@
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
 
 ---
+
+## 8.6.0 单文件 HTML 文档默认生成互动式网页
+
+`tech-doc` 的 [网页组件库](skills/tech-doc/references/web.md) 提供吸顶导航、全文查找、图库、筛选、视图切换、阶段条、柱状图、详情抽屉与词条。首屏给出答案，评审选项与论证默认可见。支持展开全文和打印。起稿、合篇和打包都会提醒复核设计。网页打包检查主视觉、文字密度和长表，可用 `--source` 核对数字。用户点名「精修」时再由 codex 或 agy 增加首屏插画与专用交互图。
+
+修复查找框按一次 Esc 后面板仍拦截点击的问题。`--source` 支持 Markdown 和 HTML 默认可见文字。写法说明补充首屏全景图与分节主视觉的分工、术语释义的事实边界，以及多次打包后按选择器编辑的方法。
+
+每份网页（含精修）打包到 0 警告后，必须运行 [交付前外审](skills/tech-doc/references/web.md#交付前外审)。`web_review.py` 默认调用 codex，不可用时转 agy，逐项核对六条设计要求，将结论、证据和修改建议写入同目录的 `<主干>.review.md`。有不通过项就修改并复审，最多三轮。仍不通过或两家均不可用时，在回复中说明。
 
 ## 8.5.0 合篇保留风格，简报支持内联词条图
 
@@ -326,7 +334,7 @@
 
 - `claude-session-launch` — 再起一个 Claude Code 会话干活时的两条路与选型判据：`claude --bg`（被 `claude agents` 托管，有 8 位短 id、`attach` / `logs` / `stop`）对上 osascript 弹 iTerm2 tab（普通 TTY 进程，Claude Code 侧零管控入口）。**选型要害是「托管」而不是「顺手」**。默认启动命令带 `--allow-dangerously-skip-permissions`（等同常见别名 `cy`，只让 bypass 可切换、不直接开启）；`-n` 给的名字就是 `claude agents` 面板里显示的名字与 `SendMessage` 寻址键，起会话时就按 `<分片依据>-<任务短语>` 起名。后台会话在 git 仓里会被放进基于主分支的 worktree、干完不自动合回，所以改仓库文件的活要在初始 prompt 末尾追加收尾段（提交 → `ExitWorktree {"action":"keep"}` 回主仓 → 合回主分支 → 推送 → 删 worktree 与临时分支，冲突或被拒即停）。教训一条（6.33.3 起写进 skill）：会话还在 worktree 里时，harness 拒绝一切用 `git -C` 指向主仓的命令，6.33.x 旧模板因此在合回这一步必然失败；`ExitWorktree` 的工具描述要求只在用户要求时调用，所以收尾段里要写明这是授权的主动调用。含四个实测坑：`claude logs <id>` 是满屏 ANSI 的 TTY 快照、不能贴给人也不能喂下游（结构化只走 `claude agents --json`）；判前后台看 `kind`（取值 `background` / `interactive`）而**不是** `type` / `mode`（那两个键根本不存在，拿它们判会静默走错分支），且 8 位 `id` 只有后台会话才有、所以 `attach` / `logs` / `stop` 对前台会话不可用；AppleScript 应用名是 `iTerm` 不是 `iTerm2`（`pgrep -l iTerm2` 查不到进程，不能据此判断 iTerm 没在跑）；osascript 新建 tab 的 cwd 继承 iTerm 默认目录而非发起目录、且**不报错**——所以显式 `cd /abs/path &&` 是默认做法不是可选项。另明确划界：派活给已存在的会话走 `ListAgents` + `SendMessage`，要会话接手本会话上下文（含新起一个来接手）先按本 skill 的「交接：让新会话接手本会话的活」写交接文档（6.34.0 起由 `handoff-to` 并入），本会话内并行干活走 `Agent` 子代理，本地测试服务走 Bash 的 `run_in_background`，三者都不该用起会话代替。
 - `show-me`、`diagram-types` 两个 skill 已移入 `devkit-readable`（见「7.0.0」一节），原说明保存在该插件的 `docs/history/show-me-and-diagram-types.md`。
-- `tech-doc` — 写给人读的文档与简报，6.30.0 新增，8.0.0 并入 `tech-doc-lite`。正式交付物动笔前问八道前置问题。临时文档、改写或需求明确时用自定档。HTML 内置 10 套风格，配图跟随页面令牌。按答案走完整文档（md 或单文件 HTML，五步：判类型、套骨架、写正文、配图、自检，见 `references/doc.md`）或简报（16:9 单文件 HTML 幻灯片，一页一个结论，逐页预算与溢出检查、词条悬停，见 `references/deck.md`），或先完整版再压成简报。九类文档骨架在 `references/doc-types.md`，每条写作规则的来源在 `references/sources.md`。
+- `tech-doc` — 写给人读的文档与简报，6.30.0 新增，8.0.0 并入 `tech-doc-lite`。正式交付物动笔前问八道前置问题。临时文档、改写或需求明确时用自定档。单文件 HTML 文档先读 [网页设计](skills/tech-doc/references/web.md)。HTML 内置 10 套风格，配图跟随页面令牌。按答案走完整文档（md 或单文件 HTML，五步：判类型、套骨架、写正文、配图、自检，见 `references/doc.md`）或简报（16:9 单文件 HTML 幻灯片，一页一个结论，逐页预算与溢出检查、词条悬停，见 `references/deck.md`），或先完整版再压成简报。九类文档骨架在 `references/doc-types.md`，每条写作规则的来源在 `references/sources.md`。
 - `tech-doc-lite` — 已于 8.0.0 并入 `tech-doc`（简报流程见其 `references/deck.md`）。
 - `new-thing-understand` — 看懂一个新事物：开工一次问齐（资料、使用者背景、进步陈述、落点、档位），资料清点与冲突预检、自查一手来源（四种来源标签），主会话写事实底稿后由子代理并行写导读、本质、机制、坐标、融会贯通并默认用 `svg-diagram` 配图，主会话回看后做一次检验检查点（讲给人听或答机制题，先答后馈，盲区回填）。6.38.0 新增。
 - `new-thing-leverage` — 把看懂的新事物接进使用者自己的系统：先接上认知产物（缺就调 `new-thing-understand` 补最小集），按 10 项模板做萃取访谈，再按目的出纳入、融入方案文章，每篇止于方案级（2～3 条路径、推荐、事前验尸、待对齐清单）。6.38.0 新增。
@@ -374,6 +382,7 @@ plugins/devkit-tool/
 │   ├── tech-doc-deck-wiki.test.py           # 简报词条判定回归（离线）
 │   ├── tech-doc-pack.test.py                # 词条图打包、简报预算、合篇与图源往返回归（离线）
 │   ├── tech-doc-style.test.py               # tech-doc 10 套风格令牌、对比度与 new 命令回归
+│   ├── tech-doc-web.test.py                 # 网页预算、词条、合篇与打包
 │   └── tech-doc-wiki.test.py                # wiki.py 挂链接与取原文判据回归（离线）
 └── skills/
     ├── cascade-pull/       # 带 submodule 的仓库同步拉取（只处理直接声明的一层）

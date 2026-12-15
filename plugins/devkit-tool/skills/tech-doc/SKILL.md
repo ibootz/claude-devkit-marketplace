@@ -1,6 +1,6 @@
 ---
 name: tech-doc
-description: "写给人读的文档与简报：正式交付物动笔前先问一组前置问题（读者是人还是 AI、技术与否、用途、格式、阅读时间等；临时文档与改写由 AI 自定），按答案出完整文档（md 或单文件 HTML）或 HTML 幻灯片简报，判类型、套骨架、配图、交付前自检。HTML 文档与简报内置 10 套风格。配图跟随页面令牌。新写、大改、评审给人读的文档前调用；写给 AI 的 skill / CLAUDE.md 走 writing-for-agents。"
+description: "写给人读的文档与简报：正式交付物动笔前先问一组前置问题（读者是人还是 AI、技术与否、用途、格式、阅读时间等；临时文档与改写由 AI 自定），按答案出完整文档（md 或单文件 HTML）或 HTML 幻灯片简报，判类型、套骨架、配图、交付前自检。HTML 文档为互动式网页。文档与简报内置 10 套风格。配图跟随页面令牌。新写、大改、评审给人读的文档前调用；写给 AI 的 skill / CLAUDE.md 走 writing-for-agents。"
 when_to_use: "触发词：写文档 / 出报告 / 写方案 / 写需求 / 写复盘 / 写 README / 改文档 / 评审文档 / 简报 / 简版 / 汇报版 / 讲稿 / 做成 PPT / 给领导汇报 / 一页看懂 / 写成单个 HTML。devkit-discipline 判定 md 受众含人时点名调用。"
 ---
 
@@ -10,6 +10,18 @@ when_to_use: "触发词：写文档 / 出报告 / 写方案 / 写需求 / 写复
 写哪一种、给谁看、写多长，都由动笔前的**前置问题**定。动笔前先按第零步判定必问或自定。
 
 单张图怎么画、放哪交给 `devkit-readable:show-me`，默认成品图（架构、流程、时序、状态）交给 `devkit-readable:svg-diagram`，点名要 Excalidraw 才交给 `devkit-readable:excalidraw-diagram`（装了 `devkit-readable` 时）；写给 AI 的文档归 `writing-for-agents`。
+
+## 单文件 HTML 文档先读 [网页设计](references/web.md)
+
+你在制作**公开发布的互动式网页**。以网页设计老手的标准兼顾审美与实用。重新组织 Word 或 md 的材料，避免整篇平铺。
+
+首屏一句话回答。每节只讲一个问题。默认只显示主线。细节、原文、表格明细和风险清单点开再看。方案评审的论证、选项与影响拍板的风险始终可见。「展开全部」一次展示所有收起内容，方便通读和打印。
+
+一屏一个视觉焦点。用留白、字号层级与对齐保持克制、冷静。去掉渐变字、emoji、徽章堆砌、整页卡片网格与多余动效。每次筛选、切换或点选详情都要回答真实问题。检查键盘、窄屏和 `prefers-reduced-motion`。
+
+默认用组件库。用户点名「精修」才交给 codex 或 agy 增加首屏插画与专用交互图。
+
+**交付前外审**（含精修、改稿与合篇）。每份网页最后一次 `pack` 0 警告后，必须按 [外审步骤](references/web.md#交付前外审) 跑 `scripts/web_review.py`。有不通过项就改稿、重新打包并复审，含首轮最多三轮。第三轮仍不通过，回复中逐条说明。两家都不可用时写明各自原因，不得静默跳过。
 
 ## 第零步：问前置问题
 
@@ -87,9 +99,10 @@ when_to_use: "触发词：写文档 / 出报告 / 写方案 / 写需求 / 写复
 
 | 第 6 题 | 读 | 照做 |
 |---|---|---|
-| a 单文件 HTML、b md | [`references/doc.md`](references/doc.md) | 第一到第五步：判类型、套骨架、写正文、配图、自检；HTML 另读 [`references/html.md`](references/html.md) |
+| a 单文件 HTML | 先读 [`references/web.md`](references/web.md)，再读 [`doc.md`](references/doc.md) 与 [`html.md`](references/html.md) | 定主线、选组件、写网页、打包自检、交付前外审 |
+| b md | [`references/doc.md`](references/doc.md) | 第一到第五步：判类型、套骨架、写正文、配图、自检 |
 | c 简报 | [`references/deck.md`](references/deck.md) | 第一到第六步：定结论与稿型、排提纲、写页、打包检查、挂词条、交付 |
-| d 完整版 + 简报 | 先 `doc.md` 再 `deck.md` | 先写完整版，再压成简报，简报封面链到完整版 |
+| d 完整版 + 简报 | 完整版按 a 或 b 读，再读 `deck.md` | 先写完整版，再压成简报，简报封面链到完整版 |
 
 **落点**：文件名与存放目录按用户的命名约定定；用户没有约定、且装了 `devkit-doc-layout` 插件时按它的 `doc-layout` skill 定，本 skill 不另设规则。
 
@@ -104,4 +117,4 @@ when_to_use: "触发词：写文档 / 出报告 / 写方案 / 写需求 / 写复
 - [`references/pages.md`](references/pages.md)：简报各页型的 HTML 片段。
 - [`references/wiki.md`](references/wiki.md)：简报词条的挂法与审核。
 - [`references/sources.md`](references/sources.md)：每条写作规则的来源与依据强度。
-- `scripts/html_pack.py`（打包，两种产出共用）、`scripts/deck.py`（简报起稿与检查）、`scripts/wiki.py`（简报词条）；`assets/` 里是两种产出的页面模板与词条样式。
+- `scripts/html_pack.py`（打包，两种产出共用）、`scripts/deck.py`（简报起稿与检查）、`scripts/wiki.py`（网页与简报词条）；`assets/` 里是两种产出的页面模板与词条样式。

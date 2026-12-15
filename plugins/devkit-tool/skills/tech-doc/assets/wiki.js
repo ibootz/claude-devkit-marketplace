@@ -42,6 +42,7 @@
   function showTip(el){
     clearTimeout(hideT); if(!pop.hidden) return;
     if(cur===el && !tip.hidden) return;
+    if(pop.showModal) (el.closest('dialog') || document.body).appendChild(tip);
     cur=el; fillTip(el.getAttribute('data-k')); tip.hidden=false; place(el);
   }
   function hideTip(){ clearTimeout(showT); tip.hidden=true; cur=null; }
@@ -89,14 +90,16 @@
     path.textContent=hist.map(function(x){var a=art(x);return a?a.querySelector('h3').textContent:x;}).join(' › ');
     body.scrollTop=0;
   }
-  function open(k,push){ hideTip(); if(!push) hist=[]; hist.push(k); pop.hidden=false; render(); }
-  function close(){ pop.hidden=true; hist=[]; }
+  function open(k,push){ hideTip(); if(!push) hist=[]; hist.push(k); pop.hidden=false; render();
+    if(pop.showModal && !pop.open) pop.showModal(); }
+  function close(){ if(pop.close) pop.close(); pop.hidden=true; hist=[]; }
   document.addEventListener('click',function(e){
     var t=e.target.closest&&e.target.closest('.wk');
     if(t){ e.preventDefault(); e.stopPropagation(); open(t.getAttribute('data-k'), !pop.hidden); return; }
     if(tip.contains(e.target)&&cur){ e.preventDefault(); e.stopPropagation(); open(cur.getAttribute('data-k')); return; }
     if(e.target===pop) close();
   },true);
+  if(pop.showModal) pop.oncancel=function(e){ e.preventDefault(); close(); };
   back.onclick=function(){ if(hist.length>1){ hist.pop(); render(); } };
   document.getElementById('wclose').onclick=close;
   window.addEventListener('keydown',function(e){
@@ -107,7 +110,7 @@
       hideTip();
       return;
     }
-    if(e.key==='Escape') close();
+    if(e.key==='Escape'){ if(pop.close) e.preventDefault(); close(); }
     else if(e.key==='Backspace'){ back.onclick(); e.preventDefault(); }
     e.stopImmediatePropagation();
   },true);

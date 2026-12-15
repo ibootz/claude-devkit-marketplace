@@ -42,6 +42,8 @@ when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个
 ├── figures/            每张图保留 SVG 和同名 JSON，按需附 PNG。白板图保留 .excalidraw 和 PNG
 ```
 
+单文件 HTML 先读 [tech-doc 网页设计](../tech-doc/references/web.md)。按公开发布的互动式网页规划全篇。每篇用问句分节和主视觉组织主线。细节点开再看。拍板所需的论证和选项默认可见。
+
 **交付格式选 HTML 时**，各篇直接写成正文片段 `<篇号>-<篇位>.html`（不写 `.md`），收尾合成一个 `<落点>/<新事物名>.html`，图连同源稿（svg-diagram 描述或 `.excalidraw`）都内嵌在里面，读者只拿这一个文件。片段写法见 `devkit-tool:tech-doc` 的 `references/html.md` 第七节「多篇合成一个 HTML」。产物目录仍保留：它是过程资产，续跑与 `new-thing-leverage` 要读；读者不需要它。
 
 合篇时文件取较小的篇号、名字并列：`10-guide-essence.md`、`30-mechanism-coordinates.md`。
@@ -92,7 +94,7 @@ when_to_use: "触发词：帮我看懂 / 吃透这批资料 / 快速了解一个
 - 第二批：融会贯通。它要引用前面各篇，等第一批交回再派。
 
 每个子代理自己写正文、自己按图规约画图（默认 svg-diagram）并查看成图修图，正文直接写进文件，回执只报路径与要点。
-导读、本质交回后立即告诉使用者可以开始读，附文件链接，不等整组。交付格式是 HTML 时，用收尾那条命令只列这两篇，先合成一版 HTML 给他读。
+导读、本质交回后先交付这两篇，不等整组。交付格式是 HTML 时，用收尾那条命令只列这两篇，合成一版 HTML，按收尾要求完成外审后附文件链接。
 
 **完成判据**：篇目分工表里的每一篇都已落盘；每张计划内的图要么有 SVG 或 PNG，要么原位标了「待补图」与原因。
 
@@ -125,6 +127,8 @@ uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py' assemble \
 ```
 
 在产物目录里跑；先 `ls` 核对，列表里只写实际存在的文件（合篇、没出教程时去掉对应项，zsh 下匹配不到的通配会让整条命令报错），顺序就是读者的阅读顺序。`run-log.md`、`00-sources.md`、`01-fact-base.md`、`checkpoint.md` 是过程记录，不进 HTML。退出码与警告的处理见 `references/html.md` 第五节「打包与检查」，处理到警告为 0 条。
+
+每次合篇到 0 警告后（含首份可读版），必须按 [交付前外审](../tech-doc/references/web.md#交付前外审) 运行 `web_review.py`，按结果改稿复审或说明未通过、不可用的原因。
 
 写 `run-log.md` 的结束时刻，然后告诉使用者：
 

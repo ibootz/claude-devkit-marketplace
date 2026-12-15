@@ -5,8 +5,7 @@
 //   （matcher * 覆盖 compact，auto-compact 后自动重注）。两份文件按顺序拼接、空一行分隔：
 //   - context/session-start.md：跨会话通信，只注入 Claude Code（理由见下）。
 //     2026-10-13 从用户级 ~/.claude/CLAUDE.md 迁入。
-//   - context/doc-format.md：文档默认交付单文件 HTML，两个宿主都注入。6.50.0 加，
-//     使用者 2026-12-04 要求放在 SessionStart 注入里，不写进 tech-doc 或全局 CLAUDE.md。
+//   - context/doc-format.md：两个宿主都注入文档格式规则。单文件 HTML 文档先读 tech-doc 的 references/web.md。
 //
 // 【失败策略】纯注入，哪份读不到就跳过哪份，全空才静默退出，绝不阻断会话启动。
 //

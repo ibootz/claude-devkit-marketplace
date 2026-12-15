@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-tech-doc="web">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -27,44 +27,38 @@
   --font-sans:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   --font-mono:Menlo,Monaco,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
 }
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--background);color:var(--foreground);font-size:16px;line-height:1.8;font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
-a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
-nav.toc:empty{display:none}nav.toc ul{list-style:none;margin:0;padding:0}
-nav.toc a{display:block;color:var(--muted-foreground);padding:3px 0;font-size:13.5px;line-height:1.5}nav.toc a:hover{color:var(--primary);text-decoration:none}
-nav.toc .l1{display:none}nav.toc .l3{padding-left:14px}
-main{min-width:0}
-figure{margin:28px 0}figure img,figure svg{max-width:100%;height:auto;display:block;margin:0 auto}
-figcaption{font-size:13.5px;color:var(--muted-foreground);text-align:center;margin-top:10px}.caption-lead{font-weight:600;color:var(--foreground)}
-table{border-collapse:collapse;margin:20px 0;display:block;overflow-x:auto;font-size:15px}
-code{font-family:var(--font-mono);font-size:.88em}pre{overflow-x:auto;line-height:1.6;font-size:14px}pre code{padding:0;background:none;color:inherit;font-size:1em}
-ul,ol{padding-left:1.4em}li{margin:.3em 0}
-section.part+section.part{margin-top:4em;padding-top:2em;border-top:1px solid var(--border)}
-@media print{nav.toc{display:none}body{background:var(--background)}main{max-width:none;padding:0;box-shadow:none;border:none}}
-.layout{display:flex;align-items:flex-start;gap:56px;padding-right:48px}
-main{flex:0 1 900px;min-width:0;margin:0 auto;padding:72px 0 120px}
-nav.toc{flex:0 0 240px;box-sizing:border-box;position:sticky;top:0;height:100vh;overflow:auto;padding:72px 20px 24px 28px;border-right:1px solid var(--border)}
-.toc-title{font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted-foreground);margin-bottom:10px}
-h1{font-size:2.4em;line-height:1.25;font-weight:700;margin:0 0 .4em;letter-spacing:-.01em}
-h2{font-size:1.5em;font-weight:700;margin:2.2em 0 .6em}h3{font-size:1.2em;font-weight:600;margin:1.8em 0 .5em}
-.meta{font-size:14px;color:var(--muted-foreground);margin:0 0 2.2em;padding-bottom:1.4em;border-bottom:1px solid var(--border)}
-strong{font-weight:650;color:var(--foreground)}
-th,td{padding:10px 14px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}th{font-weight:600;color:var(--muted-foreground);font-size:13.5px;border-bottom:1.5px solid var(--border)}
-code{background:var(--muted);color:var(--card-foreground);padding:.15em .4em;border-radius:var(--radius)}
-pre{background:var(--muted);padding:18px 20px;border-radius:var(--radius)}
-blockquote{margin:20px 0;padding:2px 0 2px 18px;border-left:3px solid var(--accent);color:var(--foreground)}
-.tag{font-size:12px;padding:1px 8px;border-radius:var(--radius);background:var(--muted);color:var(--card-foreground);white-space:nowrap;vertical-align:1px}
-hr{border:none;border-top:1px solid var(--border);margin:3em 0}
-figure svg{border-radius:var(--radius)}
-@media (max-width:960px){.layout{display:block;padding:0 20px}nav.toc{position:static;height:auto;padding:24px 0 0;border-right:none}main{padding-top:32px}}
+{{WEB_CSS}}
 </style>
 </head>
-<body>
-<div class="layout">
-<nav class="toc"></nav>
-<main>
+<body id="top">
+<header class="top"><div class="wrap">
+<a class="mark" href="#top">{{TITLE}}</a>
+<nav class="toc" aria-label="分节" data-auto="1"></nav>
+<button data-search>查找 <kbd>/</kbd></button>
+<button data-gallery hidden>看原图</button>
+</div></header>
+<main class="wrap">
 {{BODY}}
 </main>
-</div>
+<footer class="wrap"><div>
+<span class="version"><!-- 版本与来源 --></span>
+<button data-expand aria-pressed="false">展开全部</button>
+<a href="#top">回到顶部</a>
+</div></footer>
+<dialog class="drawer" aria-labelledby="drawer-title">
+<div class="bar"><h2 id="drawer-title"></h2><button data-close autofocus>关闭</button></div>
+<div class="content"></div>
+</dialog>
+<dialog class="palette" aria-label="全文查找">
+<div class="bar"><input autofocus type="search" aria-label="查找全文" placeholder="查找全文，含收起的内容"><button data-close>关闭</button></div>
+<div class="results"></div>
+</dialog>
+<dialog class="gallery" aria-label="原图">
+<div class="bar"><span aria-live="polite"></span><button data-prev>上一张</button><button data-next>下一张</button><button data-zoom>放大</button><button data-close autofocus>关闭</button></div>
+<div class="stage"></div>
+</dialog>
+<script>
+{{WEB_JS}}
+</script>
 </body>
 </html>

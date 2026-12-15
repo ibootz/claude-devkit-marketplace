@@ -1,5 +1,8 @@
 {
   "tests": [
+    { "run": ["node", "tests/tech-doc-web-dom.test.js"] },
+    { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-review.test.py"], "platforms": ["darwin", "linux"] },
+    { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-web.test.py"] },
     { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-pack.test.py"] },
     { "run": ["python3", "tests/probe-refresh-url-criterion.test.py"] },
     { "run": ["python3", "tests/tech-doc-wiki.test.py"] },

@@ -38,6 +38,7 @@ const cases = [
   ['Claude · CLAUDE_PLUGIN_ROOT 单独存在不算 Codex', () => run('{"hook_event_name":"SessionStart"}', { CLAUDE_PLUGIN_ROOT: '/x' }).stdout === WANT],
   ['Codex · PLUGIN_ROOT 非空：只注入文档格式', () => { const r = run('{"hook_event_name":"SessionStart"}', { PLUGIN_ROOT: '/x' }); return r.status === 0 && r.stdout === WANT_CODEX }],
   ['Codex · 入参含 turn_id：只注入文档格式', () => { const r = run('{"hook_event_name":"SessionStart","turn_id":"t-1"}'); return r.status === 0 && r.stdout === WANT_CODEX && !r.stdout.includes('ListAgents') }],
+  ['两个宿主都能读到网页设计入口', () => DOC.includes('references/web.md') && DOC.includes('公开发布的互动式网页')],
   ['Claude · 注入里含文档格式规则', () => run('{"hook_event_name":"SessionStart"}').stdout.includes('单文件 HTML')],
 ]
 

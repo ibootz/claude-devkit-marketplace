@@ -87,7 +87,8 @@ def rules(template):
 
 
 DECK = rules("deck-template.html")
-DOC = rules("doc-template.html")
+DOC = rules("web.css")
+WIKI = rules("wiki.css")
 sys.path.insert(0, str(SKILL.parents[2] / "devkit-readable/skills/svg-diagram/scripts"))
 import render
 
@@ -123,6 +124,34 @@ def components(name, values):
     for selector in ("code", ".tag"):
         ratio(selector, DOC[selector]["color"], DOC[selector]["background"])
 
+    # 网页的背景继承自正文或面板。聚焦轮廓、按钮边界和数据线都按实际相邻底色核算。
+    page = DOC["body"]["background"]
+    for selector in ("body", ".meta,figcaption,small,.status,kbd", ".toc a,.top button,footer>div",
+                     ".seg button", ".track button", ".track button[aria-pressed=true]",
+                     "[data-bars] caption", ".flow li:not(:last-child)::after", "a", ".palette input::placeholder"):
+        ratio(selector, DOC[selector]["color"], page)
+    for selector in ("dialog", "pre", ".seg button[aria-pressed=true]", ".results button:hover,.results button:focus"):
+        rule = DOC[selector]
+        ratio(selector, rule["color"], rule["background"])
+    for selector, prop in (("dialog", "border"), (".seg", "border"), (".seg button+button", "border-left"),
+                           ("[data-drawer]>summary", "border"), (".track button::before", "border-top"),
+                           (".track button::after", "border"), (".rows summary::after", "border"),
+                           (":focus-visible", "outline"), ("kbd", "border"), ("blockquote", "border-left")):
+        ratio(selector, DOC[selector][prop].split("solid ")[1], page, True)
+    for selector in ("[data-bars] i", ".track button[aria-pressed=true]::after", ".seg button[aria-pressed=true]"):
+        ratio(selector, DOC[selector]["background"], page, True)
+
+    for selector, rule in DOC.items():
+        for prop, value in rule.items():
+            if prop.startswith("border") and ("solid var(" in value or "solid color-mix(" in value):
+                bg = "var(--card)" if "#wiki-" in selector else page
+                ratio(selector + prop, value.split("solid ")[1], bg, True)
+    for selector in ("#wiki-tip", "#wiki-tip .wtq", "#wiki-tip .wtag,#wbody .wtag",
+                     "#wiki-pop .wbox", "#wiki-pop .wbar button", "#wbody blockquote.wq"):
+        rule = WIKI[selector]
+        ratio(selector, rule.get("color", "var(--card-foreground)"), rule["background"])
+    ratio("词条出处", WIKI["#wiki-tip .wtmore"]["color"], WIKI["#wiki-tip"]["background"])
+    ratio("词条摘要", WIKI["#wiki-tip .wtag,#wbody .wtag"]["color"], WIKI["#wiki-tip .wtag.ok,#wbody .wtag.ok"]["background"])
     config = render.drawing_config({"--" + k: v for k, v in values.items()})
     for role, style in config["roles"].items():
         for label in ("text", "desc"):
@@ -147,7 +176,7 @@ def components(name, values):
 
 
 def check_css():
-    for name in ("doc-template.html", "deck-template.html", "wiki.css"):
+    for name in ("doc-template.html", "deck-template.html", "wiki.css", "web.css"):
         css = (ASSETS / name).read_text(encoding="utf-8")
         if name.endswith(".html"):
             css = css.split("<style>")[1].split("</style>")[0]

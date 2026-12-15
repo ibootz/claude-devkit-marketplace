@@ -2,16 +2,16 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""tech-doc 简报的词条：把词条库挂进简报，正文里的名词悬停看释义、点开看原文。
+"""tech-doc 网页与简报共用词条库。正文里的名词悬停看释义、点开看原文。
 
-只用标准库，`python3 wiki.py …` 与 `uv run wiki.py …` 都能跑。流程与判据见 references/wiki.md。
+只用标准库，`python3 wiki.py …` 与 `uv run wiki.py …` 都能跑。网页用法见 references/web.md。简报流程与判据见 references/wiki.md。
 
 子命令：
     wiki.py quotes <wiki.json> --root <原文仓根> [--root …]
         按每条 quote 的 src + line 从原文取整行写进 text（去掉 markdown 行内链接与引用式链接），
         已有 text 的核对它是不是原文行的子串。改写 wiki.json 本身。
     wiki.py build <deck.html> [--wiki <wiki.json>]
-        把词条库、样式、悬浮卡与弹窗脚本注入简报（原地改写）。词面在可挂区域里每次出现都挂。不给 --wiki 时读简报里上次嵌入的词条库，
+        把词条库、样式、悬浮卡与弹窗脚本注入页面（原地改写）。词面在可挂区域里每次出现都挂。不给 --wiki 时读页面里上次嵌入的词条库，
         可在 PACK 之后反复重跑：先剥掉上次注入的全部内容与自动加的链接，再重新挂。
     wiki.py review <deck.html> --out <目录>
         导出给审核子代理读的材料：slides.txt（逐页正文，已挂的写成 ⟦词面→id⟧）、
@@ -199,7 +199,7 @@ def wk(i: str, t: str) -> str:
     return f'<span class="wk" data-k="{i}" data-auto tabindex="0">{t}</span>'
 
 
-def wrap_page(sec: str, terms: dict[str, str]) -> tuple[str, set[str]]:
+def wrap_page(sec: str, terms: dict[str, str], *, web=False) -> tuple[str, set[str]]:
     """返回挂好链接的页面与这一页实际挂上的词面。"""
     if not terms:
         return sec, set()
@@ -230,6 +230,8 @@ def wrap_page(sec: str, terms: dict[str, str]) -> tuple[str, set[str]]:
                 cm = re.search(r'class="([^"]*)"', p)
                 cls = set(cm.group(1).split()) if cm else set()
                 nolink = name in NOLINK_TAGS or (name == "span" and "wk" in cls) or name in ("script", "style")
+                if web and name in ("button", "summary", "option", "pre", "code"):
+                    nolink = True
                 hl = name in HL_TAGS or bool(cls & HL_CLASSES)
                 stack.append((name, nolink, hl))
             out.append(p)
@@ -394,6 +396,37 @@ def validate(data: dict, by: dict, pages: list[str]) -> tuple[list[str], list[st
     return errs, warns
 
 
+def region_pages(s):
+    if 'data-tech-doc="web"' in s:
+        main = re.search(r"<main\b[^>]*>(.*?)</main>", s, re.S)
+        if not main:
+            raise Fail("网页缺少 main 正文")
+        return main.start(1), main.end(1), [main[1]]
+    a, b = split_deck(s)
+    return a, b, pages_of(s[a:b])
+
+
+def inject(s: str, data: dict, articles: str, figs: str, web: bool) -> str:
+    """正文已挂词。合篇与单篇共用同一份浮窗、脚本和词条库。"""
+    if web:
+        popup = '<dialog id="wiki-pop" hidden aria-label="完整词条"><div class="wbox">'
+    else:
+        popup = '<div id="wiki-pop" hidden><div class="wbox" role="dialog" aria-modal="true">'
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    store = (
+        BODY_BEGIN
+        + '<script type="application/json" id="wiki-data">' + payload + "</script>"
+        + '<div id="wiki-store" hidden>' + articles + "</div>"
+        + '<div id="wiki-figs" hidden>' + figs + "</div>"
+        + popup
+        + '<div class="wbar"><button type="button" id="wback">‹ 返回</button><span id="wpath"></span>'
+        '<button type="button" id="wclose">关闭 Esc</button></div><div id="wbody"></div></div>'
+        + ("</dialog>" if web else "</div>")
+        + "<script>" + JS_FILE.read_text(encoding="utf-8") + "</script>" + BODY_END + "\n")
+    s = s.replace("</style>", CSS_BEGIN + "\n" + CSS_FILE.read_text(encoding="utf-8") + CSS_END + "\n</style>", 1)
+    return s.replace("</body>", store + "</body>", 1)
+
+
 def build(s: str, data: dict) -> tuple[str, dict]:
     drawings = Figures(s)
     s = strip_injected(drawings.hide())
@@ -402,8 +435,8 @@ def build(s: str, data: dict) -> tuple[str, dict]:
         if it["id"] in by:
             raise Fail(f"重复的词条 id：{it['id']}")
         by[it["id"]] = it
-    a, b = split_deck(s)
-    pages = pages_of(s[a:b])
+    a, b, pages = region_pages(s)
+    web = 'data-tech-doc="web"' in s
     errs, warns = validate(data, by, pages)
     if errs:
         raise Fail("\n".join(errs))
@@ -417,7 +450,7 @@ def build(s: str, data: dict) -> tuple[str, dict]:
                 t.pop(k, None)
             else:
                 t[k] = v
-        page, hit = wrap_page(sec, t)
+        page, hit = wrap_page(sec, t, web=web)
         new_pages.append(page)
         for k, v in pm.items():
             if v is not None and k not in hit:
@@ -425,19 +458,8 @@ def build(s: str, data: dict) -> tuple[str, dict]:
                              "或被更长的词面先匹配走了")
     region = "".join(new_pages)
     figs = "".join(fig_tag(k, v, drawings.gallery) for k, v in data.get("figs", {}).items())
-    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    store = (
-        BODY_BEGIN
-        + '<script type="application/json" id="wiki-data">' + payload + "</script>"
-        + '<div id="wiki-store" hidden>' + "".join(article_html(it, by, data) for it in by.values()) + "</div>"
-        + '<div id="wiki-figs" hidden>' + figs + "</div>"
-        + '<div id="wiki-pop" hidden><div class="wbox" role="dialog" aria-modal="true">'
-        '<div class="wbar"><button type="button" id="wback">‹ 返回</button><span id="wpath"></span>'
-        '<button type="button" id="wclose">关闭 Esc</button></div><div id="wbody"></div></div></div>'
-        + "<script>" + JS_FILE.read_text(encoding="utf-8") + "</script>" + BODY_END + "\n")
-    s = s[:a] + region + s[b:]
-    s = s.replace("</style>", CSS_BEGIN + "\n" + CSS_FILE.read_text(encoding="utf-8") + CSS_END + "\n</style>", 1)
-    s = s.replace("</body>", store + "</body>", 1)
+    articles = "".join(article_html(it, by, data) for it in by.values())
+    s = inject(s[:a] + region + s[b:], data, articles, figs, web)
     used = set(re.findall(r'class="wk" data-k="([^"]+)" data-auto', region))
     stats = {"entries": len(by), "linked_entries": len(used), "links": region.count("data-auto"),
              "unused": sorted(set(by) - used), "warns": warns}
@@ -455,11 +477,11 @@ WK_RE = re.compile(r'<span\b[^>]*class="wk"[^>]*data-k="([^"]+)"[^>]*>(.*?)</spa
 
 def review(s: str, out: Path) -> int:
     s = Figures(s).hide()
-    a, b = split_deck(s)
+    _, _, pages = region_pages(s)
     data = embedded(s) or {"entries": []}
     out.mkdir(parents=True, exist_ok=True)
     lines, miss = [], []
-    for pno, sec in enumerate(pages_of(s[a:b]), 1):
+    for pno, sec in enumerate(pages, 1):
         body = NOTES.sub("", sec)
         for m in HL_EL.finditer(body):
             inner = m.group(2) if m.group(1) else m.group(5)
@@ -509,7 +531,7 @@ def cmd_build(a) -> int:
     s = p.read_text(encoding="utf-8")
     data = load_json(a.wiki) if a.wiki else embedded(s)
     if data is None:
-        raise Fail("简报里没有嵌入的词条库，首次构建要给 --wiki")
+        raise Fail("页面里没有嵌入的词条库，首次构建要给 --wiki")
     try:
         s, st = build(s, data)
     except Fail as e:
@@ -531,7 +553,7 @@ def cmd_review(a) -> int:
 def cmd_extract(a) -> int:
     data = embedded(Path(a.deck).read_text(encoding="utf-8"))
     if data is None:
-        raise Fail("简报里没有嵌入的词条库")
+        raise Fail("页面里没有嵌入的词条库")
     Path(a.out).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"已取回 {a.out}")
     return 0

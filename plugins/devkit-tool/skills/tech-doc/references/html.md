@@ -1,6 +1,6 @@
 # 单文件 HTML 文档
 
-前置答案定了单文件 HTML（完整文档或简报）时读。HTML 是原稿本身：直接写 HTML、直接改 HTML，不经过 md。交付物只有一个 `<名>.html`，图片、样式、图的源稿（svg-diagram 描述或 `.excalidraw`）全在文件里，离线双击即开。
+完整文档先读 [网页设计](web.md)。简报走 [简报流程](deck.md)。HTML 是原稿本身：直接写 HTML、直接改 HTML，不经过 md。交付物只有一个 `<名>.html`，图片、样式、图的源稿（svg-diagram 描述或 `.excalidraw`）全在文件里，离线双击即开。
 
 工具是 `<本 skill 目录>/scripts/html_pack.py`，用 `uv run` 执行，依赖由脚本头的 PEP 723 声明自动安装（首次运行要联网）。下文 `PACK` 指 `uv run '<本 skill 目录>/scripts/html_pack.py'`。
 
@@ -17,22 +17,22 @@
 PACK new '<落点>/<名>.html' --title '<标题>'
 ```
 
-它按 `assets/doc-template.html` 生成骨架：样式、左侧目录位 `<nav class="toc">`、正文位 `<main>`。正文写在 `<main>` 里。默认用现代极简，用户指定风格时按 [`styles.md`](styles.md) 选好风格，给 `new` 传 `--style <id>`。内联 SVG 的颜色和字体实时跟随。圆角写进了路径，修改后要重新渲染。
+模板 `assets/doc-template.html` 自带吸顶导航、首屏、分节示例、页脚与面板。起稿时内联 web.css 与 web.js。按设计简报填写 main 和页脚。默认用现代极简。用户指定风格时按 [风格表](styles.md) 给 new 传 `--style <id>`。内联 SVG 的颜色和字体随页面变化。修改圆角后重新渲染。
 
 ## 三、正文写法
 
-doc.md 第一到第三步的规则照用，只是落成 HTML 标签：
+按 [完整文档](doc.md) 取材。按 [组件目录](web.md) 决定默认可见的内容。
 
 | 内容 | 写法 |
 |---|---|
-| 编制说明 | `<p class="meta">日期、依据与范围、读者假定</p>`，紧跟 `<h1>` |
-| 章节 | `<h2>` / `<h3>`，不写 id 时打包自动按标题生成；页内链接写 `<a href="#id">` |
-| 行 × 列的对照、时间线 | `<table>`，表头用 `<th>` |
-| 先后步骤 | `<ol>`；并列要点 `<ul>`，细节嵌套 `<ul>` |
-| 关键结论、关键数字 | `<strong>` |
-| 代码、命令、日志 | `<pre><code>`；行内 `<code>` |
-| 例外标注（推断、未核实；已证实的不标） | `<span class="tag">推断</span>`，不放进表格单元格 |
-| 大段分隔 | `<hr>` |
+| 标题与结论 | hero 内放 h1、lead 一句话答案、meta 依据行 |
+| 分节 | `<section data-nav="短标题"><h2>读者问题？</h2>…</section>`。标题和分节未写 id 时自动生成 |
+| 论证与选项 | 方案取舍用 cards 并排。关键数字用 strong。拍板依据常显 |
+| 数量比较 | `<table data-bars>`。普通长表放进详情 |
+| 路线与步骤 | data-views 切换路线。data-views="steps" 点选步骤 |
+| 证据与例外 | rows 里的 summary 写主张与状态，details 里写依据 |
+| 原文、代码、日志 | `<details data-drawer>` 内用 p、pre、code |
+| 划分大段 | 按问题切 section，沿用模板留白与细线 |
 
 - 文字里的 `<` `>` `&` 写成 `&lt;` `&gt;` `&amp;`，代码块里同样。
 - 链接只放读者能打开的：网址、页内 `#id`。仓库文件写仓库内相对路径的文字，或 GitLab / GitHub 网页地址；不写 `file://`、`vscode://`，它们在读者机器上打不开。
@@ -66,14 +66,15 @@ doc.md 第四步的六条照用。图注写在图前：`<p class="caption-lead">
 PACK pack '<落点>/<名>.html'
 ```
 
-原地改写：本地 SVG 内联为 `<svg>`，位图转为 base64。成功输出一行：文件大小、内嵌图片张数、svg-diagram 描述份数、Excalidraw 源稿份数、警告条数。
+原地改写：本地 SVG 内联为 `<svg>`，位图转为 base64。成功时先输出文件大小、内嵌图片张数、svg-diagram 描述份数、Excalidraw 源稿份数、警告条数。末行提醒复核网页设计。
 
 | 退出码 | 含义 | 处理 |
 |---|---|---|
 | 1 | 图片不存在、模板占位符没替换、id 重复 | 按 stderr 那一行改 HTML 后重跑 |
 | 2 | 含 mermaid | 改用 svg-diagram 或手写 SVG |
 
-警告逐条处理，交付时为 0 条，或在回复里说明保留的理由：
+逐条消除警告，直到打包成功且警告为 0 条。
+- 新网页按 [交付检查](web.md#交付检查) 核对主视觉、文字密度与长表。可加 `--source 原文.md` 或 `--source 原文.html` 核对数字。HTML 取默认可见文字，不计标签属性、脚本、样式和收起正文。
 - 本地文件链接、`file://` / `vscode://` 链接、远程图片——读者打不开，删掉或改写成文字、内嵌图片。
 - 页内链接目标不存在——改 `href` 或给目标标题加 `id`。
 - 图片缺 `alt`——补上，与图注一致。
@@ -81,9 +82,21 @@ PACK pack '<落点>/<名>.html'
 
 打包后在浏览器里看一遍：图都显示、目录能跳。macOS `open`，Windows `start`；子代理不打开，交主会话。然后删掉临时 `figures/`。
 
+### 交付前外审
+
+每份成品（含改稿、合篇、精修）最后一次 `pack` 0 警告后，必须按 [外审步骤](web.md#交付前外审) 运行下列命令。先拼上本 skill 目录再执行。有原文时可追加与 pack 相同的 `--source`。
+
+```bash
+uv run '<本 skill 目录>/scripts/web_review.py' '<落点>/<名>.html'
+```
+
+看本轮退出码和同目录的 `<名>.review.md`。有不通过项就修改、重新打包到 0 警告并复审，含首轮最多三轮。第三轮仍不通过，在回复里逐条说明。codex 和 agy 都不可用时写明各自原因，不得静默跳过。
+
 ## 六、修改已有 HTML
 
-- 改文字：直接编辑 HTML 正文，再 `pack`。
+- 先读 [网页设计](web.md)。按公开发布的互动式网页复核主线与收起边界。直接编辑 HTML 正文，再按第五节打包、检查和外审。
+- `pack` 会重新序列化 HTML，属性顺序可能变化，`data-drawer` 也会变成 `data-drawer=""`。多次编辑时每次读取最新文件，按 id 或选择器（如 `details[data-drawer]`）定位节点，不按原字符串替换。
+- 旧稿可直接打包。整篇重做时用 new 起网页骨架并迁入正文和图源。
 - 改图时先运行 `PACK extract '<名>.html' "$TMPDIR/tech-doc/<名>/figures"`，取回 `<名>.json` 或 `<名>.excalidraw`。
 - 按第四节修改源稿并重新渲染。将对应的 `<svg data-diagram="图名">…</svg>` 整段换成 `<img data-diagram="图名" src="新图.svg" alt="图注">`。白板图更新 `img[data-excalidraw]` 的 `src`，指向新 PNG。
 - 再执行 `pack`，更新图和同名内嵌源稿。
@@ -91,7 +104,7 @@ PACK pack '<落点>/<名>.html'
 
 ## 七、多篇合成一个 HTML
 
-多个子代理并行写各篇时，每篇写成**正文片段**文件 `<篇号>-<篇位>.html`：只含 `<h1>` 起的正文标签，不含 `<html>` `<head>` `<body>`。片段里的 `id` 全组唯一，建议以篇号开头（`20-core`）。篇间链接写 `<a href="20-essence.html#20-core">`，图照第四节写绝对路径或相对片段文件的路径。
+先读 [网页设计](web.md)。每篇写成正文片段 `<篇号>-<篇位>.html`，包含一个或一组问句 section。首篇开头用 `<header class="hero">` 放全篇 lead、meta 和可选 panorama。标题由 --title 提供。各篇只写正文标签。片段里的 `id` 全组唯一，建议以篇号开头（`20-core`）。篇间链接写 `<a href="20-essence.html#20-core">`，图照第四节写绝对路径或相对片段文件的路径。
 
 ```bash
 PACK assemble 10-guide.html 20-essence.html ... -o '<落点>/<名>.html' --title '<标题>' --style '<id>'
@@ -99,4 +112,4 @@ PACK assemble 10-guide.html 20-essence.html ... -o '<落点>/<名>.html' --title
 
 `--style` 优先于第一篇的 `<meta name="tech-doc-style" content="<id>">`。两者都没有时用 `modern-minimalist`。只写正文片段时在每次合篇命令里传同一个风格 id。输入完整文档时取 `<main>` 的内容和内嵌图源。
 
-按命令行顺序拼进模板，每篇包成 `<section class="part" id="part-<文件名>">`，篇间链接改成页内跳转，再执行一遍 `pack`（第五节的退出码与警告同样适用）。
+合篇按命令行顺序生成网页。含分节的篇章用 article 分组。线性片段每篇变成一节。篇间链接改成页内跳转。导航按分节重建。合篇自动执行 pack。填好页脚版本和来源后再按第五节检查。
