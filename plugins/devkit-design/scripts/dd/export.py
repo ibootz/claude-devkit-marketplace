@@ -7,7 +7,7 @@
     ├── design/…             设计单元正文，[[ID]] 改写成指向 objects/ 的普通链接
     ├── records/…            过程记录正文，同上
     ├── handoffs/…           交接包 md 原样复制（本来就是自足 md）
-    └── views/*.md           八个视图，链接改指导出目录里的 md
+    └── views/…              视图（含 views/upstream/ 一个上游一份），链接改指导出目录里的 md
 
 确定性：不写导出时刻，排序同 render；同样的数据导出两次字节相同，导出结果可直接 diff。
 不导出快照内容（问67「快照内容不复制进其他仓库」）：快照只列元数据与扫描结果。
@@ -35,6 +35,7 @@ FIELD_LABEL = {
     'status': '状态', 'owner': '负责人', 'created': '创建于', 'updated': '更新于', 'basis': '依据',
     'strength': '断言强度', 'clock': '决策时钟（最晚时点 deadline / 触发信号 trigger / 到期后 on_expire）',
     'kind': '类型', 'goal': '目标', 'answer_user': '答案使用者', 'budget': '投入上限', 'terms': '术语对照',
+    'unit_order': '读本单元顺序',
     'relation': '关系类型', 'authority': '按主题的权威顺序', 'maturity_rules': '成熟度识别规则', 'location': '位置',
     'upstream': '上游', 'version': '版本', 'taken_at': '快照时刻', 'path': '快照路径', 'scan': '脱敏扫描结果',
     'coordinate': '坐标', 'verify_method': '核实方式', 'confidence': '印证程度', 'maturity': '成熟度',
@@ -191,7 +192,7 @@ def build(space):
                 with open(os.path.join(hd, fn), encoding='utf-8') as f:
                     out[f'handoffs/{fn}'] = f.read()
 
-    for name, text in views.build(space, lambda o: lk.target(o, 'views')).items():
+    for name, text in views.build(space, lambda o, base: lk.target(o, base)).items():
         out[f'views/{name}'] = text
 
     L = [EXPORT_MARK, '', f'# {views.esc(sp.get("title"))}({sp.get("id")})', '']
@@ -204,7 +205,7 @@ def build(space):
           '- `objects/`：全部对象，一类一份，每个对象一节，列出全部字段、引用、被引用与状态流水。',
           '- `design/`：设计单元正文；`records/`：过程记录正文（留档，落盘后不改）。',
           '- `handoffs/`：各版交接包，每份是当时的冻结副本。',
-          '- `views/`：按数据生成的八张一览表。', '',
+          '- `views/`：按数据生成的一览表；上游与事实层在 `views/upstream/`，一个上游一份。', '',
           '## 各类对象', '']
     L += views.table(['类型', '个数'], [[f'[{TYPE_LABEL[t]}（{t}）](<objects/{t}.md>)' if counts[t] else f'{TYPE_LABEL[t]}（{t}）',
                                         str(counts[t])] for t in TYPES if t != 'space'])

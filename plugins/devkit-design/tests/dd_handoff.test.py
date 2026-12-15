@@ -439,7 +439,8 @@ with tempfile.TemporaryDirectory() as T:
             with open(p, encoding='utf-8') as f:
                 files[os.path.relpath(p, out).replace(os.sep, '/')] = f.read()
     expect('导出含 README、objects、design、records、handoffs、views',
-           {'README.md', f'design/{a}.md', 'objects/unit.md', 'objects/fact.md', 'views/README.md', 'views/units.md'} <= set(files)
+           {'README.md', f'design/{a}.md', 'objects/unit.md', 'objects/fact.md', 'views/README.md', 'views/units.md',
+            'views/upstream/README.md', f'views/upstream/{us}.md'} <= set(files)
            and any(k.startswith('records/') for k in files) and any(k.startswith('handoffs/') for k in files), sorted(files))
     expect('全部是 .md', all(k.endswith('.md') for k in files), [k for k in files if not k.endswith('.md')])
     expect('没有 [[ID]] 残留', not any('[[' in v for v in files.values()), [k for k, v in files.items() if '[[' in v])

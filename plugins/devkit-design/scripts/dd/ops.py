@@ -31,7 +31,7 @@ def after_write(space):
 
     此时数据已落盘，render 失败不能再报「被拒绝」：转成 RENDER_FAILED 警告，提示手动重跑 render。"""
     from . import views
-    try:
+    try:  # 只生成 md 视图；读本只由 render / reader 生成，落后时 check 给 READER_STALE（02 §19）
         views.render(space)
     except Exception as e:  # noqa: BLE001  视图失败不影响已落盘的数据
         WARNINGS.append(problem('RENDER_FAILED', 'views/',

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""dd.py 视图与查询回归：render 八个视图的首行提示、链接、转义、确定性；写命令后自动 render；
-render 失败转警告；show / list 过滤；graph 的 json 与 dot。
+"""dd.py 视图与查询回归：render 各视图的首行提示、链接、转义、确定性；上游视图一个上游一份与旧文件清理；
+超长警告；写命令后自动 render；render 失败转警告；show / list 过滤；graph 的 json 与 dot。
 
 全部在 tempfile 临时空间里现造现删。跑法：python3 tests/dd_views.test.py（Windows 换成 python 或 py -3）
 """
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -23,12 +24,30 @@ def mk(root, type_, *pairs, status=None, title=None, owner='张强'):
 
 
 def read(root, name):
-    with open(os.path.join(root, 'views', name), 'rb') as f:
+    with open(os.path.join(root, 'views', *name.split('/')), 'rb') as f:
         return f.read()
 
 
 def all_views(root):
-    return {n: read(root, n) for n in views.VIEW_FILES}
+    """views/ 下全部文件（含子目录），键是相对 views/ 的路径。"""
+    d = os.path.join(root, 'views')
+    out = {}
+    for a, _, fs in os.walk(d):
+        for fn in fs:
+            rel = os.path.relpath(os.path.join(a, fn), d).replace(os.sep, '/')
+            out[rel] = read(root, rel)
+    return out
+
+
+def dead_links(root, got):
+    """逐个 ](<路径>) 按视图文件所在目录解析，返回目标不存在的 (视图, 路径)。"""
+    bad = []
+    for name, data in got.items():
+        base = os.path.dirname(os.path.join(root, 'views', *name.split('/')))
+        for m in re.finditer(r'\]\(<?([^)>]+)>?\)', data.decode('utf-8')):
+            if not os.path.exists(os.path.normpath(os.path.join(base, m.group(1).split('#')[0]))):
+                bad.append((name, m.group(1)))
+    return bad
 
 
 def populate(root):
@@ -61,7 +80,11 @@ with tempfile.TemporaryDirectory() as T:
     init_space(root)
     ids = populate(root)
     got = all_views(root)
-    expect('写命令后八个视图都已自动生成', sorted(got) == sorted(views.VIEW_FILES), sorted(got))
+    expect('写命令后固定视图与每个上游一份都已自动生成，读本不随写命令生成',
+           sorted(got) == sorted(views.VIEW_FILES + [f'upstream/{ids["us"]}.md']), sorted(got))
+    expect('不再生成单文件 upstream.md', 'upstream.md' not in got)
+    expect('所有视图里的相对链接（含 views/upstream/ 下）都指向存在的文件', not dead_links(root, got),
+           dead_links(root, got))
     firsts = {n: t.decode('utf-8').split('\n', 1)[0] for n, t in got.items()}
     expect('每个视图首行逐字等于生成提示', all(l == FIRST_LINE for l in firsts.values()), firsts)
     units = got['units.md'].decode('utf-8')
@@ -73,8 +96,12 @@ with tempfile.TemporaryDirectory() as T:
     expect('错位按 owed 分组、对外诉求按 sent 分组', '### 仍欠确认（1）' in ledger and '### 已发出待答复（1）' in ledger, ledger)
     dec = got['decisions.md'].decode('utf-8')
     expect('拍板视图写出修正关系', f'decision 样例({ids["new"]})' in dec and '被修正' in dec, dec)
-    up = got['upstream.md'].decode('utf-8')
+    up = got[f'upstream/{ids["us"]}.md'].decode('utf-8')
     expect('上游视图列最新快照与按成熟度分组的事实', '最新快照：[' in up and '### 事实 · 已实现（1）' in up, up)
+    expect('上游视图在子目录里，链接多退一层', f'(<../../data/fact/{ids["fa"]}.json>)' in up, up)
+    idx = got['upstream/README.md'].decode('utf-8')
+    expect('上游索引链到各上游文件并计事实数', f'[{ids["us"]}.md]({ids["us"]}.md)' in idx and '已实现 1' in idx, idx)
+    expect('总览链到上游索引', '[upstream/README.md](upstream/README.md)' in got['README.md'].decode('utf-8'))
     readme = got['README.md'].decode('utf-8')
     expect('总览有时钟项、未处置阻塞、最近变化', ids['asn'] in readme.split('## 时钟项')[1]
            and '## 最近变化' in readme and '已定 → 被修正' in readme, readme)
@@ -89,6 +116,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('覆盖视图标出已覆盖', '已覆盖' in cov, cov)
 
     print('\n[2] 确定性：同样数据 render 两次字节相同；内容不变不重写')
+    cli('render', '--space', root)  # 读本只由 render 生成，先生成一次再比
     before = all_views(root)
     code, j = cli_json('render', '--space', root)
     expect('再 render 一次：0 个改动，字节完全相同',
@@ -97,6 +125,36 @@ with tempfile.TemporaryDirectory() as T:
     os.makedirs(os.path.join(root, 'views'))
     cli('render', '--space', root)
     expect('删光重建后字节仍相同', all_views(root) == before)
+
+    print('\n[2b] 旧视图清理：旧版 upstream.md、已不对应上游的文件；手写文件不删')
+    fact2 = mk(root, 'fact', 'maturity=蓝图', title='未挂上游的事实')
+    write(root, 'views/upstream.md', views.NOTICE + '\n\n旧版单文件\n')
+    write(root, 'views/upstream/US-ZZZZ.md', views.NOTICE + '\n\n已不存在的上游\n')
+    write(root, 'views/upstream/note.md', '手写的笔记，首行不是生成提示\n')
+    code, j = cli_json('render', '--space', root)
+    expect('render 删掉旧 upstream.md 与无主的上游文件，回执列出', code == 0 and
+           sorted(j['result']['removed']) == ['views/upstream.md', 'views/upstream/US-ZZZZ.md'], j['result'])
+    expect('首行不是生成提示的文件不删', os.path.isfile(os.path.join(root, 'views', 'upstream', 'note.md')))
+    expect('旧文件确已删除', not os.path.exists(os.path.join(root, 'views', 'upstream.md'))
+           and not os.path.exists(os.path.join(root, 'views', 'upstream', 'US-ZZZZ.md')))
+    loose = read(root, 'upstream/unattached.md').decode('utf-8')
+    expect('未挂上游的事实进 upstream/unattached.md，索引有这一行', fact2 in loose
+           and '[unattached.md](unattached.md)' in read(root, 'upstream/README.md').decode('utf-8'), loose)
+    os.remove(os.path.join(root, 'views', 'upstream', 'note.md'))
+    code, j = cli_json('render', '--space', root)
+    expect('再 render：written 与 removed 都为空', j['result']['written'] == [] and j['result']['removed'] == [], j['result'])
+
+    print('\n[2c] 超长警告：单个视图超 2 万字符给 VIEW_TOO_LONG')
+    expect('views.oversize 按字符数分提醒拆与必须拆',
+           views.oversize({'a.md': '字' * 20001, 'b.md': 'x' * 35001, 'c.md': 'x' * 20000})
+           == [{'file': 'a.md', 'chars': 20001, 'level': '提醒拆'}, {'file': 'b.md', 'chars': 35001, 'level': '必须拆'}])
+    mk(root, 'term', title='长' * 20100)
+    code, j = cli_json('render', '--space', root)
+    expect('render 回执 oversize 列出 terms.md，warnings 有 VIEW_TOO_LONG',
+           code == 0 and [x['file'] for x in j['result']['oversize']] == ['views/terms.md']
+           and [w['code'] for w in j['warnings']] == ['VIEW_TOO_LONG'], j)
+    code, j = cli_json('new', 'term', '--title', '写命令不刷超长警告', '--owner', '张强', '--space', root)
+    expect('写命令自动 render 不报 VIEW_TOO_LONG', code == 0 and j['warnings'] == [], j['warnings'])
 
     print('\n[3] after_write：写命令成功后自动 render；render 失败转警告、数据照写')
     mk(root, 'unit', title='新加的单元')

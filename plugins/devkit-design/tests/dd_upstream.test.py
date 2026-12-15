@@ -156,8 +156,8 @@ with tempfile.TemporaryDirectory() as T:
     expect('没留下临时目录', sorted(os.listdir(os.path.join(root, 'snapshots', us))) == [sn['id']])
     with open(os.path.join(root, 'data', 'snapshot', sn['id'] + '.json'), encoding='utf-8') as f:
         expect('快照对象里不写源路径的绝对路径', src not in f.read())
-    with open(os.path.join(root, 'views', 'upstream.md'), encoding='utf-8') as f:
-        expect('写后自动 render：upstream.md 列出最新快照', sn['id'] in f.read())
+    with open(os.path.join(root, 'views', 'upstream', us + '.md'), encoding='utf-8') as f:
+        expect('写后自动 render：upstream/<上游ID>.md 列出最新快照', sn['id'] in f.read())
     clean = os.path.join(T, 'clean')
     write(clean, 'a.md', 'token: <SET_ME>\n')
     code, j = cli_json('--space', root, 'snapshot', 'add', us, clean, '--version', 'v2', '--now', NOW)

@@ -109,6 +109,23 @@ def rel_rule_text(rel):
 
 # ---------- 单个对象 ----------
 
+def _validate_unit_order(obj, oid, known):
+    """设计空间 unit_order（读本单元顺序，02 §19）：每项是存在的设计单元，不重复。形状（字符串数组）由通用类型检查管。"""
+    v = obj.get('unit_order')
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        return []
+    errs = []
+    for x in v:
+        if x not in known:
+            errs.append(problem('REF_BROKEN', oid, f'unit_order 里的 {x} 不存在'))
+        elif known[x] != 'unit':
+            errs.append(problem('REF_TYPE', oid, f'unit_order 里的 {x} 是{TYPE_LABEL.get(known[x], known[x])}；只能写设计单元'))
+    dup = sorted({x for x in v if v.count(x) > 1})
+    if dup:
+        errs.append(problem('FIELD_TYPE', oid, f'unit_order 里重复：{", ".join(dup)}'))
+    return errs
+
+
 def validate_object(obj, known, root=None):
     """known：空间内全部 id -> type。返回问题列表。"""
     errs = []
@@ -169,6 +186,8 @@ def validate_object(obj, known, root=None):
             E('BODY_PATH', f'body={b!r} 应为空间根下 {BODY_DIR[t]}/ 里的 .md 相对路径')
 
     errs += _validate_clock(obj, oid)
+    if t == 'space':
+        errs += _validate_unit_order(obj, oid, known)
     if t == 'unit':
         errs += _validate_conditions(obj, oid, known)
         errs += _validate_judgments(obj, oid)

@@ -1,14 +1,15 @@
-"""render：按 02 §6 生成 views/ 下八个 md 视图。
+"""render：按 02 §6 生成 views/ 下的 md 视图：七个固定文件，加 views/upstream/ 下一个上游一份（0.8.1，Q2a）。
 
 确定性：只读数据与正文，不读当前时刻；对象按 created、同刻按 ID 排序；
 内容不变的文件不重写。同样的数据 render 两次，字节相同。
 因此视图不判「是否到期」（那要看当前时刻），只按最晚时点列出未结的时钟项；实时到期用 clock / brief。
 
 视图里的对象一律写成「标题(ID)」并链到条目：设计单元、过程记录链到正文，设计空间链到 space.json，
-其余链到 data/<type>/<ID>.json。链接是相对 views/ 的路径。
+其余链到 data/<type>/<ID>.json。链接是相对视图文件所在目录的路径（views/ 或 views/upstream/）。
 """
 import json
 import os
+import posixpath
 from datetime import timezone
 
 from . import analysis
@@ -16,8 +17,13 @@ from .graph import _EPOCH as EPOCH, Graph, disposition, is_closed, sorted_objs, 
 from .schema import MACHINES, MATURITY, TYPE_LABEL
 
 NOTICE = '本文件由脚本生成，勿手改；改数据后重新生成'  # 逐字固定，hook 与测试按原文匹配
-VIEW_FILES = ['README.md', 'units.md', 'decisions.md', 'ledger.md', 'upstream.md',
+# 固定文件（相对 views/）。上游视图另按上游个数生成 upstream/<上游ID>.md，未挂上游的事实进 upstream/unattached.md。
+VIEW_FILES = ['README.md', 'units.md', 'decisions.md', 'ledger.md', 'upstream/README.md',
               'coverage.md', 'handoffs.md', 'terms.md']
+UPSTREAM_DIR = 'upstream'
+UNATTACHED = 'unattached.md'  # 与 ID 格式（两位大写前缀-四位字符）不会撞名
+LEGACY_FILES = ['upstream.md']  # 0.8.0 及以前的单文件上游视图，render 时删除
+WARN_CHARS, MAX_CHARS = 20000, 35000  # 文档组织规范：超 2 万提醒拆，超 3.5 万必须拆（按字符计）
 NONE = '（无）'
 LEDGER_TYPES = ['issue', 'assumption', 'mismatch', 'request', 'workaround']
 
@@ -31,9 +37,9 @@ def esc(s):
             .replace('\r', ' ').replace('\n', ' '))
 
 
-def target(o, root=None):
-    """相对 views/ 的链接目标。单元、过程记录的正文文件存在时链正文，交接包的 md 存在时链 md，
-    否则链数据 JSON（免得出死链）。"""
+def target(o, root=None, base='views'):
+    """相对 base（视图文件所在目录，相对空间根）的链接目标。单元、过程记录的正文文件存在时链正文，
+    交接包的 md 存在时链 md，否则链数据 JSON（免得出死链）。"""
     t, b = o.get('type'), o.get('body')
     hmd = f'handoffs/{o.get("id")}.md'
     if t == 'space':
@@ -45,17 +51,24 @@ def target(o, root=None):
         p = b
     else:
         p = f'data/{t}/{o.get("id")}.json'
-    return '../' + p.replace('\\', '/')
+    return posixpath.relpath(p.replace('\\', '/'), base)
 
 
 class Ctx:
-    """targeter：对象 -> 相对 views/ 的链接目标；缺省用 target（链 data JSON 与正文），export 换成链导出的 md。"""
+    """targeter(对象, base) -> 相对 base 的链接目标；base 是当前视图文件所在目录（相对空间根，如 views、
+    views/upstream）。缺省用 target（链 data JSON 与正文），export 换成链导出的 md。"""
 
-    def __init__(self, space, targeter=None):
+    def __init__(self, space, targeter=None, base='views', g=None):
         self.space = space
         self.objects = space.objects
-        self.g = Graph(space)
-        self.targeter = targeter or (lambda o: target(o, space.root))
+        self.g = g or Graph(space)
+        self.base = base
+        self.raw_targeter = targeter or (lambda o, b: target(o, space.root, b))
+        self.targeter = lambda o: self.raw_targeter(o, self.base)
+
+    def at(self, base):
+        """同一份数据、换一个所在目录的 Ctx（子目录里的视图用）。"""
+        return Ctx(self.space, self.raw_targeter, base, self.g)
 
     def link(self, oid):
         o = self.objects.get(oid)
@@ -115,6 +128,11 @@ def view_readme(c):
     units = c.of_type('unit')
     rows = [[s, str(sum(1 for u in units if status(u) == s))] for s in MACHINES['unit']['states']]
     body += table(['状态', '单元数'], rows) + ['', '逐个单元见 [units.md](units.md)。', '']
+    body += ['## 其他视图', '',
+             '- [units.md](units.md)：设计单元', '- [decisions.md](decisions.md)：拍板',
+             '- [ledger.md](ledger.md)：台账', '- [upstream/README.md](upstream/README.md)：上游与事实层（一个上游一份）',
+             '- [coverage.md](coverage.md)：需求覆盖', '- [handoffs.md](handoffs.md)：交接包',
+             '- [terms.md](terms.md)：术语对照', '']
     body += ['## 时钟项', '',
              '未结对象上的决策时钟，按最晚时点排序。本视图不判是否到期（那要看当前时刻）；'
              '到期与临近到期以 `dd.py clock` 或 `dd.py brief` 为准。', '']
@@ -160,7 +178,8 @@ def view_decisions(c):
     return page('拍板', table(['拍板', '状态', '拍板人', '修正了', '被谁修正', '下放'], rows))
 
 
-def _ledger_point(o):
+def ledger_point_text(o):
+    """台账一行的「要点」纯文本（未转义；读本也用）。"""
     t = o.get('type')
     if t == 'issue':
         parts = [f'grade={o.get("grade")}' if o.get('grade') else '', f'exit={o.get("exit")}' if o.get('exit') else '',
@@ -175,7 +194,11 @@ def _ledger_point(o):
         parts = [f'对象：{o["target"]}' if o.get('target') else '', f'结果：{o["outcome"]}' if o.get('outcome') else '']
     else:
         parts = [f'退出条件：{o["exit_condition"]}' if o.get('exit_condition') else '']
-    return esc('；'.join(p for p in parts if p))
+    return '；'.join(p for p in parts if p)
+
+
+def _ledger_point(o):
+    return esc(ledger_point_text(o))
 
 
 def view_ledger(c):
@@ -203,27 +226,52 @@ def view_ledger(c):
     return page('台账', body)
 
 
-def view_upstream(c):
-    body = []
-    snaps = c.of_type('snapshot')
+def _latest_snap(c, uid):
+    mine = [s for s in c.of_type('snapshot') if s.get('upstream') == uid]
+    latest = max(mine, key=lambda s: (analysis._snap_time(s) or EPOCH, s['id'])) if mine else None
+    return mine, latest
+
+
+def _maturity_counts(facts):
+    parts = []
+    for m in MATURITY + [None]:
+        n = sum(1 for f in facts if (f.get('maturity') == m if m else f.get('maturity') not in MATURITY))
+        if n:
+            parts.append(f'{m or "未标成熟度"} {n}')
+    return '、'.join(parts) or '—'
+
+
+def upstream_views(c):
+    """views/upstream/ 下的文件：README.md 索引 + 一个上游一份 <上游ID>.md + 有未挂上游的事实时 unattached.md。
+    c 的 base 须为 views/upstream。返回 {相对 views/ 的路径: 内容}。"""
+    out = {}
     facts = c.of_type('fact')
     ups = c.of_type('upstream')
+    rows = []
     for u in ups:
-        mine = [s for s in snaps if s.get('upstream') == u['id']]
-        latest = max(mine, key=lambda s: (analysis._snap_time(s) or EPOCH, s['id'])) if mine else None
-        body += [f'## {c.link(u["id"])}', '',
-                 f'- 关系：{esc(u.get("relation")) or "—"}',
-                 f'- 位置：{esc(u.get("location")) or "—"}',
-                 f'- 最新快照：{c.link(latest["id"]) + "（" + esc(latest.get("version")) + "，" + esc(latest.get("taken_at")) + "）" if latest else "—"}',
-                 f'- 快照数：{len(mine)}', '']
+        mine, latest = _latest_snap(c, u['id'])
         mf = [f for f in facts if f.get('upstream') == u['id']]
-        body += _facts(c, mf)
+        fn = f'{u["id"]}.md'
+        latest_txt = c.link(latest['id']) + '（' + esc(latest.get('version')) + '，' + esc(latest.get('taken_at')) + '）' \
+            if latest else '—'
+        body = ['返回 [上游索引](README.md)。', '',
+                f'- 上游：{c.link(u["id"])}',
+                f'- 关系：{esc(u.get("relation")) or "—"}',
+                f'- 位置：{esc(u.get("location")) or "—"}',
+                f'- 最新快照：{latest_txt}',
+                f'- 快照数：{len(mine)}', ''] + _facts(c, mf)
+        out[f'{UPSTREAM_DIR}/{fn}'] = page(f'上游 {esc(u.get("title"))}({esc(u["id"])})', body)
+        rows.append([c.link(u['id']), f'[{fn}]({fn})', esc(u.get('relation')), latest_txt, str(len(mine)),
+                     str(len(mf)), _maturity_counts(mf)])
     loose = [f for f in facts if f.get('upstream') not in {u['id'] for u in ups}]
     if loose:
-        body += ['## 未挂上游的事实', ''] + _facts(c, loose)
-    if not body:
-        body = [NONE]
-    return page('上游与事实层', body)
+        out[f'{UPSTREAM_DIR}/{UNATTACHED}'] = page('未挂上游的事实', ['返回 [上游索引](README.md)。', ''] + _facts(c, loose))
+        rows.append(['未挂上游的事实', f'[{UNATTACHED}]({UNATTACHED})', '—', '—', '—', str(len(loose)),
+                     _maturity_counts(loose)])
+    index = ['一个上游一份文件，文件名是上游 ID；事实按成熟度分组写在各自的文件里。', '']
+    index += table(['上游', '视图', '关系', '最新快照', '快照数', '事实数', '按成熟度'], rows)
+    out[f'{UPSTREAM_DIR}/README.md'] = page('上游与事实层', index)
+    return out
 
 
 def _facts(c, facts):
@@ -282,24 +330,43 @@ def view_terms(c):
 
 BUILDERS = {
     'README.md': view_readme, 'units.md': view_units, 'decisions.md': view_decisions,
-    'ledger.md': view_ledger, 'upstream.md': view_upstream, 'coverage.md': view_coverage,
+    'ledger.md': view_ledger, 'coverage.md': view_coverage,
     'handoffs.md': view_handoffs, 'terms.md': view_terms,
 }
 
 
 def build(space, targeter=None):
-    """文件名 -> 内容，不落盘。"""
+    """{相对 views/ 的路径: 内容}，不落盘。targeter(对象, base) 见 Ctx。"""
     c = Ctx(space, targeter)
-    return {name: BUILDERS[name](c) for name in VIEW_FILES}
+    out = {name: BUILDERS[name](c) for name in VIEW_FILES if name in BUILDERS}
+    out.update(upstream_views(c.at('views/' + UPSTREAM_DIR)))
+    return dict(sorted(out.items()))
+
+
+def oversize(files):
+    """{路径: 内容} 里超过 WARN_CHARS 字符的文件，按字符数（Python len）判。"""
+    return [{'file': name, 'chars': len(text), 'level': '必须拆' if len(text) > MAX_CHARS else '提醒拆'}
+            for name, text in sorted(files.items()) if len(text) > WARN_CHARS]
+
+
+def _generated(p):
+    try:
+        with open(p, encoding='utf-8') as f:
+            return f.readline().rstrip('\n') == NOTICE
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def render(space):
-    """生成并落盘；返回 {'written': [内容有变的文件], 'unchanged': [...]}。"""
+    """生成并落盘；删掉不再生成的旧视图（首行是生成提示的才删）。
+    返回 {'written': [...], 'unchanged': [...], 'removed': [...], 'oversize': [...]}，路径以 views/ 开头。"""
     d = os.path.join(space.root, 'views')
     os.makedirs(d, exist_ok=True)
-    written, same = [], []
-    for name, text in build(space).items():
-        p = os.path.join(d, name)
+    files = build(space)
+    written, same, removed = [], [], []
+    for name, text in files.items():
+        p = os.path.join(d, *name.split('/'))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
         data = text.encode('utf-8')
         try:
             with open(p, 'rb') as f:
@@ -313,4 +380,14 @@ def render(space):
             f.write(data)
         os.replace(tmp, p)
         written.append('views/' + name)
-    return {'written': written, 'unchanged': same}
+    stale = list(LEGACY_FILES)
+    ud = os.path.join(d, UPSTREAM_DIR)
+    if os.path.isdir(ud):
+        stale += [f'{UPSTREAM_DIR}/{fn}' for fn in sorted(os.listdir(ud)) if fn.endswith('.md')]
+    for name in stale:
+        p = os.path.join(d, *name.split('/'))
+        if name not in files and os.path.isfile(p) and _generated(p):
+            os.remove(p)
+            removed.append('views/' + name)
+    return {'written': written, 'unchanged': same, 'removed': removed,
+            'oversize': [dict(x, file='views/' + x['file']) for x in oversize(files)]}

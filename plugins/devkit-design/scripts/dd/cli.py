@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import datetime
 
-from . import analysis, closing, export, handoff, migrate, ops, query, scan, store, textout, upstream, views
+from . import analysis, closing, export, handoff, migrate, ops, query, reader, scan, store, textout, upstream, views
 from .schema import MACHINES, RELS, TYPE_LABEL, TYPES
 from .validate import validate_data, validate_prose
 
@@ -105,6 +105,7 @@ def build_parser():
                    description='数据层：字段、取值、状态流转历史、ID、文件位置、引用的 rel 与两端类型、断链、状态不变式。\n'
                                '正文层：design/ 与 records/ 里 [[ID]] 的格式与断链；design/ 里〔事实〕〔假设〕'
                                '断言必须带 [[ID]]（断言 = 从标记到同块内下一个标记或块尾）；单元到收敛中后正文必须存在。\n'
+                               '读本：views/reader.html 存在且与按当前数据重新生成的结果不同时给 READER_STALE 警告（数据层有错时不查）。\n'
                                '有错误时退出码 1；警告不影响退出码。',
                    formatter_class=argparse.RawDescriptionHelpFormatter)
     _analysis_parsers(sub, common)
@@ -275,9 +276,24 @@ def _analysis_parsers(sub, common):
     _now_opts(p)
     p.add_argument('--recent', type=int, default=10, help='最近变化取几条，缺省 10')
 
-    sub.add_parser('render', parents=[common], help='重新生成 views/ 下八个 md 视图',
+    sub.add_parser('render', parents=[common], help='重新生成 views/ 下的 md 视图',
                    description='写命令成功后会自动跑；手改了正文或想确认视图最新时手动跑。'
-                               '数据层有错误时拒绝（视图不基于坏数据生成），先按 check 修好。')
+                               '数据层有错误时拒绝（视图不基于坏数据生成），先按 check 修好。'
+                               '不再生成的旧视图（如旧版的 views/upstream.md）会删掉；'
+                               '单个视图超过 2 万字符给 VIEW_TOO_LONG 警告。'
+                               '随后生成读本 views/reader.html（见 reader --help），读本出错只给 READER_FAILED 警告。')
+
+    p = sub.add_parser('reader', parents=[common], help='生成读本：给人从头读到尾的单文件 HTML',
+                       description='把空间编成一份单文件 HTML：封面与数据基线、一句话与怎么读、全景、逐个单元的正文、'
+                                   '附录（拍板索引、台账、术语、上游与快照、对象条目）。正文 [[ID]] 改写成可点的引用，'
+                                   '本地图片 base64 内嵌，样式内联，离线双击即开。\n'
+                                   '缺省写 views/reader.html（render 也会生成它；写命令后的自动渲染不生成，落后时 check 给 READER_STALE）；--out 另存到空间外。依据类（事实、假设、上游、快照、过程记录）的 [[ID]] 与紧跟在编号对得上的链接之后的拍板、事项、对外诉求显示成单元内编号的角标。'
+                                   '单元顺序：空间字段 unit_order 列的在前，其余按上下级与创建时刻；'
+                                   '用 set <SP-ID> unit_order=\'["UN-…","UN-…"]\' 指定。\n'
+                                   '正文图片找不到、在空间外或是远程图片时给 READER_IMAGE_MISSING 警告并显示占位块；'
+                                   '超过 20 MB 给 READER_TOO_LARGE。数据层有错误时拒绝。内容不变不重写。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--out', help='另存的文件路径（空间外，或空间里的 views/reader.html）')
 
 
 def _split(vals):
@@ -320,6 +336,8 @@ def run(args):
         sp = _space(args)
         errs = validate_data(sp)
         perrs, warns = validate_prose(sp)
+        if not errs:  # 数据层有错时不查读本，先修错误
+            warns = warns + reader.stale_warnings(sp)
         return {'objects': len(sp.objects)}, errs + perrs, warns
     sp = _space(args)
     if c == 'snapshot':
@@ -426,7 +444,30 @@ def run(args):
         if errs:
             raise ops.DDError(errs, ops.FIX_HINT)
         r = views.render(sp)
-        return r, [], f'已生成 views/：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个'
+        try:
+            r['reader'] = reader.write(sp)
+            ops.WARNINGS.extend(reader.warnings_of(r['reader']))
+        except Exception as e:  # noqa: BLE001  读本出错不连累 md 视图（02 §19）
+            r['reader'] = None
+            ops.WARNINGS.append({'code': 'READER_FAILED', 'where': reader.READER_FILE,
+                                 'message': f'md 视图已生成，但生成读本失败：{type(e).__name__}: {e}'})
+        for x in r['oversize']:
+            ops.WARNINGS.append({'code': 'VIEW_TOO_LONG', 'where': x['file'],
+                                 'message': f'{x["chars"]} 字符，超过 {views.WARN_CHARS}（{x["level"]}；'
+                                            f'超过 {views.MAX_CHARS} 必须拆）。视图按数据生成，拆分要改 dd 的视图规则，'
+                                            '交插件维护者'})
+        text = f'已生成 views/：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个，' \
+               f'删除旧视图 {len(r["removed"])} 个'
+        if r['reader']:
+            text += '\n' + reader.text_of(r['reader'])
+        return r, [], text
+    if c == 'reader':
+        errs = validate_data(sp)
+        if errs:
+            raise ops.DDError(errs, ops.FIX_HINT)
+        r = reader.write(sp, args.out)
+        ops.WARNINGS.extend(reader.warnings_of(r))
+        return r, [], reader.text_of(r)
     raise AssertionError(c)
 
 
