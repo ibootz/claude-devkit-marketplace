@@ -215,13 +215,17 @@ with tempfile.TemporaryDirectory() as T:
     asn = mk(root, 'assumption', 'blocking=false', title='假设乙')
     dq = mk(root, 'decision', status='已定', title='Q145 AOM 活动统一走插件')
     iq = mk(root, 'issue', title='Q143 某事项')
+    rq = mk(root, 'request', title='EX-010 向平台要接口')
+    mm = mk(root, 'mismatch', title='Q150 某错位')
+    tm = mk(root, 'term', 'ours=单元', 'product=模块', title='Q151 某术语')
     u1 = mk(root, 'unit', title='一')
     u2 = mk(root, 'unit', title='二', now='2026-12-13T10:05:00+08:00')
     write(root, f'design/{u1}.md',
           f'甲 [[{fa}]] 乙 [[{asn}]] 再 [[{fa}]]。\n\n'
           f'紧跟 [Q145](../records/x.md#q145)[[{dq}]]，隔空格 [Q145](x.md) [[{dq}]]。\n\n'
           f'隔字 [Q145](x.md) 见 [[{dq}]]；编号不符 [Q14](x.md)[[{dq}]]；没有编号 [这里](x.md)[[{dq}]]。\n\n'
-          f'跨行 [Q145](x.md)\n[[{dq}]]。事项 [Q143](x.md)[[{iq}]]。\n')
+          f'跨行 [Q145](x.md)\n[[{dq}]]。事项 [Q143](x.md)[[{iq}]]。诉求 [EX-010](x.md) [[{rq}]]。\n\n'
+          f'错位 [Q150](x.md)[[{mm}]]，术语 [Q151](x.md)[[{tm}]]。\n')
     write(root, f'design/{u2}.md', f'另一单元 [[{asn}]] 与 [[{fa}]]。\n')
     code, j = cli_json('render', '--space', root)
     r = j['result']['reader']
@@ -238,10 +242,18 @@ with tempfile.TemporaryDirectory() as T:
            body1.count('拍板<span class="cn">3</span>') == 2, body1)
     expect('隔字、编号不符（Q14 对 Q145）、链接无编号、跨行的拍板照旧内联标题',
            body1.count('Q145 AOM 活动统一走插件</a>') == 4, body1.count('Q145 AOM 活动统一走插件</a>'))
-    expect('事项即使编号对得上也照旧内联标题', 'Q143 某事项</a>' in body1, body1)
+    expect('事项紧跟编号对得上的链接时显示成角标「事项⁴」，不内联标题', 'Q143 某事项</a>' not in body1 and
+           f'<sup class="cite"><a href="#{iq}"' in body1 and '事项<span class="cn">4</span>' in body1, body1)
+    expect('对外诉求（隔空格、带连字符编号 EX-010）显示成角标「诉求⁵」', 'EX-010 向平台要接口</a>' not in body1 and
+           '诉求<span class="cn">5</span>' in body1, body1)
+    expect('错位、术语编号对得上也照旧内联标题', 'Q150 某错位</a>' in body1 and 'Q151 某术语</a>' in body1
+           and f'<sup class="cite"><a href="#{mm}"' not in body1 and f'<sup class="cite"><a href="#{tm}"' not in body1, body1)
     expect('另一单元编号从 1 重新起：假设 1、事实 2', body2.index('假设<span class="cn">1</span>') <
            body2.index('事实<span class="cn">2</span>'), body2)
-    expect('回执计数：角标 7 处（一单元 5、二单元 2），其中拍板去重 2 处', r['cites'] == 7 and r['dedup'] == 2, r)
+    expect('回执计数：角标 9 处（一单元 7、二单元 2），同编号去重 4 处：拍板 2、事项 1、诉求 1', r['cites'] == 9 and
+           r['dedup'] == 4 and r['dedup_by'] == {'decision': 2, 'issue': 1, 'request': 1}, r)
+    code, out = cli('reader', '--space', root)
+    expect('文本回执按类型列去重数', '同编号去重 4 处：拍板 2、事项 1、诉求 1' in out, out)
     expect('角标指向的对象都有附录条目', all(f'id="{x}"' in page for x in (fa, asn, dq)))
     expect('same_number：Q145 对 Q145 AOM 命中', reader.same_number('Q145', 'Q145 AOM'))
     expect('same_number：Q14 不命中 Q145、Q145 不命中 XQ145、无编号不命中',

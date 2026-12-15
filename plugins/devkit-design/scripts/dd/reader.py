@@ -53,6 +53,7 @@ e = lambda s: html.escape('' if s is None else str(s))  # noqa: E731
 
 
 CITE_TYPES = ('fact', 'assumption', 'upstream', 'snapshot', 'record')  # 依据类：正文里显示成角标（02 §19）
+DEDUP_TYPES = ('decision', 'issue', 'request')  # 紧跟在编号对得上的链接之后时显示成角标（02 §19）
 NUM_RE = re.compile(r'(?<![A-Za-z0-9])[A-Za-z]{1,4}-?[0-9]{1,4}(?![0-9])')
 
 
@@ -107,7 +108,8 @@ class Reader:
         self.missing = []
         self.images = 0
         self.cites = 0               # 正文里显示成角标的 [[ID]] 处数
-        self.dedup = 0               # 其中按拍板去重规则显示成角标的处数
+        self.dedup = 0               # 其中按同编号去重规则显示成角标的处数
+        self.dedup_by = {t: 0 for t in DEDUP_TYPES}
         self.mentions = {}           # 对象 ID -> 正文提到它的单元 ID 列表
         self.body_paths = {}         # 空间内相对路径 -> 对象 ID（单元、过程记录正文）
         for o in sorted_objs(self.objects.values()):
@@ -495,7 +497,8 @@ class Reader:
         page = page.replace('<body>\n', '<body id="top">\n', 1)
         cited = {oid for oid in self.mentions if oid in self.objects}
         info = {'units': len(self.units), 'cited': len(cited), 'entries': len(self.entries),
-                'images': self.images, 'missing_images': self.missing, 'cites': self.cites, 'dedup': self.dedup}
+                'images': self.images, 'missing_images': self.missing, 'cites': self.cites, 'dedup': self.dedup,
+                'dedup_by': dict(self.dedup_by)}
         return page, info
 
 
@@ -538,16 +541,18 @@ class _BodyHooks(_FieldHooks):
         return min(6, max(4, lv + 2))
 
     def ref(self, oid, nested=False, after_link=None):
-        """依据类与「链接后紧跟、编号对得上」的拍板显示成角标，其余照旧内联标题（02 §19）。"""
+        """依据类与「链接后紧跟、编号对得上」的拍板、事项、对外诉求显示成角标，其余照旧内联标题（02 §19）。"""
         o = self.r.objects.get(oid)
         if nested or o is None:
             return super().ref(oid, nested)
-        dedup = o.get('type') == 'decision' and after_link is not None and same_number(after_link, o.get('title'))
+        dedup = o.get('type') in DEDUP_TYPES and after_link is not None and same_number(after_link, o.get('title'))
         if o.get('type') not in CITE_TYPES and not dedup:
             return super().ref(oid, nested)
         n = self.cite_no.setdefault(oid, len(self.cite_no) + 1)
         self.r.cites += 1
-        self.r.dedup += 1 if dedup else 0
+        if dedup:
+            self.r.dedup += 1
+            self.r.dedup_by[o['type']] += 1
         return self.r.cite(oid, n)
 
     def heading_id(self, level, text):
@@ -670,4 +675,5 @@ def stale_warnings(space):
 def text_of(r):
     return (f'读本：{r["file"]}（{"已重写" if r["written"] else "未变"}；{r["bytes"]} 字节，{r["chars"]} 字符；'
             f'单元 {r["units"]} 个，正文引用对象 {r["cited"]} 个，附录条目 {r["entries"]} 个，'
-            f'内嵌图片 {r["images"]} 张，缺图 {len(r["missing_images"])} 处，角标 {r["cites"]} 处（拍板去重 {r["dedup"]} 处））')
+            f'内嵌图片 {r["images"]} 张，缺图 {len(r["missing_images"])} 处，角标 {r["cites"]} 处（同编号去重 {r["dedup"]} 处：拍板 {r["dedup_by"]["decision"]}、'
+            f'事项 {r["dedup_by"]["issue"]}、诉求 {r["dedup_by"]["request"]}））')
