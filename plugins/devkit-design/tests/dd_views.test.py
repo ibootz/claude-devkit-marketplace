@@ -80,8 +80,9 @@ with tempfile.TemporaryDirectory() as T:
     init_space(root)
     ids = populate(root)
     got = all_views(root)
-    expect('写命令后固定视图与每个上游一份都已自动生成',
-           sorted(got) == sorted(views.VIEW_FILES + [f'upstream/{ids["us"]}.md']), sorted(got))
+    expect('写命令后固定视图、每个上游一份与读本都已自动生成',
+           sorted(got) == sorted(views.VIEW_FILES + [f'upstream/{ids["us"]}.md', 'reader.html']), sorted(got))
+    got.pop('reader.html')  # 读本是 HTML，另有 dd_reader.test.py 管；下面只查 md 视图
     expect('不再生成单文件 upstream.md', 'upstream.md' not in got)
     expect('所有视图里的相对链接（含 views/upstream/ 下）都指向存在的文件', not dead_links(root, got),
            dead_links(root, got))

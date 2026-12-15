@@ -87,6 +87,8 @@ SPECIFIC = {
     'space': {
         'kind': enum('方案交接', '调研预演', '讨论对齐'), 'goal': 'str', 'answer_user': 'str',
         'budget': 'str', 'terms': reflist('term'),
+        # 读本里单元的顺序（02 §19）。取字符串数组而不取 reflist：排序是版式偏好，不进引用图；存在性与类型由 validate 单独查
+        'unit_order': 'strlist',
     },
     'upstream': {
         'relation': enum('照单全收', '隔离层', '供需'), 'authority': 'dict',

@@ -178,7 +178,8 @@ def view_decisions(c):
     return page('拍板', table(['拍板', '状态', '拍板人', '修正了', '被谁修正', '下放'], rows))
 
 
-def _ledger_point(o):
+def ledger_point_text(o):
+    """台账一行的「要点」纯文本（未转义；读本也用）。"""
     t = o.get('type')
     if t == 'issue':
         parts = [f'grade={o.get("grade")}' if o.get('grade') else '', f'exit={o.get("exit")}' if o.get('exit') else '',
@@ -193,7 +194,11 @@ def _ledger_point(o):
         parts = [f'对象：{o["target"]}' if o.get('target') else '', f'结果：{o["outcome"]}' if o.get('outcome') else '']
     else:
         parts = [f'退出条件：{o["exit_condition"]}' if o.get('exit_condition') else '']
-    return esc('；'.join(p for p in parts if p))
+    return '；'.join(p for p in parts if p)
+
+
+def _ledger_point(o):
+    return esc(ledger_point_text(o))
 
 
 def view_ledger(c):

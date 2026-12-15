@@ -30,13 +30,20 @@ def after_write(space):
     """写命令成功后自动 render（02 §5「写命令成功后自动跑 render」）。
 
     此时数据已落盘，render 失败不能再报「被拒绝」：转成 RENDER_FAILED 警告，提示手动重跑 render。"""
-    from . import views
+    from . import reader, views
     try:
         views.render(space)
     except Exception as e:  # noqa: BLE001  视图失败不影响已落盘的数据
         WARNINGS.append(problem('RENDER_FAILED', 'views/',
                                 f'数据已写入，但自动生成视图失败：{type(e).__name__}: {e}；'
                                 '修好原因后跑 dd.py render 重新生成'))
+        return
+    try:  # 读本（02 §19）单独兜底：它出错不连累 md 视图；缺图等警告只在 render / reader 命令里报
+        reader.write(space)
+    except Exception as e:  # noqa: BLE001
+        WARNINGS.append(problem('READER_FAILED', reader.READER_FILE,
+                                f'数据与 md 视图已写入，但生成读本失败：{type(e).__name__}: {e}；'
+                                '修好原因后跑 dd.py reader 重新生成'))
 
 
 FIX_HINT = ('空间里已有数据层问题，任何写命令都先拒绝。按上面每条的 where 找到 '

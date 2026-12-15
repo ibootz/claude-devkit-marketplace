@@ -35,6 +35,7 @@ FIELD_LABEL = {
     'status': '状态', 'owner': '负责人', 'created': '创建于', 'updated': '更新于', 'basis': '依据',
     'strength': '断言强度', 'clock': '决策时钟（最晚时点 deadline / 触发信号 trigger / 到期后 on_expire）',
     'kind': '类型', 'goal': '目标', 'answer_user': '答案使用者', 'budget': '投入上限', 'terms': '术语对照',
+    'unit_order': '读本单元顺序',
     'relation': '关系类型', 'authority': '按主题的权威顺序', 'maturity_rules': '成熟度识别规则', 'location': '位置',
     'upstream': '上游', 'version': '版本', 'taken_at': '快照时刻', 'path': '快照路径', 'scan': '脱敏扫描结果',
     'coordinate': '坐标', 'verify_method': '核实方式', 'confidence': '印证程度', 'maturity': '成熟度',
