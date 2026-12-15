@@ -275,9 +275,11 @@ def _analysis_parsers(sub, common):
     _now_opts(p)
     p.add_argument('--recent', type=int, default=10, help='最近变化取几条，缺省 10')
 
-    sub.add_parser('render', parents=[common], help='重新生成 views/ 下八个 md 视图',
+    sub.add_parser('render', parents=[common], help='重新生成 views/ 下的 md 视图',
                    description='写命令成功后会自动跑；手改了正文或想确认视图最新时手动跑。'
-                               '数据层有错误时拒绝（视图不基于坏数据生成），先按 check 修好。')
+                               '数据层有错误时拒绝（视图不基于坏数据生成），先按 check 修好。'
+                               '不再生成的旧视图（如旧版的 views/upstream.md）会删掉；'
+                               '单个视图超过 2 万字符给 VIEW_TOO_LONG 警告。')
 
 
 def _split(vals):
@@ -426,7 +428,13 @@ def run(args):
         if errs:
             raise ops.DDError(errs, ops.FIX_HINT)
         r = views.render(sp)
-        return r, [], f'已生成 views/：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个'
+        for x in r['oversize']:
+            ops.WARNINGS.append({'code': 'VIEW_TOO_LONG', 'where': x['file'],
+                                 'message': f'{x["chars"]} 字符，超过 {views.WARN_CHARS}（{x["level"]}；'
+                                            f'超过 {views.MAX_CHARS} 必须拆）。视图按数据生成，拆分要改 dd 的视图规则，'
+                                            '交插件维护者'})
+        return r, [], f'已生成 views/：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个，' \
+                      f'删除旧视图 {len(r["removed"])} 个'
     raise AssertionError(c)
 
 
