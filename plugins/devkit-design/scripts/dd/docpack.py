@@ -265,6 +265,7 @@ def pack(space, out_dir=None, now=None):
                 'units': unit_rows, 'required_ids': required, 'body_required': n_body, 'counts': counts,
                 'figures': sorted(lk.assets), 'links': lk.stats}
     files['manifest.json'] = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
+    files['README.md'] = ''  # 先占位，目录清单里带上它自己
     files['README.md'] = _readme(sp, doc, fp, unit_rows, counts, len(required), n_body, files, lk)
     for rel, text in sorted(files.items()):
         p = os.path.join(out, *rel.split('/'))

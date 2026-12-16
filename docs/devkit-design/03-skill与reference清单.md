@@ -72,7 +72,7 @@ plugins/devkit-design/
 | `review-and-rehearsal.md` 审视与预演护栏 | 多角色审视的角色挑选；预演前四项确认与副作用台账；spike 边界；多模型缺席的处理 | 问62、问65 | review |
 | `handoff-and-backflow.md` 交接门禁与回流分诊 | 门禁六条里需要判断的第 2、4 条；有条件交接的写法；回流分诊各去向的判法 | 问41、问43、问49、问63 | handoff |
 | `close-and-migrate.md` 收尾、迁移与保真 | 收尾四种去向与结转清单；迁入、重组、迁出的保真核对清单 | 问37、问54、问61 | close |
-| `human-doc.md` 人读文档 | tech-doc 可用性前置；素材包、调用参数与写作要求、核对与盖章、落后处理 | 2026-12-15 Q2-b、Q3-a | close（resume、write 转来） |
+| `human-doc.md` 人读文档 | tech-doc 可用性前置；素材包、调用参数与写作要求（正文与附录、篇幅、导航、迁入元信息、强弱用语）、工作目录打包与核对、外审、复制与盖章、落后处理 | 2026-12-15 Q2-b、Q3-a；2026-12-16 P1～P6 | close（resume、write 转来） |
 
 **reference 的写法**（写给 AI 读）
 - 每份开头写「什么时候读」与「什么时候不用读」。
