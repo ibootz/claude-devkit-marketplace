@@ -49,8 +49,9 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
    dd new fact --title <一句话> --owner <负责人> --set upstream=<US-ID> --set coordinate=<仓库@版本:路径:行号> \
      --set verify_method=<读码|实测|书面文档> --set confidence=<单一来源|多个来源相互印证|与其他来源冲突> \
      --set maturity=<已实现|实现中|书面约定|蓝图|明确不支持|未表态> --set verified_at=<日期> --set snapshot=<SN-ID> \
-     --set snapshot_file=<快照目录里的相对路径>   # 上游出新快照时只比这个文件，内容没变就不报过时
-   dd new assumption --title <一句话> --owner <负责人> --set condition=<错了结论会怎样> --set blocking=<true|false>
+     [--set snapshot_file=<快照目录里的相对路径>]   # 可选：事实出自快照里某个文件时写，新快照里它没变就不报过时
+   dd new assumption --title <一句话> --owner <负责人> --set condition=<错了结论会怎样> --set blocking=<true|false> \
+     [--set verify_by=<怎么验证>]   # 正文里这条假设带数字（估算）时必写
    dd link <UN-ID> relies_on <FA-ID>     # 依赖事实
    dd link <UN-ID> assumes <AS-ID>       # 依赖假设
    dd link <UN-ID> decided_by <DC-ID>    # 内容由拍板定
@@ -66,7 +67,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 - 拆分：每块 `dd new unit --title <新块> --owner <负责人> --set split_from=<原UN-ID>`。
 - 合并：新建合并后的单元，再 `dd supersede <新UN-ID> <被合并UN-ID> [<被合并UN-ID> ...]`：一条命令写好取代引用并把被合并单元转作废。被合并单元已交接时先 `dd move <UN-ID> 收敛中 --note "<原因>"`。
-- 原单元上的依据、假设、拍板、错位逐条用 `link` / `unlink` 迁到新单元，或重新判定；不留悬空引用。拆分后原单元不再使用时 `dd move <原UN-ID> 作废 --note "已拆为……"`；合并时 `supersede` 已经作废了原单元，`dd stale` 的依据失效列出的就是还没迁走的引用。
+- 原单元上的依据、假设、拍板、错位逐条用 `link` / `unlink` 迁到新单元，或重新判定；不留悬空引用。拆分后原单元不再使用时 `dd move <原UN-ID> 作废 --note "已拆为……"`；合并时 `supersede` 已经作废了原单元，待迁的引用看 `dd show <原UN-ID>`：「它引用的」在新单元上重建，「引用它的」改指新单元（`stale` 只能查到后一半）。
 - 跨单元的接口、事件、共用对象登记成契约：`dd new contract --title <契约名> --owner <负责人> --set scope=单元间 --set level=<红线|可协商>`，再 `dd link <CT-ID> binds <UN-ID>`（每个受约束单元一条）。
 - 拆合依据落一条过程记录（`kind=讨论`）。
 

@@ -298,6 +298,11 @@ with tempfile.TemporaryDirectory() as T:
     expect('没写 snapshot_file：仍按时间判', (plain, s2) in got, got)
     code, j = cli_json('stale', '--space', root)
     expect('stale --json 带 unchanged', code == 0 and [x['id'] for x in j['result']['unchanged']] == [same], j)
+    from dd import textout
+    expect('文本输出有「内容未变」一栏并列出该事实', '内容未变' in textout.stale(r) and same in textout.stale(r), textout.stale(r))
+    with open(os.path.join(root, 'views', 'upstream', us + '.md'), encoding='utf-8') as f:
+        view = f.read()
+    expect('上游视图事实表的快照列后接 snapshot_file', ' · api/a.md' in view, view[:400])
     tamper(root, s1, path='../外面')
     r = analysis.stale(load(root))
     expect('快照 path 越出空间：不读文件，退回按时间判、不抛异常',

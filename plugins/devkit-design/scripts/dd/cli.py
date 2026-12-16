@@ -108,7 +108,8 @@ def build_parser():
                        description='一次原子写入：<新UN> 对每个 <旧UN> 加 supersedes 引用，旧单元 move 到 作废（note 缺省「被 <新UN> 取代」）。\n'
                                    '旧单元已作废时只补引用；已有引用时只补作废。旧单元已交接时拒绝（SUPERSEDE_HANDED）：'
                                    '先 move 退回收敛中再取代。只用于设计单元，交接包的取代链由 handoff 写。\n'
-                                   '旧单元作废后，仍依赖它的对象会在 stale 里报依据失效，按 design-write「拆分与合并」逐条迁到新单元。',
+                                   '旧单元作废后，待迁的引用看 show <旧UN>：「它引用的」在新单元上重建，「引用它的」改指新单元；'
+                                   'stale 只报后一半（依据失效），旧单元自己的 relies_on、covers 等不会出现在 stale 里。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('id', help='取代方（合并后的新单元）')
     p.add_argument('old', nargs='+', help='被取代的单元，可给多个')
