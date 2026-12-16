@@ -247,7 +247,8 @@ def _get(space, oid):
 
 
 def set_fields(space, oid, pairs, unsets=None, now=None, also=None):
-    """改设计单元 title（且没同时给 body）时，按 06 §3 同步改正文文件名与指向它的链接；also 是空间外也要改写链接的目录。"""
+    """改设计单元 title（且没同时给 body）时，按 06 §3 同步改正文文件名与指向它的链接；
+    空间外一并改写的目录 = 空间字段 link_roots + also（--also 临时追加）。"""
     obj = _get(space, oid)
     fields = parse_assignments(obj['type'], pairs)
     for k in unsets or []:
@@ -271,8 +272,9 @@ def set_fields(space, oid, pairs, unsets=None, now=None, also=None):
             obj['body'] = items[0]['new']
 
             def before():
+                dirs, skipped_roots = rename.link_roots(space, also)
                 try:
-                    r = rename.apply(space.root, items, also)
+                    r = rename.apply(space.root, items, dirs, skipped_roots=skipped_roots)
                 except rename.RenameError as e:
                     raise DDError(e.problems)
                 WARNINGS.append(problem('BODY_RENAMED', oid, rename.text_of(r)))
@@ -291,8 +293,10 @@ def rename_bodies(space, only=None, also=None, dry_run=False, now=None):
     bad = rename.conflicts(space, items)
     if bad:
         raise DDError(bad, '有单元的目标文件名已被占用，整条命令已拒绝，未改动任何文件。')
+    dirs, skipped_roots = rename.link_roots(space, also)
     if dry_run or not items:
-        return dict(rename.apply(space.root, items, also, dry_run=True), dry_run=dry_run), skipped
+        return dict(rename.apply(space.root, items, dirs, dry_run=True, skipped_roots=skipped_roots),
+                    dry_run=dry_run), skipped
     now = now or store.now_iso()
     changed = []
     for it in items:
@@ -304,7 +308,7 @@ def rename_bodies(space, only=None, also=None, dry_run=False, now=None):
 
     def before():
         try:
-            box['r'] = rename.apply(space.root, items, also)
+            box['r'] = rename.apply(space.root, items, dirs, skipped_roots=skipped_roots)
         except rename.RenameError as e:
             raise DDError(e.problems)
     _commit(space, changed, before)

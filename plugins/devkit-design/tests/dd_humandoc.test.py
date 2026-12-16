@@ -286,6 +286,148 @@ with tempfile.TemporaryDirectory() as T:
     code, j = cli_json('doc-check', '--space', root, os.path.join(T, 'nope.html'))
     expect('文件不存在：DOC_NOT_FOUND', code == 1 and 'DOC_NOT_FOUND' in codes(j, 'errors'), j)
 
+print('\n[9] link_roots：登记的空间外目录自动一并改写，别的设计空间跳过，冻结目录照旧')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'docs', 'sp')
+    init_space(root)
+    sid = load(root).space_obj['id']
+    a = mk(root, 'unit', '甲')
+    write(root, load(root).objects[a]['body'], '# 甲\n')
+    old = os.path.basename(load(root).objects[a]['body'])
+    docs = os.path.join(T, 'docs')
+    write(docs, '索引.md', f'[甲](sp/design/{old})\n')
+    other = os.path.join(docs, 'other')
+    init_space(other)
+    write(other, 'design/引用.md', f'[甲](../../sp/design/{old})\n')
+    write(root, 'records/20261201-记录.md', f'[甲](../design/{old})\n')
+    code, j = cli_json('set', '--space', root, sid, 'link_roots=["/abs/docs"]')
+    expect('link_roots 写绝对路径：FIELD_TYPE 拒绝', code == 1 and 'FIELD_TYPE' in codes(j, 'errors'), j)
+    code, j = cli_json('set', '--space', root, sid, 'link_roots=["../nope"]')
+    expect('link_roots 指向不存在的目录：写得进去（不挡写命令）', code == 0, j)
+    code, j = cli_json('check', '--space', root)
+    expect('check 报 LINK_ROOT_MISSING，只是警告，退出码 0', code == 0 and 'LINK_ROOT_MISSING' in codes(j), j)
+    code, j = cli_json('set', '--space', root, sid, 'link_roots=[".."]')
+    code, j = cli_json('check', '--space', root)
+    expect('目录存在：check 不报 LINK_ROOT_MISSING', 'LINK_ROOT_MISSING' not in codes(j), j['warnings'])
+    before = snapshot_tree(docs)
+    code, j = cli_json('set', '--space', root, a, 'title=甲乙')
+    new = os.path.basename(load(root).objects[a]['body'])
+    expect('set 改标题不带 --also：link_roots 里的 md 自动改写', code == 0 and f'[甲](sp/design/{new})' in read(os.path.join(docs, '索引.md')), j)
+    expect('link_roots 包住本空间：records/ 仍按冻结处理不改', f'(../design/{old})' in read(os.path.join(root, 'records', '20261201-记录.md')))
+    expect('link_roots 里的别的设计空间整个跳过：其中的链接不改',
+           f'(../../sp/design/{old})' in read(os.path.join(other, 'design', '引用.md')))
+    code, j = cli_json('set', '--space', root, a, 'title=甲乙丙', '--also', other)
+    expect('--also 直接给别的设计空间：跳过并列进 BODY_RENAMED', code == 0 and '另一个设计空间' in json.dumps(j, ensure_ascii=False)
+           and f'(../../sp/design/{old})' in read(os.path.join(other, 'design', '引用.md')), j)
+    code, j = cli_json('rename-bodies', '--space', root, '--dry-run')
+    expect('rename-bodies 回执带 link_roots 与 roots_skipped 字段',
+           'link_roots' in j['result'] and any(os.path.realpath(x['dir']) == os.path.realpath(other) for x in j['result']['roots_skipped']), j)
+
+print('\n[10] doc-check 正文覆盖：附录区（data-dd-appendix）、导航里的不算正文')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    u1 = mk(root, 'unit', '单元一')
+    fa = mk(root, 'fact', '被正文引用的事实')
+    tm = mk(root, 'term', '只进附录的术语', 'ours=x')
+    write(root, load(root).objects[u1]['body'], f'# 一\n\n〔事实〕见 [[{fa}]]\n')
+    sp = load(root)
+    own = humandoc.ownership(sp)
+    expect('归属：单元自己、空间文首、一跳引用进正文、其余可进附录',
+           own[u1]['where'] == 'unit' and own[sp.space_obj['id']]['where'] == 'space'
+           and own[fa] == {'units': [u1], 'where': 'body'} and own[tm]['where'] == 'appendix', own)
+    out = os.path.join(T, 'pack')
+    cli_json('doc-pack', '--space', root, out)
+    sp_vis = f'<h1>测试空间({sp.space_obj["id"]})</h1><p>单元一({u1})</p>'
+
+    def page(main, appendix):
+        return ('<!DOCTYPE html><html><head><title>t</title></head><body><nav><a>导航 ' + fa + '</a></nav><main>'
+                f'<section data-nav="主线"><h2>主线</h2>{main}</section>'
+                f'<section data-nav="附录" data-dd-appendix=""><h2>附录</h2><p>{appendix}</p><p>附录内没闭合的 <b>粗体</p></section>'
+                '<section><p>附录之后的正文</p></section></main><footer>页脚</footer></body></html>')
+    write(root, '测试空间.html', page(sp_vis + '<details><summary>细节</summary>术语在可展开区</details>',
+                                     f'事实({fa}) 术语({tm})'))
+    code, j = cli_json('doc-check', '--space', root)
+    b = j['result']['body']
+    expect('事实只在附录与导航：DOC_BODY_MISSING_ID，全文不缺', code == 1 and 'DOC_BODY_MISSING_ID' in codes(j, 'errors')
+           and 'DOC_MISSING_ID' not in codes(j, 'errors') and [m['id'] for m in b['missing']] == [fa]
+           and b['missing'][0]['units'] == [u1], j)
+    expect('正文覆盖计数：空间与单元在正文，事实与术语不在 → 2/4；附录标记 1 处',
+           b['coverage'] == 2 and b['total'] == 4 and b['required'] == 3 and b['present'] == 2 and b['appendix_marks'] == 1, b)
+    code, out_text = cli('doc-check', '--space', root)
+    expect('文本回执有「正文覆盖 2/4」与正文缺的所属单元', '正文覆盖 2/4' in out_text and f'正文缺 {fa}' in out_text
+           and f'← {u1}' in out_text, out_text)
+    code, j = cli_json('doc-check', '--space', root, '--stamp', '--pack', out)
+    expect('正文缺 ID 时不盖章', code == 1 and 'DOC_BODY_MISSING_ID' in codes(j, 'errors')
+           and 'dd-data-fingerprint' not in read(os.path.join(root, '测试空间.html')), j)
+    write(root, '测试空间.html', page(sp_vis + f'<details><summary>细节</summary>依据 事实({fa})</details>', f'术语({tm})'))
+    code, j = cli_json('doc-check', '--space', root, '--stamp', '--pack', out)
+    expect('事实写进正文的可展开区：正文 0 缺失，术语只在附录也算通过，盖章成功', code == 0 and j['result']['stamped']
+           and j['result']['body']['missing'] == [], j)
+    write(root, '测试空间.html', '<html><head></head><body>' + sp_vis + f'<p>{fa} {tm}</p></body></html>')
+    code, j = cli_json('doc-check', '--space', root)
+    expect('没有附录标记：整篇算正文', j['result']['body']['coverage'] == 4 and j['result']['body']['appendix_marks'] == 0, j)
+
+print('\n[11] doc-pack：图与源稿、链接改写、objects.json、ownership.tsv、review-source.md、可读的字段')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'docs', 'sp')
+    init_space(root)
+    u1 = mk(root, 'unit', '单元一')
+    u2 = mk(root, 'unit', '单元二')
+    mm = mk(root, 'mismatch', '一处错位', 'parties={"产品": "要 A", "平台": "只给 B"}')
+    b2 = os.path.basename(load(root).objects[u2]['body'])
+    write(root, 'figures/图1.png', 'png')
+    write(root, 'figures/图1.json', '{}')
+    write(root, 'figures/图2.png', 'png')
+    write(root, 'records/附件.html', '<p>x</p>')
+    write(os.path.join(T, 'docs'), '登记表.md', '# 表\n')
+    write(root, load(root).objects[u1]['body'],
+          f'# 一\n\n![图 1](../figures/图1.png)\n\n见 [单元二]({b2}#二)、[登记表](../../登记表.md#nb-1)、'
+          f'[附件](../records/附件.html)、[总览](../views/units.md)、[外链](https://x.y/z)\n\n`[代码](../../登记表.md)` 不改\n')
+    write(root, load(root).objects[u2]['body'], f'# 二\n\n[[{mm}]] 有 3 方\n')
+    out = os.path.join(T, 'pack')
+    code, j = cli_json('doc-pack', '--space', root, out)
+    r = j['result']
+    expect('导出成功：图片连同同名源稿进 figures/，不相干的图不带', code == 0 and r['figures'] == ['figures/图1.json', 'figures/图1.png']
+           and os.path.isfile(os.path.join(out, 'figures', '图1.json')) and not os.path.exists(os.path.join(out, 'figures', '图2.png')), r)
+    pf = {u['id']: u['pack_file'] for u in json.loads(read(os.path.join(out, 'manifest.json')))['units']}
+    t1 = read(os.path.join(out, *pf[u1].split('/')))
+    expect('units/ 里的图片链接指向包内 figures/', '![图 1](../figures/图1.png)' in t1, t1)
+    expect('指向别的单元的链接改指包内 units/ 文件，锚点保留', f'[单元二]({os.path.basename(pf[u2])}#二)' in t1, t1)
+    expect('指向 views/ 的改指包内 export/views/', '[总览](../export/views/units.md)' in t1, t1)
+    expect('空间外文档、未收的文件改写成说明文字，外链与代码里的不动',
+           '登记表〔空间外：../登记表.md#nb-1〕' in t1 and '附件〔空间内未收：records/附件.html〕' in t1
+           and '[外链](https://x.y/z)' in t1 and '`[代码](../../登记表.md)`' in t1, t1)
+    from dd import docpack  # noqa: E402
+    expect('包内全部 md 的相对链接都解析到包内文件', docpack.unresolved_links(out) == [], docpack.unresolved_links(out)[:5])
+    objs = json.loads(read(os.path.join(out, 'objects.json')))
+    expect('objects.json 是全部对象的原样 JSON', {o['id']: o for o in objs} == load(root).objects)
+    own = read(os.path.join(out, 'ownership.tsv')).splitlines()
+    row = {x.split('\t')[0]: x.split('\t') for x in own[1:]}
+    expect('ownership.tsv：错位归单元二，单元归自己，空间归文首',
+           own[0] == 'ID\t类型\t标题\t归属\t归属名称\t另见单元' and row[mm][3] == u2 and row[mm][4] == '单元二'
+           and row[u1][3] == u1 and row[load(root).space_obj['id']][3] == '文首', own)
+    rs = read(os.path.join(out, 'review-source.md'))
+    expect('review-source.md 开头写明用途=导读、读完=了解，链接只留文字', rs.startswith(docpack.REVIEW_NOTE)
+           and '用途=导读，读完=了解' in rs and '](' not in rs, rs[:300])
+    mmd = read(os.path.join(out, 'export', 'objects', 'mismatch.md'))
+    expect('素材包里错位的对象字段写成可读文字，不是反引号 JSON', '产品：要 A；平台：只给 B' in mmd and '`{' not in mmd, mmd)
+    exp = os.path.join(T, 'exp')
+    cli_json('export', '--space', root, exp)
+    expect('dd export 的写法不变（仍是 JSON 原文）', '`{"产品": "要 A", "平台": "只给 B"}`' in read(os.path.join(exp, 'objects', 'mismatch.md')))
+    rd = read(os.path.join(out, 'README.md'))
+    expect('README 目录按实际导出生成：列出 figures/、objects.json、ownership.tsv、review-source.md',
+           all(x in rd for x in ('`figures/`', '`objects.json`', '`ownership.tsv`', '`review-source.md`')), rd)
+    with tempfile.TemporaryDirectory() as T2:
+        r0 = os.path.join(T2, 'sp')
+        init_space(r0)
+        mk(r0, 'unit', '无图')
+        o2 = os.path.join(T2, 'p')
+        cli_json('doc-pack', '--space', r0, o2)
+        expect('正文没引用图：README 不写 figures/', '`figures/`' not in read(os.path.join(o2, 'README.md'))
+               and not os.path.exists(os.path.join(o2, 'figures')))
+
+
 print('\n[8] 读本命令已删除')
 code, out = cli('reader', '--help')
 expect('dd reader 不再是命令：退出码 2', code == 2, out)

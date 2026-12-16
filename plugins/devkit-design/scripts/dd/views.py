@@ -29,11 +29,30 @@ NONE = '（无）'
 LEDGER_TYPES = ['issue', 'assumption', 'mismatch', 'request', 'workaround']
 
 
+# 素材包（doc-pack）导出时置 True：表格里的对象、数组写成可读文字，不塞 JSON 原文（06 §5）。
+# 缺省 False，render 与 dd export 的字节不变。
+READABLE = {'on': False}
+
+
+def readable(v):
+    """对象写成「键：值；键：值」，嵌套对象加括号；数组：标量用顿号连，对象逐项编号。"""
+    if isinstance(v, dict):
+        return '；'.join(f'{k}：' + (f'（{readable(x)}）' if isinstance(x, (dict, list)) and x else readable(x))
+                        for k, x in sorted(v.items())) or '（空）'
+    if isinstance(v, list):
+        if all(not isinstance(x, (dict, list)) for x in v):
+            return '、'.join(readable(x) for x in v) or '（空）'
+        return '；'.join(f'{i}) {readable(x)}' for i, x in enumerate(v, 1))
+    if isinstance(v, bool):
+        return '是' if v else '否'
+    return '—' if v is None else str(v)
+
+
 def esc(s):
     if s is None:
         return ''
     if not isinstance(s, str):
-        s = json.dumps(s, ensure_ascii=False, sort_keys=True)
+        s = readable(s) if READABLE['on'] and isinstance(s, (dict, list, bool)) else json.dumps(s, ensure_ascii=False, sort_keys=True)
     return (s.replace('\\', '\\\\').replace('|', '\\|').replace('[', '\\[').replace(']', '\\]')
             .replace('\r', ' ').replace('\n', ' '))
 

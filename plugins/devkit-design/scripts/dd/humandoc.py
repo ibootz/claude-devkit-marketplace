@@ -1,23 +1,23 @@
-"""人读文档的机械支撑（06 §4、§5）：数据指纹、写作素材包 doc-pack、核对 doc-check、check 的 DOC_STALE。
+"""人读文档的机械支撑（06 §4、§5）：数据指纹、ID 归属、核对 doc-check、check 的 DOC_STALE。素材包 doc-pack 在 docpack.py。
 
 人读文档本身由 AI 调 devkit-tool:tech-doc 撰写，落在空间根 <空间标题>.html；脚本不生成任何 HTML 正文，
-只做三件事：导出素材与「应出现的 ID 清单」；核对 HTML 文本里每个 ID 都在、指纹与当前数据一致；
+只做三件事：导出素材与「应出现的 ID 清单」；核对 HTML 文本里每个 ID 都在（全文与正文两道）、指纹与当前数据一致；
 核对通过后把指纹盖进 <head>。
 """
 import hashlib
 import json
 import os
 import re
-import tempfile
 from html.parser import HTMLParser
 
-from . import analysis, export, naming, store, views
-from .graph import sorted_objs
-from .schema import TYPE_LABEL, TYPES
+from . import naming, store
+from .graph import Graph, sorted_objs
+from .schema import TYPE_LABEL
 
 META_NAME = 'dd-data-fingerprint'
 FP_PREFIX = 'dd1-'
-PACK_MARK = '本目录由设计空间工具 dd.py doc-pack 生成，是撰写人读文档的素材包，用完可删。'
+APPENDIX_ATTR = 'data-dd-appendix'
+VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}
 META_RE = re.compile(r'<meta\b[^>]*\bname\s*=\s*["\']?' + re.escape(META_NAME) + r'["\']?[^>]*>\s*', re.I)
 HEAD_RE = re.compile(r'<head\b[^>]*>', re.I)
 
@@ -63,21 +63,40 @@ def doc_path(space):
     return os.path.join(space.root, naming.doc_file(space.space_obj))
 
 
+def _aside(tag, attrs):
+    """正文以外的区域（06 §4「正文与附录」）：带 data-dd-appendix 属性的元素（有就算，值不论；tech-doc 的 pack
+    会把它写成 data-dd-appendix=""）、导航 <nav>、页脚 <footer>、tech-doc 的词条库 #wiki-store。"""
+    a = dict(attrs)
+    return APPENDIX_ATTR in a or tag in ('nav', 'footer') or a.get('id') == 'wiki-store'
+
+
 class _Text(HTMLParser):
-    """收集可见文本（不含 script、style、template 里的内容，不含属性）与指纹 meta。"""
+    """收集可见文本（不含 script、style、template 里的内容，不含属性）与指纹 meta；
+    可见文本再分正文（body_parts）与正文以外（附录、导航、页脚、词条库）两份。"""
     SKIP = {'script', 'style', 'template'}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.parts, self.depth, self.metas = [], 0, []
+        self.parts, self.body_parts, self.depth, self.metas = [], [], 0, []
+        self.stack = []  # (tag, 是否正文以外)
+        self.appendix_marks = 0
+
+    def _in_aside(self):
+        return any(x for _, x in self.stack)
 
     def handle_starttag(self, tag, attrs):
-        if tag in self.SKIP:
-            self.depth += 1
-        elif tag == 'meta':
+        if tag == 'meta':
             a = dict(attrs)
             if (a.get('name') or '').lower() == META_NAME:
                 self.metas.append(a.get('content') or '')
+        if tag in VOID:
+            return
+        if tag in self.SKIP:
+            self.depth += 1
+        aside = _aside(tag, attrs)
+        if APPENDIX_ATTR in dict(attrs):
+            self.appendix_marks += 1
+        self.stack.append((tag, aside))
 
     def handle_startendtag(self, tag, attrs):
         if tag == 'meta':
@@ -86,19 +105,32 @@ class _Text(HTMLParser):
     def handle_endtag(self, tag):
         if tag in self.SKIP and self.depth:
             self.depth -= 1
+        if any(t == tag for t, _ in self.stack):  # 没写闭合标签的（<p>、<li>）随外层一起出栈
+            while self.stack:
+                t, _ = self.stack.pop()
+                if t == tag:
+                    break
 
     def handle_data(self, data):
         if not self.depth:
             self.parts.append(data)
+            if not self._in_aside():
+                self.body_parts.append(data)
 
 
-def read_doc(path):
+def parse_doc(path):
+    """返回 (源码, 全部可见文字, 正文可见文字, 指纹 meta 列表, 附录标记个数)。"""
     with open(path, encoding='utf-8') as f:
         src = f.read()
     p = _Text()
     p.feed(src)
     p.close()
-    return src, '\n'.join(p.parts), p.metas
+    return src, '\n'.join(p.parts), '\n'.join(p.body_parts), p.metas, p.appendix_marks
+
+
+def read_doc(path):
+    src, text, _, metas, _ = parse_doc(path)
+    return src, text, metas
 
 
 def stale_warnings(space):
@@ -153,97 +185,31 @@ def unit_order(space):
     return out
 
 
-# ---------- 素材包 ----------
+# ---------- ID 归属 ----------
 
-def _inside(child, parent):
-    child, parent = os.path.realpath(child), os.path.realpath(parent)
-    return child == parent or child.startswith(parent.rstrip(os.sep) + os.sep)
-
-
-def pack(space, out_dir=None, now=None):
-    """导出写作素材包到空间外的目录；不给 out_dir 时新建临时目录。返回回执。"""
-    if out_dir:
-        out = os.path.abspath(out_dir)
-        if _inside(out, space.root) or _inside(space.root, out):
-            raise DocError([_problem('PACK_IN_SPACE', out_dir, '素材包不能放进设计空间，也不能包住设计空间')],
-                           '换一个空间外的目录，或不给目录让脚本建临时目录。')
-        if os.path.exists(out) and (not os.path.isdir(out) or os.listdir(out)):
-            raise DocError([_problem('PACK_NOT_EMPTY', out_dir, '目标已存在且不是空目录')],
-                           '换一个空目录，或不给目录让脚本建临时目录。')
-        os.makedirs(out, exist_ok=True)
-    else:
-        out = tempfile.mkdtemp(prefix='dd-doc-pack-')
-    fp = fingerprint(space)
-    sp = space.space_obj or {}
-    files = {}
-    for rel, text in export.build(space).items():
-        files['export/' + rel] = text
-    order = unit_order(space)
-    units = []
-    for i, o in enumerate(order, 1):
-        b = o.get('body') if isinstance(o.get('body'), str) else None
-        txt = None
-        if b and os.path.isfile(os.path.join(space.root, b)):
-            with open(os.path.join(space.root, b), encoding='utf-8') as f:
-                txt = f.read()
-        name = f'units/{i:02d}-{os.path.basename(naming.unit_body(o["id"], o.get("title")))}'
-        head = [f'<!-- 单元 {o["id"]}：{o.get("title")} -->', f'<!-- 状态：{o.get("status")}；负责人：{o.get("owner")}；'
-                f'交接档位：{o.get("handoff_tier") or "—"}；正文：{b or "—"} -->', '']
-        files[name] = '\n'.join(head) + (txt if txt is not None else '（正文还没写）\n')
-        units.append({'seq': i, 'id': o['id'], 'title': o.get('title'), 'status': o.get('status'),
-                      'body': b, 'pack_file': name, 'body_exists': txt is not None})
-    objs = sorted_objs(space.objects.values())
-    required = [{'id': o['id'], 'type': o.get('type'), 'type_label': TYPE_LABEL.get(o.get('type'), o.get('type')),
-                 'title': o.get('title'), 'status': o.get('status')} for o in objs]
-    files['ids.tsv'] = 'ID\t类型\t标题\t状态\n' + ''.join(
-        f'{r["id"]}\t{r["type_label"]}\t{(r["title"] or "").replace(chr(9), " ").replace(chr(10), " ")}\t{r["status"] or ""}\n'
-        for r in required)
-    now_dt = analysis.parse_now(now) if now else None
-    from datetime import datetime
-    now_dt = now_dt or datetime.now().astimezone()
-    status = {'brief': analysis.brief(space, now_dt), 'coverage': analysis.coverage(space),
-              'stale_counts': analysis.stale(space)['counts']}
-    files['status.json'] = json.dumps(status, ensure_ascii=False, indent=2, default=str) + '\n'
-    doc = doc_path(space)
-    counts = {t: sum(1 for o in objs if o.get('type') == t) for t in TYPES}
-    manifest = {'space': {'id': sp.get('id'), 'title': sp.get('title'), 'root': space.root},
-                'doc_file': doc, 'fingerprint': fp, 'meta': meta_tag(fp),
-                'units': units, 'required_ids': required, 'counts': counts}
-    files['manifest.json'] = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
-    files['README.md'] = _readme(sp, doc, fp, units, counts, len(required))
-    for rel, text in sorted(files.items()):
-        p = os.path.join(out, *rel.split('/'))
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(text)
-    return {'out': out, 'doc_file': doc, 'fingerprint': fp, 'units': len(units),
-            'required_ids': len(required), 'files': len(files)}
+def ownership(space):
+    """每个对象该写在哪（06 §4「正文覆盖」）：返回 {ID: {'units': [要求它在正文出现的单元，按成文顺序], 'where': …}}。
+    where：'unit'（设计单元自己）、'space'（空间本身，文首）、'body'（被某个单元一跳引用）、'appendix'（可只进附录）。
+    单元的一跳引用 = 单元发出的全部边：正文 [[ID]]（mentions）、refs、basis、存 ID 的专有字段（parent 等）、conditions。
+    只取一跳：真实空间 16 个单元一跳并集约 240/501，二跳会把绝大多数对象拉进正文，与「其余对象可进附录」冲突。"""
+    order = [o['id'] for o in unit_order(space)]
+    g = Graph(space)
+    out = {}
+    for oid, o in space.objects.items():
+        t = o.get('type')
+        out[oid] = {'units': [], 'where': 'unit' if t == 'unit' else 'space' if t == 'space' else 'appendix'}
+    for uid in order:
+        out[uid]['units'].append(uid)
+        for e in g.out_.get(uid, []):
+            if e.dst in out and e.dst != uid and uid not in out[e.dst]['units']:
+                out[e.dst]['units'].append(uid)
+                if out[e.dst]['where'] == 'appendix':
+                    out[e.dst]['where'] = 'body'
+    return out
 
 
-def _readme(sp, doc, fp, units, counts, n_ids):
-    L = [PACK_MARK, '', f'# 写作素材包：{sp.get("title")}({sp.get("id")})', '',
-         f'- 目标文件：`{doc}`（空间根，文件名按 06 §2 由空间标题清洗而来）',
-         f'- 数据指纹：`{fp}`。从导出本包到核对盖章之间，不要跑任何 dd 写命令，否则指纹对不上。',
-         f'- 应出现的 ID：{n_ids} 个，清单在 `ids.tsv` 与 `manifest.json` 的 `required_ids`；HTML 可见文字里每个 ID 都要出现，'
-         '写成「名称(ID)」。', '',
-         '## 内容在哪', '',
-         '- `units/`：设计单元正文，文件名前的序号就是成文顺序（空间字段 unit_order 在前，其余按上下级与创建时刻）；'
-         '正文里的 `[[ID]]` 是对象引用，成文时写成「名称(ID)」。',
-         '- `export/objects/<类型>.md`：全部对象，一类一份，每个对象的全部字段、引用、被引用与状态流水。',
-         '- `export/views/`：单元一览、拍板、台账、上游与事实层、需求覆盖、交接包、术语的一览表。',
-         '- `export/records/`、`export/handoffs/`：过程记录与交接包正文（效力低于设计单元正文，供引用出处）。',
-         '- `status.json`：冷启动摘要（到期、失效假设、零阻塞单元、高杠杆卡点、最近变化）、需求覆盖、过时与错误计数。', '',
-         '## 单元顺序', '']
-    L += views.table(['序', '单元', '状态', '素材'],
-                     [[str(u['seq']), views.esc(f'{u["title"]}({u["id"]})'), views.esc(u['status']), f'`{u["pack_file"]}`']
-                      for u in units])
-    L += ['', '## 各类对象个数', '']
-    L += views.table(['类型', '个数'], [[f'{TYPE_LABEL[t]}（{t}）', str(counts[t])] for t in TYPES if counts[t]])
-    L += ['', '## 写完以后', '',
-          '1. tech-doc 的 `pack` 0 警告、交付前外审走完。',
-          f'2. `dd doc-check "{doc}"` 直到缺失 ID 为 0。',
-          f'3. `dd doc-check "{doc}" --stamp --pack <本目录>`：核对通过才把指纹写进 `<head>`。', '']
-    return '\n'.join(L)
+def body_required(own):
+    return [oid for oid, x in own.items() if x['where'] != 'appendix']
 
 
 # ---------- 核对与盖章 ----------
@@ -253,18 +219,28 @@ def _id_re(oid):
 
 
 def check(space, html_path=None, stamp=False, pack_dir=None):
-    """返回 (回执, 错误列表)。错误码：DOC_MISSING_ID、DOC_FINGERPRINT_MISSING、DOC_FINGERPRINT_MISMATCH。"""
+    """返回 (回执, 错误列表)。错误码：DOC_MISSING_ID、DOC_BODY_MISSING_ID、DOC_FINGERPRINT_MISSING、DOC_FINGERPRINT_MISMATCH。
+    两道覆盖：全文（全部 ID 在可见文字里出现）与正文（ownership() 判为 unit / space / body 的 ID 在正文区出现，
+    正文区 = 可见文字去掉附录、导航、页脚、词条库）。两道都过才能盖章。"""
     path = os.path.abspath(html_path) if html_path else doc_path(space)
     if not os.path.isfile(path):
         raise DocError([_problem('DOC_NOT_FOUND', path, '人读文档不存在')],
                        '先按 design-close「生成人读文档」写出来；路径不是缺省值时把文件路径作为参数给出。')
-    src, text, metas = read_doc(path)
+    src, text, body_text, metas, marks = parse_doc(path)
     cur = fingerprint(space)
-    missing = []
     objs = sorted_objs(space.objects.values())
+    own = ownership(space)
+    missing, body_missing, in_body = [], [], 0
     for o in objs:
-        if not _id_re(o['id']).search(text):
+        r = _id_re(o['id'])
+        if not r.search(text):
             missing.append({'id': o['id'], 'type': o.get('type'), 'title': o.get('title')})
+        hit = bool(r.search(body_text))
+        in_body += hit
+        if not hit and own[o['id']]['where'] != 'appendix':
+            body_missing.append({'id': o['id'], 'type': o.get('type'), 'title': o.get('title'),
+                                 'units': own[o['id']]['units']})
+    n_body = len(body_required(own))
     found = metas[-1] if metas else None
     fp_status = '缺失' if found is None else ('一致' if found == cur else '不一致')
     errs = []
@@ -272,7 +248,14 @@ def check(space, html_path=None, stamp=False, pack_dir=None):
         head = '、'.join(m['id'] for m in missing[:10]) + ('……' if len(missing) > 10 else '')
         errs.append(_problem('DOC_MISSING_ID', os.path.basename(path),
                              f'{len(missing)} 个 ID 没在文档可见文字里出现：{head}（明细见 result.missing）'))
+    if body_missing:
+        head = '、'.join(m['id'] for m in body_missing[:10]) + ('……' if len(body_missing) > 10 else '')
+        errs.append(_problem('DOC_BODY_MISSING_ID', os.path.basename(path),
+                             f'{len(body_missing)} 个该在正文讲到的 ID 只在附录区或根本没出现：{head}'
+                             '（明细与所属单元见 result.body.missing）'))
     result = {'file': path, 'required': len(objs), 'present': len(objs) - len(missing), 'missing': missing,
+              'body': {'coverage': in_body, 'total': len(objs), 'required': n_body,
+                       'present': n_body - len(body_missing), 'missing': body_missing, 'appendix_marks': marks},
               'fingerprint': {'current': cur, 'found': found, 'status': fp_status}, 'stamped': False}
     if stamp:
         if pack_dir is None:
@@ -285,8 +268,9 @@ def check(space, html_path=None, stamp=False, pack_dir=None):
         if pfp != cur:
             raise DocError([_problem('DOC_DATA_CHANGED', pack_dir, f'素材包指纹 {pfp} 与当前数据 {cur} 不符：导出素材包之后改过数据或正文')],
                            '重新 doc-pack，按新素材补写变动的部分，再核对盖章。')
-        if missing:
-            raise DocError(errs, f'还有 {len(missing)} 个 ID 没在文档里出现，补齐后再盖章。')
+        if missing or body_missing:
+            raise DocError(errs, f'还有 {len(missing)} 个 ID 没出现、{len(body_missing)} 个该在正文讲到的 ID 没在正文里，'
+                                 '补进正文（不是附录）后再盖章。')
         m = HEAD_RE.search(src)
         if not m:
             raise DocError([_problem('DOC_NO_HEAD', path, '文档没有 <head>，无处写指纹')])
@@ -308,17 +292,18 @@ def check(space, html_path=None, stamp=False, pack_dir=None):
 
 
 def text_check(r):
-    fpr = r['fingerprint']
-    L = [f'doc-check：{r["file"]}', f'应出现 {r["required"]} 个 ID，出现 {r["present"]} 个，缺 {len(r["missing"])} 个',
+    fpr, b = r['fingerprint'], r['body']
+    L = [f'doc-check：{r["file"]}', f'全文：应出现 {r["required"]} 个 ID，出现 {r["present"]} 个，缺 {len(r["missing"])} 个',
+         f'正文覆盖 {b["coverage"]}/{b["total"]}（附录、导航、页脚、词条库以外的可见文字里出现的 ID；'
+         f'附录标记 {APPENDIX_ATTR} {b["appendix_marks"]} 处' + ('，没有标记时整篇都算正文' if not b['appendix_marks'] else '') + '）',
+         f'正文应出现 {b["required"]} 个（单元、空间与单元一跳引用的对象），出现 {b["present"]} 个，缺 {len(b["missing"])} 个',
          f'指纹：{fpr["status"]}（文档 {fpr["found"] or "无"}，当前 {fpr["current"]}）' + ('；已盖章' if r['stamped'] else '')]
     for m in r['missing'][:50]:
         L.append(f'  缺 {m["id"]}  {TYPE_LABEL.get(m["type"], m["type"])}  {m["title"]}')
     if len(r['missing']) > 50:
         L.append(f'  ……另有 {len(r["missing"]) - 50} 个，见 --json 的 result.missing')
+    for m in b['missing'][:50]:
+        L.append(f'  正文缺 {m["id"]}  {TYPE_LABEL.get(m["type"], m["type"])}  {m["title"]}  ← {"、".join(m["units"]) or "文首"}')
+    if len(b['missing']) > 50:
+        L.append(f'  ……另有 {len(b["missing"]) - 50} 个，见 --json 的 result.body.missing')
     return '\n'.join(L)
-
-
-def text_pack(r):
-    return (f'已导出素材包：{r["out"]}\n目标文件：{r["doc_file"]}\n数据指纹：{r["fingerprint"]}\n'
-            f'单元 {r["units"]} 个，应出现的 ID {r["required_ids"]} 个，文件 {r["files"]} 个；先读素材包里的 README.md')
-

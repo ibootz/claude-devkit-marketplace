@@ -127,6 +127,20 @@ def _validate_unit_order(obj, oid, known):
     return errs
 
 
+def _validate_link_roots(obj, oid):
+    """设计空间 link_roots（06 §3）：相对空间根的路径，不写绝对路径（空间搬家、换机器后失效）。
+    目录存不存在不在这里查：数据层错误会挡住全部写命令，目录被删后就没法用 set 改回；由 check 报警告 LINK_ROOT_MISSING。"""
+    v = obj.get('link_roots')
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        return []
+    errs = [problem('FIELD_TYPE', oid, f'link_roots 里的 {x!r} 应为相对空间根的目录路径（可写 ..），不写绝对路径或空串')
+            for x in v if not x.strip() or os.path.isabs(x) or x.startswith(('~', '\\'))]
+    dup = sorted({x for x in v if v.count(x) > 1})
+    if dup:
+        errs.append(problem('FIELD_TYPE', oid, f'link_roots 里重复：{", ".join(dup)}'))
+    return errs
+
+
 def validate_object(obj, known, root=None):
     """known：空间内全部 id -> type。返回问题列表。"""
     errs = []
@@ -189,6 +203,7 @@ def validate_object(obj, known, root=None):
     errs += _validate_clock(obj, oid)
     if t == 'space':
         errs += _validate_unit_order(obj, oid, known)
+        errs += _validate_link_roots(obj, oid)
     if t == 'unit':
         errs += _validate_conditions(obj, oid, known)
         errs += _validate_judgments(obj, oid)

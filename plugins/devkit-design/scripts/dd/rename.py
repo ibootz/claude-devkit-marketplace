@@ -3,7 +3,7 @@
 改名：design/<ID>.md 或旧标题的 design/<ID>-<旧标题>.md → design/<ID>-<新标题>.md；文件在 git 里用 git mv，否则普通 rename。
 链接：md 里指向旧路径的链接（按「相对所在文件解析后等于旧路径」判，不按字符串）改成新文件名，锚点原样保留。
 范围：空间里除 records/、handoffs/、snapshots/、data/、views/ 以外的 md（views/ 由 render 重新生成），
-加上调用方用 --also 给的目录；records/、handoffs/ 里指向旧路径的链接不改（正文落盘后不改、交接包冻结），
+加上空间字段 link_roots 登记的目录与调用方用 --also 临时追加的目录（遇到别的设计空间整个跳过）；records/、handoffs/ 里指向旧路径的链接不改（正文落盘后不改、交接包冻结），
 连同改写后仍残留的旧文件名一起列进 left，交人处理。
 """
 import os
@@ -12,7 +12,7 @@ import re
 import subprocess
 from urllib.parse import unquote
 
-from . import naming
+from . import naming, store
 from .body import FENCE_RE
 
 # 空间里不改写的顶层目录：前两个列进 left，后三个连查都不查
@@ -68,10 +68,40 @@ def conflicts(space, items):
     return out
 
 
+def link_roots(space, also=None):
+    """空间字段 link_roots（相对空间根）与 --also（相对当前目录）合成的空间外目录。
+    返回 (存在的目录绝对路径列表, 跳过清单)；跳过清单每项 {dir, reason}：不存在、不是目录。"""
+    dirs, skipped = [], []
+    sp = space.space_obj or {}
+    cand = [(os.path.normpath(os.path.join(space.root, x)), f'link_roots：{x}') for x in sp.get('link_roots') or []
+            if isinstance(x, str) and not os.path.isabs(x)]
+    cand += [(os.path.abspath(a), f'--also：{a}') for a in also or []]
+    for d, src in cand:
+        if os.path.isdir(d):
+            dirs.append(d)
+        else:
+            skipped.append({'dir': d, 'reason': f'{src} 不存在或不是目录，未改写'})
+    return dirs, skipped
+
+
+def link_root_warnings(space):
+    """check 用：link_roots 里不存在的目录报 LINK_ROOT_MISSING（警告；改名时跳过它）。"""
+    out = []
+    for x in (space.space_obj or {}).get('link_roots') or []:
+        if isinstance(x, str) and not os.path.isabs(x) and not os.path.isdir(os.path.join(space.root, x)):
+            out.append({'code': 'LINK_ROOT_MISSING', 'where': 'space.json',
+                        'message': f'link_roots 里的 {x} 不存在或不是目录（相对空间根解析为 '
+                                   f'{os.path.normpath(os.path.join(space.root, x))}）；改单元标题时跳过它。'
+                                   '目录搬走了就用 set 改 link_roots'})
+    return out
+
+
 def _md_files(root, also):
-    """返回 (可改写的 md, 冻结目录里的 md)，均为绝对路径，按真实路径去重。"""
+    """返回 (可改写的 md, 冻结目录里的 md, 跳过的别的设计空间)，均为绝对路径，按真实路径去重。
+    also 里的目录遇到别的设计空间（含 type=space 的 space.json、且不是本空间根）整个子树跳过。"""
     root = os.path.abspath(root)
-    seen, edit, frozen = set(), [], []
+    real_root = os.path.realpath(root)
+    seen, edit, frozen, others = set(), [], [], []
 
     def classify(p):
         rp = os.path.realpath(p)
@@ -88,13 +118,22 @@ def _md_files(root, also):
                 return
         edit.append(p)
 
-    for base in [root] + [os.path.abspath(a) for a in also or []]:
+    def other_space(d):
+        if os.path.realpath(d) == real_root or not store._is_space_file(os.path.join(d, store.SPACE_FILE)):
+            return False
+        if os.path.realpath(d) not in others:
+            others.append(os.path.realpath(d))
+        return True
+
+    for i, base in enumerate([root] + [os.path.abspath(a) for a in also or []]):
+        if i and other_space(base):
+            continue
         for d, dirs, files in os.walk(base):
-            dirs[:] = sorted(x for x in dirs if x not in SKIP_ANY)
+            dirs[:] = sorted(x for x in dirs if x not in SKIP_ANY and not other_space(os.path.join(d, x)))
             for fn in sorted(files):
                 if fn.endswith('.md'):
                     classify(os.path.join(d, fn))
-    return edit, frozen
+    return edit, frozen, others
 
 
 def _sub_target(raw, file_dir, mapping):
@@ -192,13 +231,14 @@ def _show(root, p):
     return p if rel.startswith('..') or os.path.isabs(rel) else rel.replace(os.sep, '/')
 
 
-def apply(root, items, also=None, dry_run=False):
-    """按 items 改名并改写链接。dry_run 时只算不写。返回回执 dict（不含 skipped）。"""
+def apply(root, items, also=None, dry_run=False, skipped_roots=None):
+    """按 items 改名并改写链接。also：空间外要改写链接的目录（已由 link_roots() 合并 link_roots 与 --also）；
+    skipped_roots：link_roots() 跳过的目录，原样进回执。dry_run 时只算不写。返回回执 dict（不含 skipped）。"""
     root = os.path.abspath(root)
     mapping = {_key(os.path.join(root, *it['old'].split('/'))): os.path.join(root, *it['new'].split('/'))
                for it in items}
     names = sorted({posixpath.basename(it['old']) for it in items})
-    edit, frozen = _md_files(root, also)
+    edit, frozen, others = _md_files(root, also)
     texts, links = {}, []
     for p in edit:
         try:
@@ -256,7 +296,10 @@ def apply(root, items, also=None, dry_run=False):
                     pass
             raise RenameError([{'code': 'RENAME_FAILED', 'where': getattr(e, 'filename', None) or root,
                                 'message': f'改名或改写链接失败，已还原改过的文件并把正文移回：{type(e).__name__}: {e}'}])
-    return {'dry_run': dry_run, 'renames': renames,
+    roots_skipped = list(skipped_roots or []) + [
+        {'dir': d, 'reason': '是另一个设计空间（含 space.json），整个跳过'} for d in others]
+    return {'dry_run': dry_run, 'renames': renames, 'link_roots': [os.path.abspath(a) for a in also or []],
+            'roots_skipped': roots_skipped,
             'links': [{'file': x['file'], 'count': x['count']} for x in links],
             'links_total': sum(x['count'] for x in links), 'left': left}
 
@@ -276,6 +319,10 @@ def text_of(r, skipped=()):
         L.append(f'残留旧文件名 {len(r["left"])} 处（未改，请人工处理）：')
         for x in r['left']:
             L.append(f'  {x["file"]}:{x["line"]}  {x["name"]}  {x["reason"]}')
+    if r.get('link_roots'):
+        L.append('空间外一并改写的目录：' + '、'.join(r['link_roots']))
+    for x in r.get('roots_skipped') or []:
+        L.append(f'跳过目录 {x["dir"]}：{x["reason"]}')
     for s in skipped:
         L.append(f'跳过 {s["id"]}：{s["reason"]}（body={s["body"]}）')
     return '\n'.join(L)

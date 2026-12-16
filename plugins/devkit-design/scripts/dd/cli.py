@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import datetime
 
-from . import analysis, closing, export, handoff, humandoc, migrate, ops, query, rename, scan, store, textout, upstream, views
+from . import analysis, closing, docpack, export, handoff, humandoc, migrate, ops, query, rename, scan, store, textout, upstream, views
 from .schema import MACHINES, RELS, TYPE_LABEL, TYPES
 from .validate import validate_data, validate_prose
 
@@ -75,13 +75,14 @@ def build_parser():
                                    'id、type、schema、history、created、updated 由脚本维护。\n'
                                    '改设计单元的 title（且没同时改 body）时，正文文件跟着改名为 design/<ID>-<新标题>.md'
                                    '（在 git 里用 git mv），并改写空间内 md 里指向旧路径的链接；records/、handoffs/ 不改，'
-                                   '残留的旧文件名在 BODY_RENAMED 提示里逐处列出。空间外的文档用 --also <目录> 一并改写。'
+                                   '残留的旧文件名在 BODY_RENAMED 提示里逐处列出。空间外的文档：空间字段 link_roots 登记的目录'
+                                   '（相对空间根）自动一并改写，--also <目录> 临时追加；其中的别的设计空间整个跳过。'
                                    '目标文件名已被占用时拒绝（BODY_TARGET_EXISTS）。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('id', help='对象 ID')
     p.add_argument('assign', nargs='*', metavar='字段=值')
     p.add_argument('--unset', action='append', metavar='字段', help='删掉一个可选字段，可重复')
-    p.add_argument('--also', action='append', metavar='目录', help='改单元标题引起正文改名时，这个空间外目录里的 md 链接也改写；可重复')
+    p.add_argument('--also', action='append', metavar='目录', help='改单元标题引起正文改名时，这个空间外目录里的 md 链接也改写（在 link_roots 之外临时追加）；可重复')
 
     p = sub.add_parser('move', parents=[common], help='改状态（按状态机校验）',
                        description=f'按状态机流转并追加 history。各类状态：{STATES_LINE}。\n'
@@ -223,31 +224,38 @@ def _step3_parsers(sub, common):
     p = sub.add_parser('rename-bodies', parents=[common], help='把单元正文改名为 design/<ID>-<标题>.md 并改写链接',
                        description='迁移旧空间：design/<ID>.md、或标题改过的 design/<ID>-<旧标题>.md，一次改成 design/<ID>-<标题>.md；'
                                    '在 git 里用 git mv，否则普通 rename；单元的 body 字段同步改。\n'
-                                   '链接：空间里除 records/、handoffs/、snapshots/、data/、views/ 以外的 md，加 --also 给的目录，'
+                                   '链接：空间里除 records/、handoffs/、snapshots/、data/、views/ 以外的 md，加空间字段 link_roots 登记的目录'
+                                   '与 --also 临时追加的目录（其中的别的设计空间整个跳过），'
                                    '凡链接相对所在文件解析后指向旧路径的，改成新文件名，锚点保留。records/、handoffs/ 不改；'
                                    '改写后仍出现旧文件名的位置（行内代码、纯文本、冻结目录）逐处列出，交人处理。\n'
                                    '先 --dry-run 看清单。任一目标文件名已被占用时整条拒绝（BODY_TARGET_EXISTS），不改任何文件。'
                                    'body 手工指定到别处的单元跳过。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('units', nargs='*', metavar='单元ID', help='只改这些单元；不给时改全部')
-    p.add_argument('--also', action='append', metavar='目录', help='空间外也要改写链接的目录（递归找 .md）；可重复')
+    p.add_argument('--also', action='append', metavar='目录', help='在 link_roots 之外临时追加、也要改写链接的空间外目录（递归找 .md）；可重复')
     p.add_argument('--dry-run', action='store_true', help='只列要改的文件与链接，不写')
 
     p = sub.add_parser('doc-pack', parents=[common], help='导出撰写人读文档的素材包到空间外目录',
                        description='给 AI 调 devkit-tool:tech-doc 写人读文档用：units/（按 unit_order 排序的单元正文）、'
-                                   'export/（全部对象、视图、记录与交接包，同 export）、status.json（冷启动摘要、覆盖、过时计数）、'
-                                   'ids.tsv 与 manifest.json（应出现的 ID 清单、数据指纹、目标文件路径）、README.md（写作须知）。\n'
+                                   'export/（全部对象、视图、记录与交接包，同 export，表格里的对象与数组写成可读文字）、figures/（正文引用的图与同名源稿）、'
+                                   'objects.json（全部对象原样 JSON）、ownership.tsv（ID 归属：哪个单元的正文或附录）、'
+                                   'review-source.md（tech-doc pack 与外审的 --source 原文）、status.json（冷启动摘要、覆盖、过时计数）、'
+                                   'ids.tsv 与 manifest.json（应出现的 ID 清单、数据指纹、目标文件路径）、README.md（写作须知，目录按实际导出生成）。\n'
+                                   '包内 md 的相对链接都改指包内文件；包里没有对应物的（空间外文档、未收的文件）改写成带原路径的说明文字。\n'
                                    '不给目录时新建临时目录；目录在空间里（PACK_IN_SPACE）或非空（PACK_NOT_EMPTY）时拒绝。'
                                    '数据层有错误时拒绝。人读文档落在空间根 <空间标题>.html。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('out', nargs='?', help='输出目录（空间外、空目录或不存在）；不给时建临时目录')
     p.add_argument('--now', help='status.json 里摘要的基准时刻，带时区；缺省取本机当前时刻')
 
-    p = sub.add_parser('doc-check', parents=[common], help='核对人读文档：每个对象 ID 都出现、数据指纹一致；可盖章',
+    p = sub.add_parser('doc-check', parents=[common], help='核对人读文档：每个对象 ID 都出现、该在正文讲的 ID 在正文里、数据指纹一致；可盖章',
                        description='读 HTML 的可见文字（不含 script、style、template 与属性），逐个查空间里每个对象的 ID 是否出现；'
-                                   '再比 <meta name="dd-data-fingerprint"> 与当前数据的指纹。\n'
-                                   '缺 ID 报 DOC_MISSING_ID，指纹缺失报 DOC_FINGERPRINT_MISSING，不符报 DOC_FINGERPRINT_MISMATCH；有任一条退出码 1。\n'
-                                   '--stamp --pack <素材包目录>：素材包指纹等于当前数据（否则 DOC_DATA_CHANGED）且 0 缺失时，'
+                                   '再单看正文区（去掉带 data-dd-appendix 属性的附录区、<nav>、<footer>、#wiki-store），'
+                                   '查单元、空间与单元一跳引用的对象（归属见素材包 ownership.tsv）是否出现在正文；'
+                                   '最后比 <meta name="dd-data-fingerprint"> 与当前数据的指纹。\n'
+                                   '缺 ID 报 DOC_MISSING_ID，正文缺报 DOC_BODY_MISSING_ID，指纹缺失报 DOC_FINGERPRINT_MISSING，'
+                                   '不符报 DOC_FINGERPRINT_MISMATCH；有任一条退出码 1。回执另给「正文覆盖 X/全部」。\n'
+                                   '--stamp --pack <素材包目录>：素材包指纹等于当前数据（否则 DOC_DATA_CHANGED）且全文、正文都 0 缺失时，'
                                    '把当前指纹写进 <head>（替换旧的那条）。tech-doc 的 pack 会保留这条 meta，assemble 会丢，盖章放在最后。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('html', nargs='?', help='HTML 路径；缺省为空间根的 <空间标题>.html')
@@ -366,7 +374,7 @@ def run(args):
         sp = _space(args)
         errs = validate_data(sp)
         perrs, warns = validate_prose(sp)
-        warns = warns + humandoc.stale_warnings(sp)
+        warns = warns + humandoc.stale_warnings(sp) + rename.link_root_warnings(sp)
         return {'objects': len(sp.objects)}, errs + perrs, warns
     sp = _space(args)
     if c == 'snapshot':
@@ -434,10 +442,10 @@ def run(args):
         if bad:
             raise ops.DDError(bad, ops.FIX_HINT)
         try:
-            r = humandoc.pack(sp, args.out, args.now)
+            r = docpack.pack(sp, args.out, args.now)
         except humandoc.DocError as e:
             raise ops.DDError(e.problems, e.hint)
-        return r, [], humandoc.text_pack(r)
+        return r, [], docpack.text_pack(r)
     if c == 'doc-check':
         try:
             r, errs = humandoc.check(sp, args.html, args.stamp, args.pack)

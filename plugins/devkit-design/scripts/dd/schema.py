@@ -89,6 +89,8 @@ SPECIFIC = {
         'budget': 'str', 'terms': reflist('term'),
         # 单元成文顺序（06 §5，doc-pack 按它排素材）。取字符串数组而不取 reflist：排序是版式偏好，不进引用图；存在性与类型由 validate 单独查
         'unit_order': 'strlist',
+        # 改单元标题、rename-bodies 时一并改写链接的空间外目录（06 §3），相对空间根，可写 ..；不进引用图
+        'link_roots': 'strlist',
     },
     'upstream': {
         'relation': enum('照单全收', '隔离层', '供需'), 'authority': 'dict',
