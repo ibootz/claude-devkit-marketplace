@@ -114,6 +114,10 @@ with tempfile.TemporaryDirectory() as d:
 print("释义标签")
 e = {"summary": "「新旧库同时写」", "quotes": [{"text": "**双写**：新旧库同时写"}]}
 check("「」片段是原文子串 → 原文摘句", "原文摘句" in wiki.summary_html(e), True)
+e = {"summary": "「先拆『订单』写入」", "quotes": [{"text": "先拆「订单」写入，再切读"}]}
+check("原文自带「」改写成『』 → 原文摘句", "原文摘句" in wiki.summary_html(e), True)
+e = {"summary": "「先拆「订单」写入」", "quotes": [{"text": "先拆「订单」写入，再切读"}]}
+check("内层仍用「」会截断摘句 → AI 整理", "AI 整理" in wiki.summary_html(e), True)
 e = {"summary": "就是两边都写", "quotes": [{"text": "**双写**：新旧库同时写"}]}
 check("其余写法 → AI 整理", "AI 整理" in wiki.summary_html(e), True)
 
