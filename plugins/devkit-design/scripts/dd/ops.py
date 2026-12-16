@@ -1,4 +1,4 @@
-"""写操作：init / new / set / move / link / unlink。
+"""写操作：init / new / set / move / link / unlink / supersede。
 
 每个写操作走同一个闸 _commit：先对现状跑数据层校验，不过就拒绝（列出现存问题）；
 再对改后的内存副本跑一次，不过也拒绝；两次都过才落盘，然后调 after_write。
@@ -335,6 +335,66 @@ def move(space, oid, to, note=None, by=None, pairs=None, now=None):
     _commit(space, [obj])
     _note(synced)
     return obj
+
+
+# ---------- supersede ----------
+
+def supersede(space, new_id, old_ids, note=None, by=None, now=None):
+    """合并单元：新单元对每个旧单元写 supersedes，旧单元转作废，一次原子写入（05 §20）。
+
+    旧单元已作废时只补引用；已有这条 supersedes 时只补作废；两样都齐的报 SUPERSEDE_NOOP。
+    旧单元已交接时拒绝：状态机没有「已交接 → 作废」，先 move 退回收敛中再取代。"""
+    new = _get(space, new_id)
+    if new.get('type') != 'unit':
+        raise DDError([problem('SUPERSEDE_TYPE', new_id, f'{new_id} 是{TYPE_LABEL.get(new.get("type"), new.get("type"))}；'
+                                                          'supersede 只用于设计单元。交接包的取代链由 handoff --supersedes 写')])
+    if not old_ids:
+        raise DDError([problem('USAGE', new_id, '至少给一个被取代的单元 ID')])
+    now = now or store.now_iso()
+    errs, olds, refs = [], [], new.setdefault('refs', [])
+    seen = set()
+    for oid in old_ids:
+        if oid in seen:
+            continue
+        seen.add(oid)
+        if oid == new_id:
+            errs.append(problem('REF_SELF', oid, '单元不能取代自己'))
+            continue
+        o = space.objects.get(oid)
+        if o is None:
+            errs.append(problem('NOT_FOUND', oid, f'空间里没有 {oid}；用 list --type unit 查 ID'))
+            continue
+        if o.get('type') != 'unit':
+            errs.append(problem('SUPERSEDE_TYPE', oid, f'{oid} 是{TYPE_LABEL.get(o.get("type"), o.get("type"))}，不是设计单元'))
+            continue
+        linked = any(r.get('rel') == 'supersedes' and r.get('to') == oid for r in refs)
+        dead = o.get('status') == '作废'
+        if linked and dead:
+            errs.append(problem('SUPERSEDE_NOOP', oid, f'{new_id} 已取代 {oid}，{oid} 也已作废，无需再做'))
+            continue
+        if o.get('status') == '已交接':
+            errs.append(problem('SUPERSEDE_HANDED', oid, f'{oid} 已交接，状态机没有「已交接 → 作废」；先 dd move {oid} 收敛中 '
+                                                          '--note "<退回原因>"，再重跑本命令；新一版交接包由 handoff 出'))
+            continue
+        if not linked:
+            refs.append({'rel': 'supersedes', 'to': oid})
+        if not dead:
+            o = json.loads(json.dumps(o))
+            text = note or f'被 {new_id} 取代'
+            bad = check_transition(space, o, '作废', text)
+            if bad:
+                errs += bad
+                continue
+            o.setdefault('history', []).append({'at': now, 'from': o['status'], 'to': '作废',
+                                                'by': by or o['owner'], 'note': text})
+            o['status'] = '作废'
+            o['updated'] = now
+            olds.append(o)
+    if errs:
+        raise DDError(errs, '取代被拒绝，未改动任何文件。')
+    new['updated'] = now
+    _commit(space, [new] + olds)
+    return new, olds
 
 
 # ---------- link / unlink ----------

@@ -200,6 +200,14 @@ def validate_object(obj, known, root=None):
                 or not norm.endswith('.md'):
             E('BODY_PATH', f'body={b!r} 应为空间根下 {BODY_DIR[t]}/ 里的 .md 相对路径')
 
+    if t == 'fact' and isinstance(obj.get('snapshot_file'), str):
+        sf = obj['snapshot_file']
+        norm = os.path.normpath(sf).replace(os.sep, '/')
+        if os.path.isabs(sf) or '\\' in sf or norm.startswith('..') or norm == '.':
+            E('SNAPSHOT_FILE_PATH', f'snapshot_file={sf!r} 应为快照目录里某个文件的相对路径（用 / 分隔，不出快照目录）')
+        if 'snapshot' not in obj:
+            E('FIELD_MISSING', 'snapshot_file 是相对 snapshot 所指快照目录的路径，要与 snapshot 一起写')
+
     errs += _validate_clock(obj, oid)
     if t == 'space':
         errs += _validate_unit_order(obj, oid, known)
@@ -478,6 +486,20 @@ def validate_data(space):
     return errs
 
 
+VERIFY_RECORD_KINDS = {'预演', 'spike'}  # design-review 的 kind 取值里能测出数字的两种（05 §20）
+
+
+def _verifies(o):
+    """o 能否当估算的验证项：写了 verify_by 的关键假设，或 kind 为预演 / spike 的过程记录。"""
+    if not isinstance(o, dict):
+        return False
+    if o.get('type') == 'assumption':
+        return isinstance(o.get('verify_by'), str) and bool(o['verify_by'].strip())
+    if o.get('type') == 'record':
+        return str(o.get('kind', '')).strip().lower() in VERIFY_RECORD_KINDS
+    return False
+
+
 def validate_prose(space):
     """返回 (errors, warnings)。"""
     errs, warns = [], []
@@ -505,6 +527,12 @@ def validate_prose(space):
                         if mark in bodymod.NEEDS_REF and not has_ref:
                             errs.append(problem('ASSERT_NO_REF', f'{rel}:{n}',
                                                 f'〔{mark}〕断言缺 [[ID]] 引用：「{snippet}」（02 §8 Q2）'))
+                    for n, mark, ids, numeric, snippet in bodymod.assertion_details(text):
+                        if mark == '假设' and numeric and ids and not any(_verifies(space.objects.get(i)) for i in ids):
+                            warns.append(problem('ESTIMATE_UNVERIFIED', f'{rel}:{n}',
+                                                 f'〔假设〕里有数字，按估算处理，但所挂 [[ID]] 里没有验证项：「{snippet}」；'
+                                                 '挂一条写了 verify_by 的关键假设，或 kind 为 预演 / spike 的过程记录；'
+                                                 '数字已核实的改标〔事实〕（05 §20）'))
     bodies = set()
     for oid, o in space.objects.items():
         if o.get('type') in BODY_DIR and isinstance(o.get('body'), str):
@@ -528,6 +556,14 @@ def validate_prose(space):
             warns.append(problem('SNAPSHOT_UNVERIFIED', oid, f'快照目录 {pth} 在，但没有 scan 记录，不是经 snapshot add 先扫后落盘的；'
                                                              '视为待核验，用 dd scan 扫一遍并由人确认'))
     for oid, o in sorted(space.objects.items()):
+        sf = o.get('snapshot_file') if o.get('type') == 'fact' else None
+        snap = space.objects.get(o.get('snapshot')) if isinstance(sf, str) else None
+        pth = snap.get('path') if isinstance(snap, dict) else None
+        if isinstance(pth, str) and os.path.isdir(os.path.join(space.root, *pth.split('/'))) \
+                and not os.path.isfile(os.path.join(space.root, *pth.split('/'), *sf.split('/'))):
+            warns.append(problem('SNAPSHOT_FILE_MISSING', oid, f'snapshot_file={sf} 在快照 {o["snapshot"]} 的目录 {pth} 里不存在；'
+                                                               'stale 比不了内容、只能按时间判。按快照里的实际路径 set snapshot_file'))
+    for oid, o in sorted(space.objects.items()):
         if o.get('type') == 'unit' and naming.follows_unit_convention(oid, o.get('body')):
             want = naming.unit_body(oid, o.get('title'))
             if os.path.normpath(o['body']).replace(os.sep, '/') != want:
@@ -545,6 +581,13 @@ def validate_prose(space):
                 if tgt.get('status') not in (None, '被修正'):
                     warns.append(problem('CORRECTS_PENDING', r['to'],
                                          f'{oid} 以 corrects 修正它，但它的状态仍是 {tgt.get("status")}；用 move 改为 被修正'))
+            if isinstance(r, dict) and r.get('rel') == 'supersedes' and o.get('type') == 'unit':
+                tgt = space.objects.get(r.get('to'), {})
+                if tgt.get('type') == 'unit' and tgt.get('status') != '作废':
+                    fix = (f'先 dd move {r["to"]} 收敛中 --note "<退回原因>"，再 dd supersede {oid} {r["to"]}'
+                           if tgt.get('status') == '已交接' else f'用 dd supersede {oid} {r["to"]} 补上作废')
+                    warns.append(problem('SUPERSEDED_ALIVE', r['to'],
+                                         f'{oid} 以 supersedes 取代它，但它的状态仍是 {tgt.get("status")}；{fix}（05 §20）'))
     return errs, warns
 
 

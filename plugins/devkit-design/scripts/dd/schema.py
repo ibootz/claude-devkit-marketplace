@@ -104,6 +104,7 @@ SPECIFIC = {
         'upstream': ref('upstream'), 'coordinate': 'str', 'verify_method': 'str',
         'confidence': 'str', 'maturity': enum(*MATURITY), 'verified_at': 'when',
         'snapshot': ref('snapshot'),
+        'snapshot_file': 'str',  # 事实所依据的快照内文件（相对快照目录），stale 按它比内容（05 §20）
     },
     'requirement': {'upstream': ref('upstream'), 'coordinate': 'str', 'withdrawn': 'bool'},
     'unit': {

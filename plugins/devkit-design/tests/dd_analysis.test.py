@@ -267,4 +267,40 @@ with tempfile.TemporaryDirectory() as T:
     expect('brief --json 退出码 0、各栏齐全', code == 0 and {'clock', 'invalid_assumptions', 'zero_block_units',
            'leverage', 'recent_changes', 'stale_counts', 'snapshot_diff'} <= set(j['result']), j)
 
+print('\n[7] stale · 依据过时按 snapshot_file 比内容（05 §20）')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    us = mk(root, 'upstream')
+    s1 = mk(root, 'snapshot', f'upstream={us}', 'taken_at=2026-12-01T10:00:00+08:00', f'path=snapshots/{us}/v1')
+    s2 = mk(root, 'snapshot', f'upstream={us}', 'taken_at=2026-12-10T10:00:00+08:00', f'path=snapshots/{us}/v2')
+    write(root, f'snapshots/{us}/v1/api/a.md', '接口甲\n')
+    write(root, f'snapshots/{us}/v2/api/a.md', '接口甲\n')
+    write(root, f'snapshots/{us}/v1/api/b.md', '接口乙 v1\n')
+    write(root, f'snapshots/{us}/v2/api/b.md', '接口乙 v2\n')
+    write(root, f'snapshots/{us}/v1/api/c.md', '接口丙\n')
+    same = mk(root, 'fact', f'upstream={us}', f'snapshot={s1}', 'snapshot_file=api/a.md')
+    changed = mk(root, 'fact', f'upstream={us}', f'snapshot={s1}', 'snapshot_file=api/b.md')
+    gone = mk(root, 'fact', f'upstream={us}', f'snapshot={s1}', 'snapshot_file=api/c.md')
+    missing = mk(root, 'fact', f'upstream={us}', f'snapshot={s1}', 'snapshot_file=api/none.md')
+    plain = mk(root, 'fact', f'upstream={us}', f'snapshot={s1}')
+    un = mk(root, 'unit')
+    link(root, un, 'relies_on', same)
+    r = analysis.stale(load(root))
+    got = {(x['id'], x['target']) for x in r['items'] if x['code'] == 'BASIS_OUTDATED'}
+    msg = {x['id']: x['message'] for x in r['items'] if x['code'] == 'BASIS_OUTDATED'}
+    expect('文件新旧快照逐字节相同：事实不报过时，依赖它的单元也不报', not any(same in p or un == p[0] for p in got), got)
+    expect('内容相同的列进 result.unchanged', [x['id'] for x in r['unchanged']] == [same]
+           and r['unchanged'][0]['newer'] == s2, r['unchanged'])
+    expect('文件内容变了：报过时，说明写「内容已变」', (changed, s2) in got and '内容已变' in msg[changed], msg)
+    expect('新快照里没有这个文件：报过时，说明写「不存在」', (gone, s2) in got and '不存在' in msg[gone], msg)
+    expect('旧快照里读不到文件：退回按时间判并说明', (missing, s2) in got and '按时间判' in msg[missing], msg)
+    expect('没写 snapshot_file：仍按时间判', (plain, s2) in got, got)
+    code, j = cli_json('stale', '--space', root)
+    expect('stale --json 带 unchanged', code == 0 and [x['id'] for x in j['result']['unchanged']] == [same], j)
+    tamper(root, s1, path='../外面')
+    r = analysis.stale(load(root))
+    expect('快照 path 越出空间：不读文件，退回按时间判、不抛异常',
+           any(x['id'] == same and x['code'] == 'BASIS_OUTDATED' for x in r['items']), r['items'])
+
 finish()

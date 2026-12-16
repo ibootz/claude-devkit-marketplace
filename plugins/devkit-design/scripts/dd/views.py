@@ -294,6 +294,14 @@ def upstream_views(c):
     return out
 
 
+def _snap_cell(c, f):
+    """快照列：快照链接，写了 snapshot_file 时后接文件路径。"""
+    if not isinstance(f.get('snapshot'), str):
+        return '—'
+    sf = f.get('snapshot_file')
+    return c.link(f['snapshot']) + (f' · {esc(sf)}' if isinstance(sf, str) else '')
+
+
 def _facts(c, facts):
     out = []
     if not facts:
@@ -306,7 +314,7 @@ def _facts(c, facts):
         out += [f'### 事实 · {m or "未标成熟度"}（{len(grp)}）', '']
         out += table(['事实', '坐标', '印证程度', '核实于', '快照'],
                      [[c.link(f['id']), esc(f.get('coordinate')), esc(f.get('confidence')),
-                       esc(f.get('verified_at')), c.link(f['snapshot']) if isinstance(f.get('snapshot'), str) else '—']
+                       esc(f.get('verified_at')), _snap_cell(c, f)]
                       for f in grp]) + ['']
     return out
 

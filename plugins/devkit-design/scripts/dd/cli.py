@@ -104,6 +104,17 @@ def build_parser():
     p.add_argument('to', help='被引用对象 ID')
     p.add_argument('--note', help='说明')
 
+    p = sub.add_parser('supersede', parents=[common], help='合并单元：新单元取代旧单元，旧单元转作废',
+                       description='一次原子写入：<新UN> 对每个 <旧UN> 加 supersedes 引用，旧单元 move 到 作废（note 缺省「被 <新UN> 取代」）。\n'
+                                   '旧单元已作废时只补引用；已有引用时只补作废。旧单元已交接时拒绝（SUPERSEDE_HANDED）：'
+                                   '先 move 退回收敛中再取代。只用于设计单元，交接包的取代链由 handoff 写。\n'
+                                   '旧单元作废后，仍依赖它的对象会在 stale 里报依据失效，按 design-write「拆分与合并」逐条迁到新单元。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('id', help='取代方（合并后的新单元）')
+    p.add_argument('old', nargs='+', help='被取代的单元，可给多个')
+    p.add_argument('--note', help='写进旧单元作废 history 的理由，缺省「被 <新UN> 取代」')
+    p.add_argument('--by', help='谁改的，缺省取各旧单元的 owner')
+
     p = sub.add_parser('unlink', parents=[common], help='删一条引用 <ID> <rel> <目标ID>')
     p.add_argument('id')
     p.add_argument('rel')
@@ -302,6 +313,7 @@ def _analysis_parsers(sub, common):
                    description='五类（02 §4），每条带 code：BASIS_OUTDATED 依据过时、BASIS_INVALID 依据失效、'
                                'BROKEN_LINK 断链、ORPHAN 孤儿、STATE_CONFLICT 状态矛盾。\n'
                                '依据过时：事实的 snapshot 被同一上游 taken_at 更晚的快照取代、且 verified_at 不晚于新快照。'
+                               '事实写了 snapshot_file 时只在该文件新旧快照内容不同（或新快照里没有）才报；内容相同的列进 result.unchanged。'
                                '处理：重核事实后 set snapshot=<新快照> verified_at=<时刻>。\n'
                                '依据失效：依赖的对象已作废、被修正（或被 corrects 指向）、已撤题、已推翻、条件失效，'
                                '需求 withdrawn=true，过程记录部分失效；corrects、amends、supersedes、split_from 这类血统边不算。\n'
@@ -425,6 +437,10 @@ def run(args):
     if c == 'link':
         obj = ops.link(sp, args.id, args.rel, args.to, args.note)
         return {'object': obj}, [], f'已引用：{args.id} {args.rel} → {args.to}'
+    if c == 'supersede':
+        obj, olds = ops.supersede(sp, args.id, args.old, args.note, args.by)
+        done = '、'.join(o['id'] for o in olds) or '无'
+        return {'object': obj, 'voided': olds}, [], f'已取代：{args.id} supersedes {" ".join(args.old)}；转作废：{done}'
     if c == 'unlink':
         obj = ops.unlink(sp, args.id, args.rel, args.to)
         return {'object': obj}, [], f'已删除引用：{args.id} {args.rel} → {args.to}'

@@ -293,4 +293,39 @@ with tempfile.TemporaryDirectory() as T:
     code, out = cli('new', 'issue', '--title', '无正文', '--owner', '张强', cwd=sub)
     expect('没有 body 的类型不打印 body 行', code == 0 and 'body：' not in out, out)
 
+print('\n[9] supersede：合并单元一次写入取代引用与作废（05 §20）')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    new, a, b = mk(root, 'unit')['id'], mk(root, 'unit')['id'], mk(root, 'unit')['id']
+    dead = mk(root, 'unit')['id']
+    mv(root, dead, '作废', '先停了')
+    code, j = cli_json('supersede', new, a, b, dead, '--space', root)
+    sp = load(root)
+    refs = {r['to'] for r in sp.objects[new]['refs'] if r['rel'] == 'supersedes'}
+    expect('退出码 0；新单元对三个旧单元都有 supersedes', code == 0 and refs == {a, b, dead}, j)
+    expect('未作废的旧单元转作废，note 缺省「被 <新UN> 取代」',
+           all(sp.objects[x]['status'] == '作废' and sp.objects[x]['history'][-1]['note'] == f'被 {new} 取代'
+               for x in (a, b)), [sp.objects[x]['history'][-1] for x in (a, b)])
+    expect('已作废的旧单元只补引用、不再追加 history', len(sp.objects[dead]['history']) == 1
+           and [o['id'] for o in j['result']['voided']] == [a, b], sp.objects[dead]['history'])
+    r = refused(ops.supersede, load(root), new, [a], now=NOW)
+    expect('引用与作废都已齐 → SUPERSEDE_NOOP', r == ['SUPERSEDE_NOOP'], r)
+
+    handed, c = mk(root, 'unit')['id'], mk(root, 'unit')['id']
+    tree = snapshot_tree(root)
+    r = refused(ops.supersede, load(root), new, [c, handed, 'UN-ZZZZ', new], now=NOW)
+    expect('不存在的 ID、取代自己 → 整条拒绝', r is not None and {'NOT_FOUND', 'REF_SELF'} <= set(r), r)
+    expect('被拒时一个字节都没改', snapshot_tree(root) == tree)
+    us = mk(root, 'upstream')['id']
+    r = refused(ops.supersede, load(root), us, [c], now=NOW)
+    expect('取代方不是单元 → SUPERSEDE_TYPE', r == ['SUPERSEDE_TYPE'], r)
+
+    ops.link(load(root), new, 'supersedes', c, now=NOW)
+    ops.supersede(load(root), new, [c], note='并入新单元', now=NOW)
+    sp = load(root)
+    expect('已有引用只补作废，--note 写进 history', sp.objects[c]['status'] == '作废'
+           and sp.objects[c]['history'][-1]['note'] == '并入新单元'
+           and sum(1 for r in sp.objects[new]['refs'] if r['to'] == c) == 1, sp.objects[c])
+
 finish()

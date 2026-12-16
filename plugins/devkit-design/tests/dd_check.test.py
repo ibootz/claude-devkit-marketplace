@@ -184,4 +184,58 @@ with tempfile.TemporaryDirectory() as T:
     code, j = cli_json('check', '--space', root)
     expect('警告出现在 --json 的 warnings 里', len(j['warnings']) == 2, j)
 
+print('\n[5] 估算挂验证项、取代未作废、snapshot_file 形状（05 §20）')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    us = mk(root, 'upstream')['id']
+    sn = mk(root, 'snapshot', f'upstream={us}')['id']
+    as_open = mk(root, 'assumption', 'blocking=false')
+    as_ok = mk(root, 'assumption', 'blocking=false', 'verify_by=压测 1000 并发')
+    rec = mk(root, 'record', 'kind=预演')
+    rec_talk = mk(root, 'record', 'kind=讨论')
+    un = mk(root, 'unit')
+    write(root, un['body'], '\n'.join([
+        f'- 〔假设〕平台单次最多返回 500 条 [[{as_open["id"]}]]',
+        f'- 〔假设〕峰值 200 QPS [[{as_ok["id"]}]]',
+        f'- 〔假设〕回调延迟 3 秒内 [[{rec["id"]}]]',
+        f'- 〔假设〕重试 5 次够用 [[{rec_talk["id"]}]]',
+        f'- 〔假设〕走 OAuth2 的 v2 接口 [[{as_open["id"]}]]',
+        f'- 〔假设〕2026-12-20 前上线 [[{as_open["id"]}]]',
+        f'- 〔事实〕单页 100 条 [[{as_open["id"]}]]',
+        f'- 〔假设〕P99延迟200ms内 [[{as_open["id"]}]]',
+        f'- 〔假设〕调用API最多500次 [[{as_open["id"]}]]',
+        f'- 〔假设〕走OAuth2接口 [[{as_open["id"]}]]',
+    ]) + '\n')
+    errs, warns = validate_prose(load(root))
+    est = sorted(int(p['where'].rsplit(':', 1)[1]) for p in warns if p['code'] == 'ESTIMATE_UNVERIFIED')
+    expect('含数字的〔假设〕只挂了无 verify_by 的假设或讨论记录 → ESTIMATE_UNVERIFIED（第 1、4 行；'
+           '中文与字母数字不隔空格的第 8、9 行也认得出，第 10 行 OAuth2 不算）', est == [1, 4, 8, 9], warns)
+    expect('估算缺验证只是警告，不进 errors', 'ESTIMATE_UNVERIFIED' not in codes(errs), errs)
+    expect('verify_by 非空的假设、kind=预演 的记录算验证项；标识符与日期里的数字不算估算；〔事实〕不查',
+           not any(n in est for n in (2, 3, 5, 6, 7)), est)
+
+    old, dead, new = mk(root, 'unit'), mk(root, 'unit'), mk(root, 'unit')
+    ops.move(load(root), dead['id'], '作废', '不做了', now=NOW)
+    ops.link(load(root), new['id'], 'supersedes', old['id'], now=NOW)
+    ops.link(load(root), new['id'], 'supersedes', dead['id'], now=NOW)
+    errs, warns = validate_prose(load(root))
+    expect('被 supersedes 取代的单元未作废 → 警告 SUPERSEDED_ALIVE', 'SUPERSEDED_ALIVE' in codes(warns, old['id']), warns)
+    expect('被取代且已作废的不报', 'SUPERSEDED_ALIVE' not in codes(warns, dead['id']), warns)
+
+    fa = mk(root, 'fact', f'upstream={us}', f'snapshot={sn}', 'snapshot_file=docs/api.md')
+    expect('snapshot_file 是快照内相对路径 → 合格', not validate_data(load(root)), validate_data(load(root)))
+    for bad in ('../x.md', '/etc/x.md', 'a\\b.md'):
+        r = refused(ops.set_fields, load(root), fa['id'], [f'snapshot_file={bad}'], now=NOW)
+        expect(f'snapshot_file={bad!r} → SNAPSHOT_FILE_PATH', r is not None and 'SNAPSHOT_FILE_PATH' in r, r)
+    tamper(root, load(root).objects[sn], path=f'snapshots/{us}/v1')
+    write(root, f'snapshots/{us}/v1/docs/other.md', 'x\n')
+    errs, warns = validate_prose(load(root))
+    expect('snapshot_file 在快照目录里不存在 → 警告 SNAPSHOT_FILE_MISSING', 'SNAPSHOT_FILE_MISSING' in codes(warns, fa['id']), warns)
+    write(root, f'snapshots/{us}/v1/docs/api.md', 'y\n')
+    errs, warns = validate_prose(load(root))
+    expect('文件补上后不再报', 'SNAPSHOT_FILE_MISSING' not in codes(warns), warns)
+    r = refused(ops.new, load(root), 'fact', '缺快照', '张强', None, [f'upstream={us}', 'snapshot_file=a.md'], now=NOW)
+    expect('只写 snapshot_file 不写 snapshot → FIELD_MISSING', r is not None and 'FIELD_MISSING' in r, r)
+
 finish()

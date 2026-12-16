@@ -3,6 +3,7 @@
 数据层被手改坏时照常运行（跳过形状不对的条目），因为断链这类问题恰恰只在坏数据上出现。
 各判定口径的出处与推定见 docs/devkit-design/02-数据与脚本规格.md §10。
 """
+import os
 from collections import deque
 from datetime import date, datetime, time, timedelta
 
@@ -120,6 +121,26 @@ def _verified_after(fact, snap):
     return d is not None and d >= t
 
 
+def _snap_file(space, snap, rel, cache):
+    """快照目录里 rel 那一个文件的字节；路径不合规或读不到返回 None。单次 stale 调用内按 (快照, 文件) 缓存。
+
+    只读这一个文件：stale 在每个写命令后的 render 里都会跑，不能整目录读。"""
+    key = (snap.get('id'), rel)
+    if key not in cache:
+        data, p = None, snap.get('path')
+        if isinstance(p, str) and isinstance(rel, str):
+            base = os.path.normpath(p).replace(os.sep, '/')
+            r = os.path.normpath(rel).replace(os.sep, '/')
+            if not (os.path.isabs(p) or base.startswith('..') or os.path.isabs(rel) or r.startswith('..')):
+                try:
+                    with open(os.path.join(space.root, *base.split('/'), *r.split('/')), 'rb') as f:
+                        data = f.read()
+                except OSError:
+                    data = None
+        cache[key] = data
+    return cache[key]
+
+
 def _skip_dependent(o):
     return o is None or is_dead(o) or is_closed(o)
 
@@ -151,8 +172,10 @@ def stale(space, graph=None):
         items.append({'code': code, 'kind': KIND_LABEL[code], 'id': oid, 'target': target,
                       'via': via, 'message': message})
 
-    # 依据过时：事实的快照被同一上游更新的快照取代，且事实未在新快照之后重核
-    outdated = {}
+    # 依据过时：事实的快照被同一上游更新的快照取代，且事实未在新快照之后重核。
+    # 事实写了 snapshot_file 时按内容判：该文件在新旧快照里逐字节相同就不报，记进 unchanged（05 §20）；
+    # 读不到任一边的文件时退回按时间判，报出时说明原因。
+    outdated, unchanged, cache = {}, [], {}
     for oid, o in space.objects.items():
         if o.get('type') != 'fact' or is_closed(o):
             continue
@@ -161,9 +184,21 @@ def stale(space, graph=None):
             continue
         newer = _newer_snapshot(space, snap)
         if newer is not None and not _verified_after(o, newer):
+            sf, why = o.get('snapshot_file'), ''
+            if isinstance(sf, str):
+                old_b, new_b = _snap_file(space, snap, sf, cache), _snap_file(space, newer, sf, cache)
+                if old_b is not None and old_b == new_b:
+                    unchanged.append({'id': oid, 'snapshot': snap['id'], 'newer': newer['id'], 'file': sf})
+                    continue
+                if old_b is None:
+                    why = f'；旧快照里读不到 {sf}，无从比内容，按时间判'
+                elif new_b is None:
+                    why = f'；所依据的 {sf} 在新快照里不存在'
+                else:
+                    why = f'；所依据的 {sf} 在新快照里内容已变'
             outdated[oid] = newer
             add('BASIS_OUTDATED', oid, newer['id'], 'field:snapshot',
-                f'事实的快照 {label(snap)} 已被 {label(newer)} 取代，事实未在新快照之后重核；'
+                f'事实的快照 {label(snap)} 已被 {label(newer)} 取代，事实未在新快照之后重核{why}；'
                 f'重核后用 set 把 snapshot 改为 {newer["id"]}、更新 verified_at')
     for a, b, e in g.dependencies():
         if b in outdated and not _skip_dependent(_obj(space, a)):
@@ -223,7 +258,8 @@ def stale(space, graph=None):
     order = {c: i for i, (c, _) in enumerate(STALE_KINDS)}
     items.sort(key=lambda x: (order[x['code']], x['id'], x['target'] or '', x['via'] or ''))
     counts = {c: sum(1 for x in items if x['code'] == c) for c, _ in STALE_KINDS}
-    return {'items': items, 'counts': counts}
+    unchanged.sort(key=lambda x: x['id'])
+    return {'items': items, 'counts': counts, 'unchanged': unchanged}
 
 
 # ---------- coverage ----------

@@ -8,6 +8,8 @@
 4. 一条断言 = 从标记起，到同块内下一个强度标记或块尾为止。
    〔事实〕〔假设〕断言的这一段里必须至少有一个 [[...]]，否则报 ASSERT_NO_REF。
    [[...]] 里的 ID 格式与是否存在另由断链检查报。
+5. 估算（05 §20）：〔假设〕断言去掉 [[...]]、日期时刻、字母开头的标识符（v2、OAuth2、Q3）后仍含阿拉伯数字，
+   按估算处理；check 要求它所挂的 [[ID]] 里有验证项，否则报 ESTIMATE_UNVERIFIED 警告。
 """
 import re
 
@@ -17,6 +19,9 @@ INLINE_CODE_RE = re.compile(r'`[^`\n]*`')
 FENCE_RE = re.compile(r'^\s*(```|~~~)')
 LIST_RE = re.compile(r'^\s*([-*+]|\d+[.)])\s')
 NEEDS_REF = {'事实', '假设'}
+# 判「含数字」前先剔掉：[[ID]]、日期与时刻、字母开头的标识符
+NOT_NUMBER_RE = re.compile(r'\[\[[^\[\]\n]*\]\]|\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:[+-]\d{2}:?\d{2}|Z)?)?|[A-Za-z_][A-Za-z0-9_.-]*')
+DIGIT_RE = re.compile(r'\d')
 
 
 def _lines(text):
@@ -77,6 +82,22 @@ def assertions(text):
             seg = block[m.start():end]
             line = start + block[:m.start()].count('\n')
             out.append((line, m.group(1), bool(REF_RE.search(seg)), seg.replace('\n', ' ')[:40]))
+    return out
+
+
+def assertion_details(text):
+    """[(行号, 标记, [[ ]] 内原文列表, 是否含数字, 断言片段前 40 字)]。切分与 assertions 相同；
+    是否含数字按模块文档串第 5 条剔除后再判。"""
+    out = []
+    for start, block in _blocks(text):
+        marks = list(MARK_RE.finditer(block))
+        for i, m in enumerate(marks):
+            end = marks[i + 1].start() if i + 1 < len(marks) else len(block)
+            seg = block[m.end():end]
+            line = start + block[:m.start()].count('\n')
+            ids = [x.group(1).strip() for x in REF_RE.finditer(seg)]
+            numeric = bool(DIGIT_RE.search(NOT_NUMBER_RE.sub(' ', seg)))
+            out.append((line, m.group(1), ids, numeric, block[m.start():end].replace('\n', ' ')[:40]))
     return out
 
 

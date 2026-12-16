@@ -34,7 +34,7 @@ when_to_use: 会话开始要继续某个设计空间，或用户说「现在什�
 
 1. 对每个有新快照的上游：`dd snapshot diff <新快照ID>`（与同一上游上一份比）；只有一份快照时报 `NO_BASE`，跳过。要比任意两份时给两个 ID，旧的在前。
 2. 改名候选：负责人确认的，`dd new term --title <新词> --owner <负责人> --set renamed_from=<旧词>` 记下。
-3. `dd stale --json`：看 `result.counts` 与各条明细。`BASIS_OUTDATED`（依据过时）是本轮重核对象；`BASIS_INVALID`、`BROKEN_LINK`、`ORPHAN`、`STATE_CONFLICT` 列进摘要第 4、5 层。
+3. `dd stale --json`：看 `result.counts` 与各条明细。`BASIS_OUTDATED`（依据过时）是本轮重核对象；`result.unchanged` 里的事实所依据的文件没变，不重核，`dd set <FA-ID> snapshot=<新快照ID>` 跟上即可（`verified_at` 不改）；`BASIS_INVALID`、`BROKEN_LINK`、`ORPHAN`、`STATE_CONFLICT` 列进摘要第 4、5 层。
 
 完成判据：每个上游的变化都有 diff 结果或注明「无新快照」；拿到 `stale` 计数。
 

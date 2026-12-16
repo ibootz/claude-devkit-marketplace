@@ -39,7 +39,7 @@ FIELD_LABEL = {
     'relation': '关系类型', 'authority': '按主题的权威顺序', 'maturity_rules': '成熟度识别规则', 'location': '位置',
     'upstream': '上游', 'version': '版本', 'taken_at': '快照时刻', 'path': '快照路径', 'scan': '脱敏扫描结果',
     'coordinate': '坐标', 'verify_method': '核实方式', 'confidence': '印证程度', 'maturity': '成熟度',
-    'verified_at': '核实于', 'snapshot': '快照', 'withdrawn': '已撤回', 'body': '正文', 'parent': '上级单元',
+    'verified_at': '核实于', 'snapshot': '快照', 'snapshot_file': '快照内文件', 'withdrawn': '已撤回', 'body': '正文', 'parent': '上级单元',
     'split_from': '拆自', 'handoff_tier': '交接档位',
     'gate_judgments': '门禁人判记录（条件号 → 结论 result / 判定人 by / 理由 note / 判于 at）',
     'conditions': '有条件交接三项（事实 fact / 使用限制 limit / 重核时点 recheck_at / 失败退路 fallback）', 'scope': '范围', 'level': '级别', 'producer': '提供方',

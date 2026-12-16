@@ -42,12 +42,14 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
    - 第 1 节：每句断言以〔事实〕〔假设〕〔判断〕开头；〔事实〕必挂 `[[FA-…]]`，〔假设〕必挂 `[[AS-…]]`。
    - 第 2 节：`[[ID]]` 挂支撑它的最小集合；依赖拍板挂 `[[DC-…]]`，只提「还没定」挂 `[[IS-…]]`；源码坐标只写进 `fact.coordinate`。
    - 第 3 节：每条事实写齐坐标、核实方式、印证程度、核实日期。
+   - 〔假设〕里带数字（容量、耗时、次数）就是估算：挂的 `[[ID]]` 里要有验证项，即写了 `verify_by` 的假设，或 `kind=预演` / `spike` 的过程记录。
 3. 被引用的对象先建或后建都行（正文断链只由 `check` 报，不拦写命令）：
 
    ```bash
    dd new fact --title <一句话> --owner <负责人> --set upstream=<US-ID> --set coordinate=<仓库@版本:路径:行号> \
      --set verify_method=<读码|实测|书面文档> --set confidence=<单一来源|多个来源相互印证|与其他来源冲突> \
-     --set maturity=<已实现|实现中|书面约定|蓝图|明确不支持|未表态> --set verified_at=<日期> --set snapshot=<SN-ID>
+     --set maturity=<已实现|实现中|书面约定|蓝图|明确不支持|未表态> --set verified_at=<日期> --set snapshot=<SN-ID> \
+     --set snapshot_file=<快照目录里的相对路径>   # 上游出新快照时只比这个文件，内容没变就不报过时
    dd new assumption --title <一句话> --owner <负责人> --set condition=<错了结论会怎样> --set blocking=<true|false>
    dd link <UN-ID> relies_on <FA-ID>     # 依赖事实
    dd link <UN-ID> assumes <AS-ID>       # 依赖假设
@@ -63,8 +65,8 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 ### 4. 拆分与合并（九步第 5 步）
 
 - 拆分：每块 `dd new unit --title <新块> --owner <负责人> --set split_from=<原UN-ID>`。
-- 合并：新建合并后的单元，再 `dd link <新UN-ID> supersedes <被合并UN-ID>`，每个被合并单元一条。
-- 原单元上的依据、假设、拍板、错位逐条用 `link` / `unlink` 迁到新单元，或重新判定；不留悬空引用。原单元不再使用时 `dd move <原UN-ID> 作废 --note "已拆为……"`。
+- 合并：新建合并后的单元，再 `dd supersede <新UN-ID> <被合并UN-ID> [<被合并UN-ID> ...]`：一条命令写好取代引用并把被合并单元转作废。被合并单元已交接时先 `dd move <UN-ID> 收敛中 --note "<原因>"`。
+- 原单元上的依据、假设、拍板、错位逐条用 `link` / `unlink` 迁到新单元，或重新判定；不留悬空引用。拆分后原单元不再使用时 `dd move <原UN-ID> 作废 --note "已拆为……"`；合并时 `supersede` 已经作废了原单元，`dd stale` 的依据失效列出的就是还没迁走的引用。
 - 跨单元的接口、事件、共用对象登记成契约：`dd new contract --title <契约名> --owner <负责人> --set scope=单元间 --set level=<红线|可协商>`，再 `dd link <CT-ID> binds <UN-ID>`（每个受约束单元一条）。
 - 拆合依据落一条过程记录（`kind=讨论`）。
 
@@ -79,7 +81,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 ### 6. 校验
 
-1. `dd check`：断言缺引用、断链按 assertions.md 第 1～3 节处理；`BODY_NAME_OUTDATED` 跑 `dd rename-bodies --dry-run` 给负责人看清单后执行。标为事实却挂不出 `fact` 的，改标〔假设〕并 `new assumption`，不凭空造事实。
+1. `dd check`：断言缺引用、断链按 assertions.md 第 1～3 节处理；`BODY_NAME_OUTDATED` 跑 `dd rename-bodies --dry-run` 给负责人看清单后执行。标为事实却挂不出 `fact` 的，改标〔假设〕并 `new assumption`，不凭空造事实。警告 `ESTIMATE_UNVERIFIED` 给估算补验证项或改标〔事实〕；`SUPERSEDED_ALIVE` 按提示跑 `supersede`；`SNAPSHOT_FILE_MISSING` 按快照里的实际路径改 `snapshot_file`。
 2. `dd stale --json`：本单元相关的 `ORPHAN`（没有 `covers` 的单元）、`BASIS_INVALID` 当轮处理或写明留到哪一步。
 
 完成判据：`check` 退出码 0；回复里列出本轮新建与改动的对象（「标题(ID)」）和建议的下一步。
