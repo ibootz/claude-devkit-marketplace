@@ -5,14 +5,14 @@ import os
 import sys
 from datetime import datetime
 
-from . import analysis, closing, export, handoff, migrate, ops, query, reader, scan, store, textout, upstream, views
+from . import analysis, closing, docpack, export, handoff, humandoc, migrate, ops, query, rename, scan, store, textout, upstream, views
 from .schema import MACHINES, RELS, TYPE_LABEL, TYPES
 from .validate import validate_data, validate_prose
 
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
 READ_ONLY = {'show', 'list', 'graph', 'impact', 'stale', 'coverage', 'clock', 'brief', 'gate', 'close-check',
              'health', 'snapshot diff'}
-FINDING_CMDS = {'check', 'scan'}  # 有发现即退出码 1
+FINDING_CMDS = {'check', 'scan', 'doc-check'}  # 有发现即退出码 1
 
 DESCRIPTION = """devkit-design 设计空间的数据工具：对象读写与校验、引用图分析、md 视图、上游快照、交接与收尾。
 data/ 下的 JSON 一律经本工具改，不要手编；写命令落盘前先做数据层校验，不过就拒绝写入；
@@ -59,8 +59,9 @@ def build_parser():
                        description=f'新建对象并分配 ID（前缀-4 位随机，撞号重抽）。类型：{TYPES_LINE}。\n'
                                    '有状态机的类型不给 --status 时取初始状态；事项按 grade 推出'
                                    '（无 grade→新事项，拍板级→待答，其余→已登记）；拍板必须给 --status。\n'
-                                   'unit 的 body 自动设为 design/<ID>.md，record 的 body 自动设为 '
-                                   'records/<日期>-<ID>-<标题>.md；正文文件由你另写。',
+                                   'unit 的 body 自动设为 design/<ID>-<标题>.md，record 的 body 自动设为 '
+                                   'records/<日期>-<ID>-<标题>.md（标题按 06 §2 清洗：冒号删去，空白与 / \\ * ? " < > | # [ ] ( ) ` 换成 -，'
+                                   '最长 40 字）；正文文件由你另写。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('type', help='对象类型（英文名）')
     p.add_argument('--title', required=True, help='一句话标题')
@@ -71,10 +72,17 @@ def build_parser():
 
     p = sub.add_parser('set', parents=[common], help='改对象属性（不含状态与引用）',
                        description='改属性。status 用 move 改，refs 用 link / unlink 改；'
-                                   'id、type、schema、history、created、updated 由脚本维护。')
+                                   'id、type、schema、history、created、updated 由脚本维护。\n'
+                                   '改设计单元的 title（且没同时改 body）时，正文文件跟着改名为 design/<ID>-<新标题>.md'
+                                   '（在 git 里用 git mv），并改写空间内 md 里指向旧路径的链接；records/、handoffs/ 不改，'
+                                   '残留的旧文件名在 BODY_RENAMED 提示里逐处列出。空间外的文档：空间字段 link_roots 登记的目录'
+                                   '（相对空间根）自动一并改写，--also <目录> 临时追加；其中的别的设计空间整个跳过。'
+                                   '目标文件名已被占用时拒绝（BODY_TARGET_EXISTS）。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('id', help='对象 ID')
     p.add_argument('assign', nargs='*', metavar='字段=值')
     p.add_argument('--unset', action='append', metavar='字段', help='删掉一个可选字段，可重复')
+    p.add_argument('--also', action='append', metavar='目录', help='改单元标题引起正文改名时，这个空间外目录里的 md 链接也改写（在 link_roots 之外临时追加）；可重复')
 
     p = sub.add_parser('move', parents=[common], help='改状态（按状态机校验）',
                        description=f'按状态机流转并追加 history。各类状态：{STATES_LINE}。\n'
@@ -96,6 +104,18 @@ def build_parser():
     p.add_argument('to', help='被引用对象 ID')
     p.add_argument('--note', help='说明')
 
+    p = sub.add_parser('supersede', parents=[common], help='合并单元：新单元取代旧单元，旧单元转作废',
+                       description='一次原子写入：<新UN> 对每个 <旧UN> 加 supersedes 引用，旧单元 move 到 作废（note 缺省「被 <新UN> 取代」）。\n'
+                                   '旧单元已作废时只补引用；已有引用时只补作废。旧单元已交接时拒绝（SUPERSEDE_HANDED）：'
+                                   '先 move 退回收敛中再取代。只用于设计单元，交接包的取代链由 handoff 写。\n'
+                                   '旧单元作废后，待迁的引用看 show <旧UN>：「它引用的」在新单元上重建，「引用它的」改指新单元；'
+                                   'stale 只报后一半（依据失效），旧单元自己的 relies_on、covers 等不会出现在 stale 里。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('id', help='取代方（合并后的新单元）')
+    p.add_argument('old', nargs='+', help='被取代的单元，可给多个')
+    p.add_argument('--note', help='写进旧单元作废 history 的理由，缺省「被 <新UN> 取代」')
+    p.add_argument('--by', help='谁改的，缺省取各旧单元的 owner')
+
     p = sub.add_parser('unlink', parents=[common], help='删一条引用 <ID> <rel> <目标ID>')
     p.add_argument('id')
     p.add_argument('rel')
@@ -105,7 +125,9 @@ def build_parser():
                    description='数据层：字段、取值、状态流转历史、ID、文件位置、引用的 rel 与两端类型、断链、状态不变式。\n'
                                '正文层：design/ 与 records/ 里 [[ID]] 的格式与断链；design/ 里〔事实〕〔假设〕'
                                '断言必须带 [[ID]]（断言 = 从标记到同块内下一个标记或块尾）；单元到收敛中后正文必须存在。\n'
-                               '读本：views/reader.html 存在且与按当前数据重新生成的结果不同时给 READER_STALE 警告（数据层有错时不查）。\n'
+                               '正文文件名：按约定命名的单元正文与标题不一致（含旧的 design/<ID>.md）时给 BODY_NAME_OUTDATED 警告，'
+                               '跑 rename-bodies 改。\n'
+                               '人读文档：空间根的 <空间标题>.html 存在、指纹缺失或与当前数据不符时给 DOC_STALE 警告（不存在不报）。\n'
                                '有错误时退出码 1；警告不影响退出码。',
                    formatter_class=argparse.RawDescriptionHelpFormatter)
     _analysis_parsers(sub, common)
@@ -211,6 +233,47 @@ def _step3_parsers(sub, common):
                                    '比当前版本新、不是整数或缺迁移路径的版本一律拒绝，不改任何文件。')
     p.add_argument('--dry-run', action='store_true', help='只列要迁移的文件，不写')
 
+    p = sub.add_parser('rename-bodies', parents=[common], help='把单元正文改名为 design/<ID>-<标题>.md 并改写链接',
+                       description='迁移旧空间：design/<ID>.md、或标题改过的 design/<ID>-<旧标题>.md，一次改成 design/<ID>-<标题>.md；'
+                                   '在 git 里用 git mv，否则普通 rename；单元的 body 字段同步改。\n'
+                                   '链接：空间里除 records/、handoffs/、snapshots/、data/、views/ 以外的 md，加空间字段 link_roots 登记的目录'
+                                   '与 --also 临时追加的目录（其中的别的设计空间整个跳过），'
+                                   '凡链接相对所在文件解析后指向旧路径的，改成新文件名，锚点保留。records/、handoffs/ 不改；'
+                                   '改写后仍出现旧文件名的位置（行内代码、纯文本、冻结目录）逐处列出，交人处理。\n'
+                                   '先 --dry-run 看清单。任一目标文件名已被占用时整条拒绝（BODY_TARGET_EXISTS），不改任何文件。'
+                                   'body 手工指定到别处的单元跳过。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('units', nargs='*', metavar='单元ID', help='只改这些单元；不给时改全部')
+    p.add_argument('--also', action='append', metavar='目录', help='在 link_roots 之外临时追加、也要改写链接的空间外目录（递归找 .md）；可重复')
+    p.add_argument('--dry-run', action='store_true', help='只列要改的文件与链接，不写')
+
+    p = sub.add_parser('doc-pack', parents=[common], help='导出撰写人读文档的素材包到空间外目录',
+                       description='给 AI 调 devkit-tool:tech-doc 写人读文档用：units/（按 unit_order 排序的单元正文）、'
+                                   'export/（全部对象、视图、记录与交接包，同 export，表格里的对象与数组写成可读文字）、figures/（正文引用的图与同名源稿）、'
+                                   'objects.json（全部对象原样 JSON）、ownership.tsv（ID 归属：哪个单元的正文或附录）、'
+                                   'review-source.md（tech-doc pack 与外审的 --source 原文）、status.json（冷启动摘要、覆盖、过时计数）、'
+                                   'ids.tsv 与 manifest.json（应出现的 ID 清单、数据指纹、目标文件路径）、README.md（写作须知，目录按实际导出生成）。\n'
+                                   '包内 md 的相对链接都改指包内文件；包里没有对应物的（空间外文档、未收的文件）改写成带原路径的说明文字。\n'
+                                   '不给目录时新建临时目录；目录在空间里（PACK_IN_SPACE）或非空（PACK_NOT_EMPTY）时拒绝。'
+                                   '数据层有错误时拒绝。人读文档落在空间根 <空间标题>.html。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('out', nargs='?', help='输出目录（空间外、空目录或不存在）；不给时建临时目录')
+    p.add_argument('--now', help='status.json 里摘要的基准时刻，带时区；缺省取本机当前时刻')
+
+    p = sub.add_parser('doc-check', parents=[common], help='核对人读文档：每个对象 ID 都出现、该在正文讲的 ID 在正文里、数据指纹一致；可盖章',
+                       description='读 HTML 的可见文字（不含 script、style、template 与属性），逐个查空间里每个对象的 ID 是否出现；'
+                                   '再单看正文区（去掉带 data-dd-appendix 属性的附录区、<nav>、<footer>、#wiki-store），'
+                                   '查单元、空间与单元一跳引用的对象（归属见素材包 ownership.tsv）是否出现在正文；'
+                                   '最后比 <meta name="dd-data-fingerprint"> 与当前数据的指纹。\n'
+                                   '缺 ID 报 DOC_MISSING_ID，正文缺报 DOC_BODY_MISSING_ID，指纹缺失报 DOC_FINGERPRINT_MISSING，'
+                                   '不符报 DOC_FINGERPRINT_MISMATCH；有任一条退出码 1。回执另给「正文覆盖 X/全部」。\n'
+                                   '--stamp --pack <素材包目录>：素材包指纹等于当前数据（否则 DOC_DATA_CHANGED）且全文、正文都 0 缺失时，'
+                                   '把当前指纹写进 <head>（替换旧的那条）。tech-doc 的 pack 会保留这条 meta，assemble 会丢，盖章放在最后。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('html', nargs='?', help='HTML 路径；缺省为空间根的 <空间标题>.html')
+    p.add_argument('--stamp', action='store_true', help='核对通过后写入指纹')
+    p.add_argument('--pack', help='--stamp 时给出导出素材包的目录，用它的指纹确认写作期间数据没变')
+
 
 def _now_str(args):
     return analysis.parse_now(args.now).isoformat() if getattr(args, 'now', None) else None
@@ -251,6 +314,7 @@ def _analysis_parsers(sub, common):
                    description='五类（02 §4），每条带 code：BASIS_OUTDATED 依据过时、BASIS_INVALID 依据失效、'
                                'BROKEN_LINK 断链、ORPHAN 孤儿、STATE_CONFLICT 状态矛盾。\n'
                                '依据过时：事实的 snapshot 被同一上游 taken_at 更晚的快照取代、且 verified_at 不晚于新快照。'
+                               '事实写了 snapshot_file 时只在该文件新旧快照内容不同（或新快照里没有）才报；内容相同的列进 result.unchanged。'
                                '处理：重核事实后 set snapshot=<新快照> verified_at=<时刻>。\n'
                                '依据失效：依赖的对象已作废、被修正（或被 corrects 指向）、已撤题、已推翻、条件失效，'
                                '需求 withdrawn=true，过程记录部分失效；corrects、amends、supersedes、split_from 这类血统边不算。\n'
@@ -280,20 +344,7 @@ def _analysis_parsers(sub, common):
                    description='写命令成功后会自动跑；手改了正文或想确认视图最新时手动跑。'
                                '数据层有错误时拒绝（视图不基于坏数据生成），先按 check 修好。'
                                '不再生成的旧视图（如旧版的 views/upstream.md）会删掉；'
-                               '单个视图超过 2 万字符给 VIEW_TOO_LONG 警告。'
-                               '随后生成读本 views/reader.html（见 reader --help），读本出错只给 READER_FAILED 警告。')
-
-    p = sub.add_parser('reader', parents=[common], help='生成读本：给人从头读到尾的单文件 HTML',
-                       description='把空间编成一份单文件 HTML：封面与数据基线、一句话与怎么读、全景、逐个单元的正文、'
-                                   '附录（拍板索引、台账、术语、上游与快照、对象条目）。正文 [[ID]] 改写成可点的引用，'
-                                   '本地图片 base64 内嵌，样式内联，离线双击即开。\n'
-                                   '缺省写 views/reader.html（render 也会生成它；写命令后的自动渲染不生成，落后时 check 给 READER_STALE）；--out 另存到空间外。依据类（事实、假设、上游、快照、过程记录）的 [[ID]] 与紧跟在编号对得上的链接之后的拍板、事项、对外诉求显示成单元内编号的角标。'
-                                   '单元顺序：空间字段 unit_order 列的在前，其余按上下级与创建时刻；'
-                                   '用 set <SP-ID> unit_order=\'["UN-…","UN-…"]\' 指定。\n'
-                                   '正文图片找不到、在空间外或是远程图片时给 READER_IMAGE_MISSING 警告并显示占位块；'
-                                   '超过 20 MB 给 READER_TOO_LARGE。数据层有错误时拒绝。内容不变不重写。',
-                       formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--out', help='另存的文件路径（空间外，或空间里的 views/reader.html）')
+                               '单个视图超过 2 万字符给 VIEW_TOO_LONG 警告；0.8.1 遗留的 views/reader.html 会删掉。')
 
 
 def _split(vals):
@@ -336,8 +387,7 @@ def run(args):
         sp = _space(args)
         errs = validate_data(sp)
         perrs, warns = validate_prose(sp)
-        if not errs:  # 数据层有错时不查读本，先修错误
-            warns = warns + reader.stale_warnings(sp)
+        warns = warns + humandoc.stale_warnings(sp) + rename.link_root_warnings(sp)
         return {'objects': len(sp.objects)}, errs + perrs, warns
     sp = _space(args)
     if c == 'snapshot':
@@ -379,7 +429,7 @@ def run(args):
             text += f'\nbody：{obj["body"]}（相对空间根 {sp.root}；正文按此路径新建）'
         return {'object': obj}, [], text
     if c == 'set':
-        obj = ops.set_fields(sp, args.id, args.assign, args.unset)
+        obj = ops.set_fields(sp, args.id, args.assign, args.unset, also=args.also)
         return {'object': obj}, [], f'已更新：{_summary(obj)}'
     if c == 'move':
         obj = ops.move(sp, args.id, args.to, args.note, args.by, args.set)
@@ -388,9 +438,37 @@ def run(args):
     if c == 'link':
         obj = ops.link(sp, args.id, args.rel, args.to, args.note)
         return {'object': obj}, [], f'已引用：{args.id} {args.rel} → {args.to}'
+    if c == 'supersede':
+        obj, olds = ops.supersede(sp, args.id, args.old, args.note, args.by)
+        done = '、'.join(o['id'] for o in olds) or '无'
+        return {'object': obj, 'voided': olds}, [], f'已取代：{args.id} supersedes {" ".join(args.old)}；转作废：{done}'
     if c == 'unlink':
         obj = ops.unlink(sp, args.id, args.rel, args.to)
         return {'object': obj}, [], f'已删除引用：{args.id} {args.rel} → {args.to}'
+    if c == 'rename-bodies':
+        r, skipped = ops.rename_bodies(sp, args.units or None, args.also, args.dry_run)
+        r['skipped'] = skipped
+        if not r['renames']:
+            text = '无需改名：按约定命名的单元正文都已与标题一致' + ''.join(
+                f'\n跳过 {s["id"]}：{s["reason"]}（body={s["body"]}）' for s in skipped)
+        else:
+            text = rename.text_of(r, skipped)
+        return r, [], text
+    if c == 'doc-pack':
+        bad = validate_data(sp)
+        if bad:
+            raise ops.DDError(bad, ops.FIX_HINT)
+        try:
+            r = docpack.pack(sp, args.out, args.now)
+        except humandoc.DocError as e:
+            raise ops.DDError(e.problems, e.hint)
+        return r, [], docpack.text_pack(r)
+    if c == 'doc-check':
+        try:
+            r, errs = humandoc.check(sp, args.html, args.stamp, args.pack)
+        except humandoc.DocError as e:
+            raise ops.DDError(e.problems, e.hint)
+        return r, errs, humandoc.text_check(r)
     if c in READ_ONLY:
         bad = validate_data(sp)
         if bad:
@@ -444,13 +522,6 @@ def run(args):
         if errs:
             raise ops.DDError(errs, ops.FIX_HINT)
         r = views.render(sp)
-        try:
-            r['reader'] = reader.write(sp)
-            ops.WARNINGS.extend(reader.warnings_of(r['reader']))
-        except Exception as e:  # noqa: BLE001  读本出错不连累 md 视图（02 §19）
-            r['reader'] = None
-            ops.WARNINGS.append({'code': 'READER_FAILED', 'where': reader.READER_FILE,
-                                 'message': f'md 视图已生成，但生成读本失败：{type(e).__name__}: {e}'})
         for x in r['oversize']:
             ops.WARNINGS.append({'code': 'VIEW_TOO_LONG', 'where': x['file'],
                                  'message': f'{x["chars"]} 字符，超过 {views.WARN_CHARS}（{x["level"]}；'
@@ -458,16 +529,7 @@ def run(args):
                                             '交插件维护者'})
         text = f'已生成 views/：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个，' \
                f'删除旧视图 {len(r["removed"])} 个'
-        if r['reader']:
-            text += '\n' + reader.text_of(r['reader'])
         return r, [], text
-    if c == 'reader':
-        errs = validate_data(sp)
-        if errs:
-            raise ops.DDError(errs, ops.FIX_HINT)
-        r = reader.write(sp, args.out)
-        ops.WARNINGS.extend(reader.warnings_of(r))
-        return r, [], reader.text_of(r)
     raise AssertionError(c)
 
 

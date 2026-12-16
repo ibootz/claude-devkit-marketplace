@@ -11,7 +11,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 ## 共同约定
 
 - 命令：下文 `dd` 是 `python3 "<本 skill 目录>/../../scripts/dd.py"` 的简写，`<本 skill 目录>` 是本 SKILL.md 所在目录；执行前先拼上它的绝对路径再展开，不按当前工作目录解析。不在空间目录里时，在子命令前加 `--space <空间根>`；要解析回执时加 `--json`，按 `result` 与 `errors[].code` 分支。
-- 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值` 与 `--unset`，理由写在 `move --note`。
+- 参数以 `dd <子命令> --help` 为准；`set` 只收 `字段=值`、`--unset` 与 `--also`（改单元标题时连带改写链接的空间外目录：空间字段 `link_roots` 登记的自动并入，`--also` 只临时追加），理由写在 `move --note`。
 - `set` 对 JSON 值的字段（`clock`、`authority`、`parties` 等）整体覆盖：只改其中一项时，先 `dd show <ID>` 读原值，合并后整体写回。
 - 改数据只经 `dd`：`data/`、`views/`、`space.json` 不手改。`design/` 正文用编辑工具改（Claude Code 的 Write / Edit，Codex 的 apply_patch）。`records/`、`handoffs/`、`snapshots/` 只用编辑工具与 `dd` 写，不用 `sed -i`、重定向、`cp`、`mv`，也不在 shell 里调 `apply_patch`：Bash 改写不经 hook 拦截。
 - 过程记录：先 `dd new record --title <标题> --owner <负责人> --set kind=<类别>`，再按回执里的 `body` 路径用编辑工具一次写完正文（Claude Code 用 Write 新建，Codex 用 apply_patch 的 Add File）。文件非空后 hook 拒绝改写。
@@ -23,7 +23,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 ### 1. 定单元与下一步
 
-1. 选单元：`dd list --type unit`；负责人没点名时，取 `dd brief` 零阻塞单元里的第一个并说明理由。九步第 5 步分块之前，整个议题是一个单元：还没有单元就 `dd new unit --title <议题> --owner <负责人>`，回执里的 `body` 是正文路径 `design/<ID>.md`。
+1. 选单元：`dd list --type unit`；负责人没点名时，取 `dd brief` 零阻塞单元里的第一个并说明理由。九步第 5 步分块之前，整个议题是一个单元：还没有单元就 `dd new unit --title <议题> --owner <负责人>`，回执里的 `body` 是正文路径 `design/<ID>-<标题>.md`；以后改单元标题用 `dd set <UN-ID> title=…`，正文文件与指向它的链接由脚本跟着改名（空间外引用它的目录加 `--also <目录>`）。
 2. `dd show <UN-ID>`：看它承接的需求、依赖的事实与假设、阻塞它的对象。
 3. 读 [nine-steps.md 第 1 节](../../references/nine-steps.md#1-九步与回环第四五轮问32)，按「手里缺什么证据」判下一步（不按上次停在第几步判）。
 
@@ -42,13 +42,16 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
    - 第 1 节：每句断言以〔事实〕〔假设〕〔判断〕开头；〔事实〕必挂 `[[FA-…]]`，〔假设〕必挂 `[[AS-…]]`。
    - 第 2 节：`[[ID]]` 挂支撑它的最小集合；依赖拍板挂 `[[DC-…]]`，只提「还没定」挂 `[[IS-…]]`；源码坐标只写进 `fact.coordinate`。
    - 第 3 节：每条事实写齐坐标、核实方式、印证程度、核实日期。
+   - 〔假设〕里带数字（容量、耗时、次数）就是估算：挂的 `[[ID]]` 里要有验证项，即写了 `verify_by` 的假设，或 `kind=预演` / `spike` 的过程记录。
 3. 被引用的对象先建或后建都行（正文断链只由 `check` 报，不拦写命令）：
 
    ```bash
    dd new fact --title <一句话> --owner <负责人> --set upstream=<US-ID> --set coordinate=<仓库@版本:路径:行号> \
      --set verify_method=<读码|实测|书面文档> --set confidence=<单一来源|多个来源相互印证|与其他来源冲突> \
-     --set maturity=<已实现|实现中|书面约定|蓝图|明确不支持|未表态> --set verified_at=<日期> --set snapshot=<SN-ID>
-   dd new assumption --title <一句话> --owner <负责人> --set condition=<错了结论会怎样> --set blocking=<true|false>
+     --set maturity=<已实现|实现中|书面约定|蓝图|明确不支持|未表态> --set verified_at=<日期> --set snapshot=<SN-ID> \
+     [--set snapshot_file=<快照目录里的相对路径>]   # 可选：事实出自快照里某个文件时写，新快照里它没变就不报过时
+   dd new assumption --title <一句话> --owner <负责人> --set condition=<错了结论会怎样> --set blocking=<true|false> \
+     [--set verify_by=<怎么验证>]   # 正文里这条假设带数字（估算）时必写
    dd link <UN-ID> relies_on <FA-ID>     # 依赖事实
    dd link <UN-ID> assumes <AS-ID>       # 依赖假设
    dd link <UN-ID> decided_by <DC-ID>    # 内容由拍板定
@@ -63,8 +66,8 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 ### 4. 拆分与合并（九步第 5 步）
 
 - 拆分：每块 `dd new unit --title <新块> --owner <负责人> --set split_from=<原UN-ID>`。
-- 合并：新建合并后的单元，再 `dd link <新UN-ID> supersedes <被合并UN-ID>`，每个被合并单元一条。
-- 原单元上的依据、假设、拍板、错位逐条用 `link` / `unlink` 迁到新单元，或重新判定；不留悬空引用。原单元不再使用时 `dd move <原UN-ID> 作废 --note "已拆为……"`。
+- 合并：新建合并后的单元，再 `dd supersede <新UN-ID> <被合并UN-ID> [<被合并UN-ID> ...]`：一条命令写好取代引用并把被合并单元转作废。被合并单元已交接时先 `dd move <UN-ID> 收敛中 --note "<原因>"`。
+- 原单元上的依据、假设、拍板、错位逐条用 `link` / `unlink` 迁到新单元，或重新判定；不留悬空引用。拆分后原单元不再使用时 `dd move <原UN-ID> 作废 --note "已拆为……"`；合并时 `supersede` 已经作废了原单元，待迁的引用看 `dd show <原UN-ID>`：「它引用的」在新单元上重建，「引用它的」改指新单元（`stale` 只能查到后一半）。
 - 跨单元的接口、事件、共用对象登记成契约：`dd new contract --title <契约名> --owner <负责人> --set scope=单元间 --set level=<红线|可协商>`，再 `dd link <CT-ID> binds <UN-ID>`（每个受约束单元一条）。
 - 拆合依据落一条过程记录（`kind=讨论`）。
 
@@ -79,7 +82,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 
 ### 6. 校验
 
-1. `dd check`：断言缺引用、断链按 assertions.md 第 1～3 节处理。标为事实却挂不出 `fact` 的，改标〔假设〕并 `new assumption`，不凭空造事实。
+1. `dd check`：断言缺引用、断链按 assertions.md 第 1～3 节处理；`BODY_NAME_OUTDATED` 跑 `dd rename-bodies --dry-run` 给负责人看清单后执行。标为事实却挂不出 `fact` 的，改标〔假设〕并 `new assumption`，不凭空造事实。警告 `ESTIMATE_UNVERIFIED` 给估算补验证项或改标〔事实〕；`SUPERSEDED_ALIVE` 按提示跑 `supersede`；`SNAPSHOT_FILE_MISSING` 按快照里的实际路径改 `snapshot_file`。
 2. `dd stale --json`：本单元相关的 `ORPHAN`（没有 `covers` 的单元）、`BASIS_INVALID` 当轮处理或写明留到哪一步。
 
 完成判据：`check` 退出码 0；回复里列出本轮新建与改动的对象（「标题(ID)」）和建议的下一步。

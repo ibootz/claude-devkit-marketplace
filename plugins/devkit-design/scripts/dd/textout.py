@@ -49,6 +49,12 @@ def stale(r):
         for x in rows:
             via = f'  〔{x["via"]}〕' if x['via'] else ''
             lines.append(f'  {x["id"]}: {x["message"]}{via}')
+    same = r.get('unchanged') or []
+    if same:
+        lines.append(f'内容未变、不算过时（{len(same)}）：snapshot_file 在新旧快照里逐字节相同；'
+                     '可 set snapshot=<新快照> 跟上')
+        for x in same:
+            lines.append(f'  {x["id"]}: {x["file"]}  {x["snapshot"]} → {x["newer"]}')
     return '\n'.join(lines)
 
 

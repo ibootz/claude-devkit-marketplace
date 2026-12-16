@@ -35,11 +35,11 @@ FIELD_LABEL = {
     'status': '状态', 'owner': '负责人', 'created': '创建于', 'updated': '更新于', 'basis': '依据',
     'strength': '断言强度', 'clock': '决策时钟（最晚时点 deadline / 触发信号 trigger / 到期后 on_expire）',
     'kind': '类型', 'goal': '目标', 'answer_user': '答案使用者', 'budget': '投入上限', 'terms': '术语对照',
-    'unit_order': '读本单元顺序',
+    'unit_order': '单元成文顺序', 'link_roots': '连带改链接的空间外目录',
     'relation': '关系类型', 'authority': '按主题的权威顺序', 'maturity_rules': '成熟度识别规则', 'location': '位置',
     'upstream': '上游', 'version': '版本', 'taken_at': '快照时刻', 'path': '快照路径', 'scan': '脱敏扫描结果',
     'coordinate': '坐标', 'verify_method': '核实方式', 'confidence': '印证程度', 'maturity': '成熟度',
-    'verified_at': '核实于', 'snapshot': '快照', 'withdrawn': '已撤回', 'body': '正文', 'parent': '上级单元',
+    'verified_at': '核实于', 'snapshot': '快照', 'snapshot_file': '快照内文件', 'withdrawn': '已撤回', 'body': '正文', 'parent': '上级单元',
     'split_from': '拆自', 'handoff_tier': '交接档位',
     'gate_judgments': '门禁人判记录（条件号 → 结论 result / 判定人 by / 理由 note / 判于 at）',
     'conditions': '有条件交接三项（事实 fact / 使用限制 limit / 重核时点 recheck_at / 失败退路 fallback）', 'scope': '范围', 'level': '级别', 'producer': '提供方',
@@ -115,6 +115,8 @@ def _val(lk, type_, k, v, base):
         return views.esc(v) + '（文件不存在）'
     if isinstance(v, bool):
         return '是' if v else '否'
+    if isinstance(v, (dict, list)) and views.READABLE['on']:
+        return views.esc(views.readable(v))
     if isinstance(v, (dict, list)):
         return '`' + json.dumps(v, ensure_ascii=False, sort_keys=True).replace('`', "'").replace('|', '\\|') + '`'
     return views.esc(v)

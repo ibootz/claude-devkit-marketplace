@@ -68,6 +68,11 @@ def refused(fn, *a, **kw):
     return None
 
 
+def body_of(root, oid):
+    """对象的 body 路径（单元正文按 design/<ID>-<标题>.md 命名，测试不写死文件名）。"""
+    return store.Space.load(root).objects[oid]['body']
+
+
 def write(root, rel, text):
     p = os.path.join(root, rel)
     os.makedirs(os.path.dirname(p), exist_ok=True)

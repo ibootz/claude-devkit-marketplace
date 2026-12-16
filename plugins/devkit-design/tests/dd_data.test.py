@@ -11,7 +11,7 @@ import tempfile
 
 sys.dont_write_bytecode = True  # 先于导入 _dd_helpers，免得在插件里留 __pycache__
 
-from _dd_helpers import (NOW, SeqRng, cli, cli_json, expect, finish, ids, init_space, load, ops,
+from _dd_helpers import (body_of, NOW, SeqRng, cli, cli_json, expect, finish, ids, init_space, load, ops,
                          refused, snapshot_tree, store, write)
 from dd.schema import PREFIX  # noqa: E402  （_dd_helpers 负责把 scripts/ 放进 sys.path）
 
@@ -84,7 +84,8 @@ with tempfile.TemporaryDirectory() as T:
            (made['unit']['status'], made['issue']['status'], made['assumption']['status'],
             made['record']['status'], made['decision']['status']) == ('探索中', '新事项', '未验证', '有效', '已定'))
     expect('没有状态机的类型不带 status', 'status' not in made['fact'] and 'status' not in made['term'])
-    expect('unit 的 body 自动为 design/<ID>.md', made['unit']['body'] == f'design/{made["unit"]["id"]}.md')
+    expect('unit 的 body 自动为 design/<ID>-<清洗后的标题>.md', made['unit']['body'] == f'design/{made["unit"]["id"]}-unit-样例.md',
+           made['unit']['body'])
     expect('record 的 body 为 records/<日期>-<ID>-<标题>.md，标题里的斜杠与空格被替换',
            made['record']['body'] == f'records/20261213-{made["record"]["id"]}-第一轮-拷问-接口.md', made['record']['body'])
     with open(os.path.join(root, 'data', 'term', made['term']['id'] + '.json'), encoding='utf-8') as f:
@@ -140,7 +141,7 @@ with tempfile.TemporaryDirectory() as T:
     init_space(root)
     un = mk(root, 'unit')['id']
     expect('探索中 → 收敛中 无正文被拒 GUARD_BODY', refused(mv, root, un, '收敛中') == ['GUARD_BODY'])
-    write(root, f'design/{un}.md', '# 单元\n\n〔判断〕先按批量接口设计。\n')
+    write(root, body_of(root, un), '# 单元\n\n〔判断〕先按批量接口设计。\n')
     o = mv(root, un, '收敛中')
     expect('有正文后 探索中 → 收敛中 成功并写 history',
            o['status'] == '收敛中' and o['history'] == [
@@ -246,7 +247,7 @@ with tempfile.TemporaryDirectory() as T:
     expect('自引用 → REF_SELF', refused(lk, root, un['id'], 'supersedes', un['id']) == ['REF_SELF'])
     code, out = cli('link', un['id'], 'covers', ho['id'], '--space', root)
     expect('命令行报错写出该 rel 允许的两端类型', code == 1 and '设计单元 → 需求条目' in out, out)
-    # amends：过程记录 → 过程记录（02 §14）
+    # amends：过程记录 → 过程记录（05 §14）
     pr_old, pr_new = mk(root, 'record', 'kind=讨论'), mk(root, 'record', 'kind=讨论')
     lk(root, pr_new['id'], 'amends', pr_old['id'])
     expect('amends 过程记录 → 过程记录：写进 refs',
@@ -291,5 +292,40 @@ with tempfile.TemporaryDirectory() as T:
     expect('非 --json 的 new 回执打印 body 路径', code == 0 and '\nbody：records/' in out and '-评审.md' in out, out)
     code, out = cli('new', 'issue', '--title', '无正文', '--owner', '张强', cwd=sub)
     expect('没有 body 的类型不打印 body 行', code == 0 and 'body：' not in out, out)
+
+print('\n[9] supersede：合并单元一次写入取代引用与作废（05 §20）')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    new, a, b = mk(root, 'unit')['id'], mk(root, 'unit')['id'], mk(root, 'unit')['id']
+    dead = mk(root, 'unit')['id']
+    mv(root, dead, '作废', '先停了')
+    code, j = cli_json('supersede', new, a, b, dead, '--space', root)
+    sp = load(root)
+    refs = {r['to'] for r in sp.objects[new]['refs'] if r['rel'] == 'supersedes'}
+    expect('退出码 0；新单元对三个旧单元都有 supersedes', code == 0 and refs == {a, b, dead}, j)
+    expect('未作废的旧单元转作废，note 缺省「被 <新UN> 取代」',
+           all(sp.objects[x]['status'] == '作废' and sp.objects[x]['history'][-1]['note'] == f'被 {new} 取代'
+               for x in (a, b)), [sp.objects[x]['history'][-1] for x in (a, b)])
+    expect('已作废的旧单元只补引用、不再追加 history', len(sp.objects[dead]['history']) == 1
+           and [o['id'] for o in j['result']['voided']] == [a, b], sp.objects[dead]['history'])
+    r = refused(ops.supersede, load(root), new, [a], now=NOW)
+    expect('引用与作废都已齐 → SUPERSEDE_NOOP', r == ['SUPERSEDE_NOOP'], r)
+
+    handed, c = mk(root, 'unit')['id'], mk(root, 'unit')['id']
+    tree = snapshot_tree(root)
+    r = refused(ops.supersede, load(root), new, [c, handed, 'UN-ZZZZ', new], now=NOW)
+    expect('不存在的 ID、取代自己 → 整条拒绝', r is not None and {'NOT_FOUND', 'REF_SELF'} <= set(r), r)
+    expect('被拒时一个字节都没改', snapshot_tree(root) == tree)
+    us = mk(root, 'upstream')['id']
+    r = refused(ops.supersede, load(root), us, [c], now=NOW)
+    expect('取代方不是单元 → SUPERSEDE_TYPE', r == ['SUPERSEDE_TYPE'], r)
+
+    ops.link(load(root), new, 'supersedes', c, now=NOW)
+    ops.supersede(load(root), new, [c], note='并入新单元', now=NOW)
+    sp = load(root)
+    expect('已有引用只补作废，--note 写进 history', sp.objects[c]['status'] == '作废'
+           and sp.objects[c]['history'][-1]['note'] == '并入新单元'
+           and sum(1 for r in sp.objects[new]['refs'] if r['to'] == c) == 1, sp.objects[c])
 
 finish()

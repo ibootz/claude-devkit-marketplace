@@ -23,16 +23,36 @@ VIEW_FILES = ['README.md', 'units.md', 'decisions.md', 'ledger.md', 'upstream/RE
 UPSTREAM_DIR = 'upstream'
 UNATTACHED = 'unattached.md'  # 与 ID 格式（两位大写前缀-四位字符）不会撞名
 LEGACY_FILES = ['upstream.md']  # 0.8.0 及以前的单文件上游视图，render 时删除
+LEGACY_HTML = ['reader.html']  # 0.8.1 的脚本读本，0.9.0 起不再生成（06 §6），render 时删除
 WARN_CHARS, MAX_CHARS = 20000, 35000  # 文档组织规范：超 2 万提醒拆，超 3.5 万必须拆（按字符计）
 NONE = '（无）'
 LEDGER_TYPES = ['issue', 'assumption', 'mismatch', 'request', 'workaround']
+
+
+# 素材包（doc-pack）导出时置 True：表格里的对象、数组写成可读文字，不塞 JSON 原文（06 §5）。
+# 缺省 False，render 与 dd export 的字节不变。
+READABLE = {'on': False}
+
+
+def readable(v):
+    """对象写成「键：值；键：值」，嵌套对象加括号；数组：标量用顿号连，对象逐项编号。"""
+    if isinstance(v, dict):
+        return '；'.join(f'{k}：' + (f'（{readable(x)}）' if isinstance(x, (dict, list)) and x else readable(x))
+                        for k, x in sorted(v.items())) or '（空）'
+    if isinstance(v, list):
+        if all(not isinstance(x, (dict, list)) for x in v):
+            return '、'.join(readable(x) for x in v) or '（空）'
+        return '；'.join(f'{i}) {readable(x)}' for i, x in enumerate(v, 1))
+    if isinstance(v, bool):
+        return '是' if v else '否'
+    return '—' if v is None else str(v)
 
 
 def esc(s):
     if s is None:
         return ''
     if not isinstance(s, str):
-        s = json.dumps(s, ensure_ascii=False, sort_keys=True)
+        s = readable(s) if READABLE['on'] and isinstance(s, (dict, list, bool)) else json.dumps(s, ensure_ascii=False, sort_keys=True)
     return (s.replace('\\', '\\\\').replace('|', '\\|').replace('[', '\\[').replace(']', '\\]')
             .replace('\r', ' ').replace('\n', ' '))
 
@@ -179,7 +199,7 @@ def view_decisions(c):
 
 
 def ledger_point_text(o):
-    """台账一行的「要点」纯文本（未转义；读本也用）。"""
+    """台账一行的「要点」纯文本（未转义）。"""
     t = o.get('type')
     if t == 'issue':
         parts = [f'grade={o.get("grade")}' if o.get('grade') else '', f'exit={o.get("exit")}' if o.get('exit') else '',
@@ -274,6 +294,14 @@ def upstream_views(c):
     return out
 
 
+def _snap_cell(c, f):
+    """快照列：快照链接，写了 snapshot_file 时后接文件路径。"""
+    if not isinstance(f.get('snapshot'), str):
+        return '—'
+    sf = f.get('snapshot_file')
+    return c.link(f['snapshot']) + (f' · {esc(sf)}' if isinstance(sf, str) else '')
+
+
 def _facts(c, facts):
     out = []
     if not facts:
@@ -286,7 +314,7 @@ def _facts(c, facts):
         out += [f'### 事实 · {m or "未标成熟度"}（{len(grp)}）', '']
         out += table(['事实', '坐标', '印证程度', '核实于', '快照'],
                      [[c.link(f['id']), esc(f.get('coordinate')), esc(f.get('confidence')),
-                       esc(f.get('verified_at')), c.link(f['snapshot']) if isinstance(f.get('snapshot'), str) else '—']
+                       esc(f.get('verified_at')), _snap_cell(c, f)]
                       for f in grp]) + ['']
     return out
 
@@ -357,6 +385,16 @@ def _generated(p):
         return False
 
 
+def _generated_html(p):
+    """0.8.1 读本的第 2 行逐字是 <!-- 生成提示 -->；只认这一种，手写的 HTML 不删。"""
+    try:
+        with open(p, encoding='utf-8') as f:
+            f.readline()
+            return f.readline().rstrip('\n') == f'<!-- {NOTICE} -->'
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def render(space):
     """生成并落盘；删掉不再生成的旧视图（首行是生成提示的才删）。
     返回 {'written': [...], 'unchanged': [...], 'removed': [...], 'oversize': [...]}，路径以 views/ 开头。"""
@@ -387,6 +425,11 @@ def render(space):
     for name in stale:
         p = os.path.join(d, *name.split('/'))
         if name not in files and os.path.isfile(p) and _generated(p):
+            os.remove(p)
+            removed.append('views/' + name)
+    for name in LEGACY_HTML:
+        p = os.path.join(d, name)
+        if os.path.isfile(p) and _generated_html(p):
             os.remove(p)
             removed.append('views/' + name)
     return {'written': written, 'unchanged': same, 'removed': removed,
