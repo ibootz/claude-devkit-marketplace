@@ -1,5 +1,6 @@
 """离线检查词条图、简报预算、合篇与图源往返。"""
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -154,6 +155,29 @@ def check_parts(tmp):
     print("PASS  十套风格合篇、重打包与提取、显式覆盖、同名图源")
 
 
+def check_repack(tmp):
+    """成品当源稿换掉 main 再 pack：图源不长 -2 副本，旧图的源稿随之清掉。"""
+    folder = tmp / "repack"
+    folder.mkdir()
+    (folder / "flow.svg").write_text(svg("flow"), encoding="utf-8")
+    (folder / "arch.svg").write_text(svg("arch"), encoding="utf-8")
+    doc = folder / "doc.html"
+    doc.write_text(pack.template_html("重打包", '<img src="flow.svg" alt="流程">'), encoding="utf-8")
+    pack.cmd_pack(SimpleNamespace(doc=doc, output=None, max_width=0))
+    main = re.compile(r"(<main[^>]*>).*?(</main>)", re.S)
+    for body, names in (('<img src="flow.svg" alt="流程">', ["flow"]),
+                        ('<img src="flow.svg" alt="流程">', ["flow"]),
+                        ('<img src="arch.svg" alt="架构">', ["arch"])):
+        raw = main.sub(lambda m: m[1] + body + m[2], doc.read_text(encoding="utf-8"))
+        doc.write_text(raw, encoding="utf-8")
+        pack.cmd_pack(SimpleNamespace(doc=doc, output=None, max_width=0))
+        soup = BeautifulSoup(doc.read_text(encoding="utf-8"), "html.parser")
+        assert [s["data-name"] for s in soup.select(".diagram-src")] == names, soup.select(".diagram-src")
+        assert [s["data-diagram"] for s in soup.select("main svg")] == names
+    print("PASS  换 main 后重复 pack：图源份数不变、无引用的旧源稿清掉")
+
+
 with tempfile.TemporaryDirectory() as directory:
+    check_repack(Path(directory))
     check_wiki(Path(directory))
     check_parts(Path(directory))

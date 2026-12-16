@@ -36,6 +36,8 @@ else:
     images = [line.split("：", 1)[1] for line in prompt.splitlines() if line.startswith("- ") and line.endswith(".png")]
     assert len(images) == 4 and all(Path(x).is_file() for x in images)
 assert "只读" in prompt and "主线与收起边界" in prompt and "可用性" in prompt
+assert "未能核实" in prompt and "不得判不通过" in prompt and '"归属":"外壳"' in prompt
+assert "影响拍板的风险摘要" in prompt and "风险清单收进" not in prompt
 assert "读者：运维组长" in prompt and "阅读时间：7 分钟" in prompt
 rules, payload = prompt.split("审查材料（JSON）：\n", 1)
 data = json.loads(payload)
@@ -53,11 +55,15 @@ first = data["页"][0]
 assert first["slug"] == "q" and first["标题"] == "主问题" and "主线" in first["默认可见"]
 assert "收起证据" not in first["默认可见"] and "次选路线" not in first["默认可见"]
 assert data["页"][1]["参考页"] is True
-assert data["组件清单"]["抽屉"] == 1 and data["原文摘录"] == "原文"
+assert data["组件清单"]["抽屉"] == 1 and data["原文开头"] == "原文" and "原文摘录" not in data
 assert "数字 42" in str(data["pack 警告"]) and "不应发送" not in prompt
 rows = [{"编号":i, "结论":"通过", "证据":"截图 1 主线可见", "建议":"无需修改"} for i in range(1,7)]
-if mode == "fail":
+if mode in ("fail", "shell", "mixed", "noowner"):
     rows[1].update(结论="不通过", 建议="补本页目录")
+    if mode != "noowner":
+        rows[1]["归属"] = "稿件" if mode == "fail" else "外壳"
+if mode == "mixed":
+    rows[5].update(结论="不通过", 归属="稿件", 建议="改图")
 if mode == "partial":
     rows.pop()
 answer = json.dumps(rows) if mode != "quota" else "usage limit reached"
@@ -91,8 +97,13 @@ sys.exit(web_review.main())
 def test_material():
     assert web_review.clip("原文", 2) == "原文"
     raw = html_pack.template_html("题", '<article data-page="a" data-title="甲"><p>正文</p></article>')
-    data = web_review.material(raw, "源" * 4001)
-    assert data["原文摘录"].endswith("〔材料截断，非页面内容〕") and data["读者"] == "未写明"
+    data = web_review.material(raw, "源" * (web_review.SOURCE_HEAD + 1))
+    assert data["原文开头"].endswith("〔材料截断，非页面内容〕") and data["读者"] == "未写明"
+    soup = web_review.BeautifulSoup(html_pack.template_html("题", '<article data-page="a"><h2>为什么？</h2>'
+        '<figure><svg></svg></figure></article><article data-page="b"><details><h2>收起</h2></details>'
+        '<h2>订单拆分怎么做？</h2></article>'), "html.parser")
+    assert web_review.search_word(soup, ["a", "b"]) == "订单拆分", "查询词取第二页首个不在折叠里的 h2"
+    assert web_review.figure_page(soup, ["a", "b"]) == "a"
     for style_id in web_review.STYLE_IDS:
         assert web_review.style_description(style_id), style_id
     assert len(web_review.CHECKLIST) == 6
@@ -137,9 +148,12 @@ def test(folder):
         else:
             text = report.read_text(encoding="utf-8")
             assert text.count("证据：") == text.count("建议：") == 6 and "desktop-01-page1.png" in text
+            assert ("审稿方：" + order.split()[-1] + "（") in text, "回执记录实际审稿方"
+            assert ("非终审" in proc.stdout) == (order.split()[-1] == "agy" and expected != 1)
             assert shots.is_dir()
             if expected:
                 assert "补本页目录" in text and "导航与定位" in proc.stdout
+                assert ("导航与定位（外壳）" in proc.stdout) == (codex in ("shell", "mixed"))
             else:
                 assert "全部 6 项通过" in proc.stdout
         return proc.stdout
@@ -152,6 +166,9 @@ def test(folder):
         run(mode, "ok", 0, "codex agy")
     assert "额度" in run("error", "error", 3, "codex agy")
     run("fail", "ok", 1, "codex")
+    run("shell", "ok", 4, "codex")       # 只有外壳项不通过：退出 4，不算通过
+    run("mixed", "ok", 1, "codex")       # 外壳与稿件都有：按稿件退出 1
+    run("noowner", "ok", 1, "codex")     # 漏标归属按稿件算
     run("ok", "fail", 1, "agy", "--cli", "agy")
     run("error", "ok", 3, "codex", "--cli", "codex")
     assert "playwright" in run("ok", "ok", 3, "", shots_mode="none")
@@ -160,6 +177,7 @@ def test(folder):
     (folder / "agy").unlink()
     assert "命令不存在" in run("ok", "ok", 3, "")
     print("PASS  截图打桩、codex 与 agy 参数形态、读者与阅读时间、CLI 回退、Playwright 不可用退出 3、逐项结论")
+    print("PASS  不通过项分稿件/外壳：只有外壳退出 4、漏标按稿件；回执记审稿方；agy 通过标非终审")
 
 
 test_material()

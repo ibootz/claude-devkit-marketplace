@@ -8,7 +8,7 @@
     uv run html_pack.py new <doc.html> --title 标题 [--style <id>] [--minutes 15] [--reader '一句读者描述']
         按 assets/doc-template.html 新建一份文档站外壳，正文写成 <main> 里的若干 article[data-page]。
         --minutes 写进 <meta name="tech-doc-read-minutes">，--reader 写进 <meta name="tech-doc-reader">。
-    uv run html_pack.py pack <doc.html> [-o out.html] [--max-width 2000] [--source 原文.md或.html]
+    uv run html_pack.py pack <doc.html> [-o out.html] [--max-width 2000] [--source 原文.md或.html或目录 …]
         把本地 SVG 内联，位图转为 data URI，并把图的源稿嵌进文件：
           - 图片旁有同名 .excalidraw → <script type="application/json" class="excalidraw-src">；
           - 否则图片本身或同名 .svg 里嵌着 <metadata id="diagram-spec">，或图片旁有同名 svg-diagram
@@ -48,10 +48,11 @@ MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
         ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
 BRIEF = """设计简报｜按网页设计老手的标准制作公开发布的互动式网页，外壳是文档站：顶栏搜索、分区标签、左侧栏、本页目录。
 正文写成若干 article[data-page]：data-title 页标题（外壳生成 h1，正文不写 h1），data-tab 分区，data-group 侧栏分组，data-ref 标参考页。
-首页先放 <p class="lead"> 一句话答案。每节只讲一个问题。默认只露主线，细节、原文、明细表和风险清单点开再看。
+首页先放 <p class="lead"> 一句话答案。每节只讲一个问题。默认露出主线、拍板论证与选项、影响拍板的风险摘要；细节、原文、明细表和风险明细点开再看。
 结论、说明、风险用 <aside class="callout tip|info|warn"><b>标题</b>正文</aside>。一屏一个焦点，避开渐变字、emoji、成排徽章和滥用动效。
-让每个筛选、切换和点选详情回答真实问题。检查键盘、窄屏和 prefers-reduced-motion。拍板所需的论证与选项始终可见。先读 references/web.md。"""
-REMINDER = "设计复核｜按公开发布的互动式网页交付，避免 Word / md 全文平铺。首页一句答案，每页每节一问一焦点，只露主线和拍板论证与选项，细节收进抽屉与折叠。保持克制冷静，兼顾审美与实用。检查键盘、窄屏与减弱动效。交付前跑 web_review.py 外审。"
+让每个筛选、切换和点选详情回答真实问题。检查键盘、窄屏和 prefers-reduced-motion。
+源稿与成品分开：源稿留在临时工作目录、图用文件路径引用，每次 pack 源稿 -o 成品；成品不当源稿再改。先读 references/web.md。"""
+REMINDER = "设计复核｜按公开发布的互动式网页交付，避免 Word / md 全文平铺。首页一句答案，每页每节一问一焦点，露出主线、拍板论证与选项和影响拍板的风险摘要，细节与风险明细收进抽屉与折叠。保持克制冷静，兼顾审美与实用。检查键盘、窄屏与减弱动效。交付前跑 web_review.py 外审。"
 WARN_BYTES = 20 * 1024 * 1024
 DEFAULT_MINUTES = 15
 # svg-diagram 的描述：顶层恰含其一；SVG 里的内嵌格式与 devkit-readable 里 svg-diagram 的 render.py 一致
@@ -400,11 +401,21 @@ def prepare_svgs(soup: BeautifulSoup) -> None:
                 tag["mask"] = f'url(#{mask["id"]})'
 
 
+def drop_orphan_sources(soup: BeautifulSoup) -> None:
+    """删掉没有任何图引用的源稿。替换 main 后重新 pack 时，旧图的源稿不再被引用，留着会越积越多。"""
+    for cls, attr, _ in SOURCES.values():
+        refs = {tag[attr] for tag in soup.select(f"[{attr}]") if tag.name != "script"}
+        for script in soup.select(f"script.{cls}"):
+            if script.get("data-name") not in refs:
+                script.decompose()
+
+
 def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[str]) -> None:
     # 显式 data-diagram / data-excalidraw 用于改图时替换旧稿。仅给自动命名的图分配新名字。
-    used = {tag["data-name"] for tag in soup.select("script[data-name]")}
+    # 已占用的名字只算仍被图引用的：没人引用的旧源稿会被同名新图覆盖，最后统一清掉，重复 pack 不长副本。
+    used: set[str] = set()
     for _, attr, _ in SOURCES.values():
-        used.update(tag[attr] for tag in soup.select(f"[{attr}]"))
+        used.update(tag[attr] for tag in soup.select(f"[{attr}]") if tag.name != "script")
     names = {}
     for img in soup.find_all("img"):
         src = img.get("src") or ""
@@ -438,6 +449,7 @@ def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[st
             if spec is not None:
                 embed_source(soup, img, "diagram", name, spec)
     prepare_svgs(soup)
+    drop_orphan_sources(soup)
     if soup.select_one('html[data-tech-doc="web"]') and soup.main is not None:
         brand = soup.select_one(".brand")
         normalize_pages(soup, (soup.title.get_text(strip=True) if soup.title else "")
@@ -476,18 +488,19 @@ def write_out(soup: BeautifulSoup, out: Path, warnings: list[str], source=None) 
 
 
 def cmd_pack(a) -> int:
-    from web_checks import read_source
+    from web_checks import read_sources
     src = a.doc.resolve()
     if not src.is_file():
         raise Fail(f"输入不存在：{src}")
     soup = BeautifulSoup(reshell(src.read_text(encoding="utf-8")), "html.parser")
     warnings: list[str] = []
     pack_soup(soup, src.parent, a.max_width, warnings)
-    source = getattr(a, "source", None)
-    if source and not source.is_file():
-        raise Fail(f"原文不存在：{source}")
-    return write_out(soup, (a.output or src).resolve(), warnings,
-                     read_source(source) if source else None)
+    sources = getattr(a, "source", None) or []
+    try:
+        text = read_sources(sources) if sources else None
+    except FileNotFoundError as e:
+        raise Fail(str(e))
+    return write_out(soup, (a.output or src).resolve(), warnings, text)
 
 
 def collect_wiki(frag, index, data, articles, figures):
@@ -693,7 +706,8 @@ def main() -> int:
     add_style_argument(p)
     add_reader_arguments(p)
     p = sub.add_parser("pack"); p.add_argument("doc", type=Path); p.add_argument("-o", "--output", type=Path)
-    p.add_argument("--source", type=Path, help="按 Markdown 原文或 HTML 默认可见文字核对主线数字")
+    p.add_argument("--source", type=Path, action="append",
+                   help="按 Markdown 原文或 HTML 默认可见文字核对数字；可给多次，也可给目录（递归取 md、txt、html）")
     p.add_argument("--max-width", type=int, default=2000, help="位图宽于此值时等比缩小，0 表示不缩")
     p = sub.add_parser("assemble"); p.add_argument("parts", nargs="+", type=Path)
     p.add_argument("-o", "--output", type=Path, required=True); p.add_argument("--title", required=True)

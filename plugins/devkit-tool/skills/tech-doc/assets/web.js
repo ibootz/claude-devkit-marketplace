@@ -110,7 +110,7 @@
       for (const n of el.childNodes) {
         if (n.nodeType !== 1) continue;
         const tag = n.localName;
-        if (n.matches('.page-head,.copy,.otp-mini,script,style,svg,.seg,.track')) continue;
+        if (n.matches('.page-head,.copy,.otp-mini,script,style,svg,.seg,.track,.fig-hint')) continue;
         if (/^h[1-6]$/.test(tag)) out.push('#'.repeat(Math.min(+tag[1], 6)) + ' ' + clean(n.textContent));
         else if (tag === 'p' || tag === 'figcaption') out.push(clean(n.textContent));
         else if (tag === 'ul' || tag === 'ol') all(':scope > li', n).forEach((li, i) => out.push((tag === 'ol' ? (i + 1) + '. ' : '- ') + clean(li.textContent)));
@@ -416,13 +416,91 @@
     });
   }
 
+  // ---------- 按实际排版调整：路线折行、阶段条放不下、宽图字号 ----------
+  // 都依赖真实宽度，隐藏页切出来、窗口变宽变窄、图挪进图库时由 ResizeObserver 重算。
+  function layoutFlow(flow) {
+    const items = all(':scope > li', flow);
+    if (items.length < 2 || !flow.offsetWidth) return;
+    const cols = items.filter(li => li.offsetTop === items[0].offsetTop).length;
+    flow.classList.toggle('stack', cols === 1);
+    items.forEach((li, i) => li.classList.toggle('row-end',
+      cols > 1 && i < items.length - 1 && items[i + 1].offsetTop > li.offsetTop));
+  }
+  function layoutTrack(track) {
+    if (!track.offsetWidth) return;
+    track.classList.remove('stack');
+    if (track.scrollWidth > track.clientWidth + 1) track.classList.add('stack');
+  }
+  // 窄屏图内文字缩到 11px 以下就改为横滑；宽屏正文栏够宽，保持整图可见，点图进图库看大图。
+  const READ_PX = () => 11, NARROW = matchMedia('(max-width: 767px)');
+  function readableWidth(pic) {
+    if (pic.localName === 'img') {
+      // 位图量不到字号：按 2 倍图算，原图宽的一半处文字约 11px；可用 data-read-width 指定。
+      const w = Number(pic.dataset.readWidth) || pic.naturalWidth / 2;
+      return w * READ_PX() / 11;
+    }
+    const box = pic.viewBox?.baseVal;
+    const width = box && box.width ? box.width : pic.width?.baseVal?.value || 0;
+    const sizes = all('text', pic).slice(0, 80).map(t => parseFloat(getComputedStyle(t).fontSize)).filter(x => x > 0)
+      .sort((a, b) => a - b);
+    if (!width || !sizes.length) return 0;
+    const font = sizes[Math.floor(sizes.length / 2)];
+    return width * Math.min(1, READ_PX() / font);
+  }
+  function layoutFigure(fig) {
+    const pic = $('.fig-scroll > :is(img,svg)', fig);
+    if (!pic || !fig.offsetWidth) return;
+    const box = pic.parentElement;
+    const need = readableWidth(pic);
+    pic.style.removeProperty('width');
+    const stageBox = fig.closest('.stage');
+    fig.classList.remove('shrunk');
+    if (stageBox) {
+      // 图库「放大」态：图内文字放不下时放到可读宽度，放得下时放到 160%（至少 1100px），超出就横滑。
+      const zoomed = stageBox.classList.contains('zoom');
+      const width = need > box.clientWidth + 8 ? need : Math.max(1100, box.clientWidth * 1.6);
+      fig.classList.toggle('wide', zoomed && width > box.clientWidth + 8);
+      if (zoomed) pic.style.setProperty('width', Math.round(width) + 'px', 'important');
+      return;
+    }
+    const wide = NARROW.matches && need > box.clientWidth + 8;
+    fig.classList.toggle('wide', wide);
+    // 宽屏整图缩小显示、文字小于可读字号时，提示点图看大图。
+    fig.classList.toggle('shrunk', !NARROW.matches && need > box.clientWidth + 8);
+    if (wide) pic.style.width = Math.round(need) + 'px';
+  }
+  const watch = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      if (target.matches('.flow')) layoutFlow(target);
+      else if (target.matches('.track')) layoutTrack(target);
+      else if (target.matches('figure')) layoutFigure(target);
+    }
+  });
+  function prepareFigure(fig) {
+    const pic = $('img,svg', fig);
+    if (!pic || pic.closest('.fig-scroll')) return;
+    const box = document.createElement('div');
+    box.className = 'fig-scroll';
+    pic.before(box);
+    box.append(pic);
+    const hint = document.createElement('p');
+    hint.className = 'fig-hint';
+    hint.innerHTML = '<span class="fig-swipe">← 左右滑动看全图 →</span><span class="fig-open">点图看大图</span>';
+    box.before(hint);
+    if (pic.localName === 'img' && !pic.complete) pic.addEventListener('load', () => layoutFigure(fig), {once: true});
+    watch.observe(fig);
+  }
+  all('main .flow').forEach(f => watch.observe(f));
+  all('main .track').forEach(t => watch.observe(t));
+
   // ---------- 图库 ----------
   const figures = all('main figure').filter(f => $('img,svg', f));
   const stage = $('.stage', gallery), zoom = $('[data-zoom]', gallery);
   const figSlot = document.createComment('原图位置');
   let fi = 0;
   function returnFigure() {
-    if (figSlot.parentNode) figSlot.replaceWith(stage.firstElementChild);
+    const fig = stage.firstElementChild;
+    if (figSlot.parentNode) { figSlot.replaceWith(fig); layoutFigure(fig); }
     else stage.replaceChildren();
   }
   function showFig(index) {
@@ -431,11 +509,14 @@
     if (figures[fi].isConnected) figures[fi].before(figSlot);
     stage.append(figures[fi]);
     stage.scrollTop = stage.scrollLeft = 0;
-    stage.classList.remove('zoom');
-    zoom.textContent = '放大';
+    // 窄屏默认放大到可读宽度（按「适应全图」看全貌）；宽屏默认适应全图。
+    const zoomed = stage.classList.toggle('zoom', NARROW.matches);
+    layoutFigure(figures[fi]);
+    zoom.textContent = zoomed ? '适应全图' : '放大';
     $('.dbar span', gallery).textContent = (fi + 1) + ' / ' + figures.length;
   }
   figures.forEach((fig, i) => {
+    prepareFigure(fig);
     const pic = $('img,svg', fig);
     pic.tabIndex = 0;
     pic.style.cursor = 'zoom-in';
@@ -464,12 +545,15 @@
       if (seen.has(fig.dataset.fig)) continue;
       seen.add(fig.dataset.fig);
       const copy = fig.cloneNode(true);
-      if (fillFigure(copy, 'gallery-')) figures.push(copy);
+      if (fillFigure(copy, 'gallery-')) { prepareFigure(copy); figures.push(copy); }
     }
   });
   $('[data-prev]', gallery).onclick = () => showFig(fi - 1);
   $('[data-next]', gallery).onclick = () => showFig(fi + 1);
-  zoom.onclick = () => { zoom.textContent = stage.classList.toggle('zoom') ? '适应宽度' : '放大'; };
+  zoom.onclick = () => {
+    zoom.textContent = stage.classList.toggle('zoom') ? '适应全图' : '放大';
+    layoutFigure(figures[fi]);
+  };
   gallery.addEventListener('keydown', e => {
     if (e.key === 'ArrowLeft') showFig(fi - 1);
     if (e.key === 'ArrowRight') showFig(fi + 1);
@@ -484,12 +568,12 @@
     for (const p of pages) {
       let section = '';
       for (const el of all(BLOCK + ',h2,h3', p.el)) {
-        if (el.closest('.page-head,.otp-mini,.copy,.seg,.track,svg')) continue;
+        if (el.closest('.page-head,.otp-mini,.copy,.seg,.track,.fig-hint,svg')) continue;
         const outline = el.matches('h2,h3') && isOutline(el);
-        if (outline) section = clean(el.textContent);
+        if (outline) { section = clean(el.textContent); ensureId(el, el.textContent); }
         if (el.querySelector(BLOCK)) continue;
         const text = blockText(el);
-        if (text) index.push({p, section: outline ? '' : section, el, text});
+        if (text) index.push({p, section, el, text});
       }
     }
     for (const a of all('#wiki-store article')) {
@@ -523,7 +607,9 @@
     const query = input.value.trim().toLowerCase();
     results.replaceChildren();
     if (!query) {
-      hits = pages.map(p => ({p, el: p.el, text: p.title, page: true}));
+      // 空查询：每页一行，下面列出本页的二级标题，点了直接跳到小节。
+      hits = pages.flatMap(p => [{p, el: p.el, text: p.title, page: true},
+        ...headsOf(p).filter(h => h.localName === 'h2').map(h => ({p, el: h, text: clean(h.textContent), head: true}))]);
     } else {
       hits = index.filter(x => x.text.toLowerCase().includes(query)).slice(0, 60);
     }
@@ -533,8 +619,13 @@
       b.type = 'button';
       b.setAttribute('role', 'option');
       b.id = 'search-hit-' + i;
-      const path = h.wiki ? '词条 › ' + h.section : h.page ? tabName(h.p.tab) : h.p.title + (h.section ? ' › ' + h.section : '');
-      b.innerHTML = `<span class="r-path">${esc(path)}</span><span class="r-text">${h.page ? esc(h.text) : snippet(h.text, query)}</span>`;
+      if (h.head) {
+        b.className = 'sub';
+        b.innerHTML = `<span class="r-text">${esc(h.text)}</span>`;
+      } else {
+        const path = h.wiki ? '词条 › ' + h.section : h.page ? tabName(h.p.tab) : h.p.title + (h.section ? ' › ' + h.section : '');
+        b.innerHTML = `<span class="r-path">${esc(path)}</span><span class="r-text">${h.page ? esc(h.text) : snippet(h.text, query)}</span>`;
+      }
       b.addEventListener('click', () => choose(h, query));
       b.addEventListener('mousemove', () => mark(i));
       results.append(b);
@@ -564,6 +655,7 @@
       return;
     }
     if (h.page) return go('#' + encodeURIComponent(h.p.slug));
+    if (h.head) return go('#' + encodeURIComponent(h.el.id));
     if (location.hash.slice(1) !== h.p.slug) history.pushState(null, '', '#' + encodeURIComponent(h.p.slug));
     show(h.p);
     reveal(h.el, {highlight: true});

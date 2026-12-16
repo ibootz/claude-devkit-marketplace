@@ -78,7 +78,7 @@ HTML 按 [网页设计](web.md) 安排页与可见范围。首页先给答案，
 5. 图后的文字只补图上看不出来的：为什么这样、例外、数字口径；图上已经写了的不逐框复述。与要点无关的节点删掉。【有出处，二手】Mayer 就近原则、去冗余原则；「不逐框复述」是本仓做法【判断】。
 6. 全篇配图同一风格、同一套按角色配色、同一字体。【判断】
 
-**动笔画第一张图前先调 `devkit-readable:show-me`**，由它定视图、载体与落点：装了 `devkit-readable` 就出 SVG 图（用户点名 Excalidraw 才出 Excalidraw 图）。Markdown 引用的 SVG 或 PNG 放在文档旁的 `figures/`。HTML 按 [网页设计](web.md) 选主视觉。配图按 [配图与打包步骤](html.md) 处理。mermaid 只在 show-me 判定走退路时才写进文档，并在回复里一句话说明原因。tech-doc 只管图该不该有、怎么检查，不替 show-me 选画法。
+**动笔画第一张图前先调 `devkit-readable:show-me`**，由它定视图、载体与落点：装了 `devkit-readable` 就出 SVG 图（用户点名 Excalidraw 才出 Excalidraw 图）。Markdown 引用的 SVG 或 PNG 放在文档旁的 `figures/`。HTML 按 [网页设计](web.md) 选主视觉。配图按 [配图与打包步骤](html.md) 处理。mermaid 只在 show-me 判定走退路时才写进文档，并在回复里一句话说明原因。tech-doc 只管图该不该有、怎么检查，不替 show-me 选画法。原材料里已有合适的图可以直接复用，不必重画；复用 svg-diagram 的 JSON 源前，先用当前版本的 render.py 重渲一遍并看过结果。
 
 ## 第五步：交付前自检
 

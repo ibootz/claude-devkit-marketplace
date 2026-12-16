@@ -29,7 +29,7 @@ wiki.json 结构：
       "entries": [{"id": "", "title": "", "aliases": [], "summary": "", "related": [], "figs": ["flow"],
                    "quotes": [{"src": "docs/x.md", "line": 12, "text": ""}]}]
     }
-    summary 只取两种形态：「『原文逐字片段』」（片段可用 …… 连接）或 "AI 理解：≤20 字"。
+    summary 只取两种形态：「『原文逐字片段』」（片段可用 …… 连接；原文里的「」改写成『』）或 "AI 理解：≤20 字"。
 
 退出码：0 通过（可能有提醒）；1 输入缺失或格式错；2 有不合格项（quote 对不上原文、页映射指向
 不存在的词条或词面不在该页），stderr 逐条列出。
@@ -137,7 +137,8 @@ def summary_html(it: dict) -> str:
     s = it.get("summary", "").strip()
     if s.startswith("AI 理解"):
         return '<span class="wtag">AI 理解</span>' + md_inline(re.split(r"[：:]", s, maxsplit=1)[-1].strip())
-    allq = _norm("".join(q.get("text", "") for q in it.get("quotes", [])))
+    # 原文自带的「」在摘句里改写成『』（外层「」是摘句边界），比对时两种括号都不算字。
+    allq = re.sub("[「」]", "", _norm("".join(q.get("text", "") for q in it.get("quotes", []))))
     frags = re.findall(r"「([^」]+)」", s)
     outside = re.sub(r"「[^」]+」", "", s).strip("，。；：、 ")
     if frags and not outside and all(_norm(p) in allq for f in frags for p in f.split("……") if _norm(p)):

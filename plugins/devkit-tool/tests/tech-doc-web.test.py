@@ -67,6 +67,12 @@ def budget():
     # 表格行数边界、原生 select、悬空页内链接。
     assert not check("<svg></svg>" + table(6))
     assert "原样表格" in check("<svg></svg>" + table(7))[0]
+    # 参考页本来放长表，不报；主线页照报。
+    assert not check(page("<svg></svg>", "a") + page(table(30), "ref", "明细", " data-ref"), wrap=False)
+    # 数字比对含参考页；data-no-numcheck 内的数字（编写日期、版本号）不比对。
+    ref = page("<svg></svg>", "a") + page("共 77 项", "ref", "明细", " data-ref")
+    assert any("数字 77" in w for w in check(ref, source="无", wrap=False))
+    assert not check(page('<svg></svg><p data-no-numcheck>2026-12-16 编写</p>', "a"), source="无", wrap=False)
     assert "原生 <select>" in check("<svg></svg><select><option>甲</option></select>")[0]
     assert "#nowhere" in check('<svg></svg><a href="#nowhere">去</a>')[0]
     assert not check('<svg></svg><h2 id="here">这</h2><a href="#here">去</a><a href="#p">本页</a>')
@@ -151,6 +157,17 @@ def test_cli(folder):
     assert "数字 23" in run("pack", doc, "--source", source, warnings=True)
     source.write_text("<p>共 <b>23</b> 个</p>", encoding="utf-8")
     run("pack", doc, "--source", source)
+    # --source 可给多次或给目录：数字取各份并集。
+    srcdir = folder / "srcs"
+    (srcdir / "sub").mkdir(parents=True)
+    (srcdir / "a.md").write_text("123", encoding="utf-8")
+    (srcdir / "sub" / "b.txt").write_text("2.3", encoding="utf-8")
+    (srcdir / "skip.json").write_text("23", encoding="utf-8")
+    assert "数字 23" in run("pack", doc, "--source", srcdir, warnings=True), "目录里 json 不算原文"
+    (srcdir / "sub" / "c.md").write_text("共 23 个", encoding="utf-8")
+    run("pack", doc, "--source", srcdir)
+    run("pack", doc, "--source", srcdir / "a.md", "--source", srcdir / "sub" / "c.md")
+    assert "原文不存在" in run("pack", doc, "--source", folder / "missing.md", code=1)
     data = {"entries": [{"id": "review", "title": "审批", "summary": "人工核对"}]}
     for _ in range(2):
         raw, stats = wiki.build(doc.read_text(encoding="utf-8"), data)

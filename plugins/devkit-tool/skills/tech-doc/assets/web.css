@@ -62,6 +62,8 @@ html[data-style] [data-toggle-theme]{display:none}
 .tabs a[aria-current]{color:var(--foreground);font-weight:600;border-bottom-color:var(--primary)}
 .trail{display:none;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--foreground)}
 .trail .sep{color:var(--muted-foreground)}
+.trail span{flex:none}
+.trail span:last-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 html.single .row2,html.one-tab .row2{display:none}
 
 /* 三栏：左侧栏、正文、本页目录 */
@@ -132,6 +134,17 @@ thead th,tr:first-child>th{font-weight:600;color:var(--foreground)}
 figure{margin:24px 0;padding:24px;background:var(--muted);border-radius:12px}
 img,figure svg{max-width:100%;height:auto;display:block;margin:auto}
 figcaption{margin-top:12px;text-align:center}
+/* 脚本按图内字号判断：缩到看不清时图保持可读宽度，在框内横向滑动 */
+.fig-scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+figure.wide .fig-scroll :is(img,svg){max-width:none;margin:0}
+.fig-hint{display:none;margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--muted-foreground);text-align:center}
+figure:is(.wide,.shrunk) .fig-hint{display:block}
+.fig-open{margin-left:1em}
+figure.shrunk .fig-swipe{display:none}
+figure.shrunk .fig-open{margin-left:0}
+.stage .fig-open{display:none}
+/* 深色下位图不反色：压低亮度，透明底的图垫浅色卡片 */
+html[data-theme=dark] :is(main,.stage,#wiki-pop) img{filter:brightness(.82);background:var(--foreground);border-radius:8px}
 .hit{animation:hit 2s ease-out}
 @keyframes hit{from{background:color-mix(in srgb,var(--chart-4) 22%,var(--background))}}
 
@@ -158,14 +171,19 @@ figcaption{margin-top:12px;text-align:center}
 .flow li{position:relative;margin:0;border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--card);color:var(--card-foreground)}
 .flow li+li{margin-top:0}
 .flow li:not(:last-child)::after{content:"";position:absolute;left:calc(100% + 9px);top:50%;width:10px;height:10px;border:solid var(--muted-foreground);border-width:1.5px 1.5px 0 0;transform:translateY(-50%) rotate(45deg)}
+/* 脚本按实际排版标记：row-end 是折行处的行尾（不画箭头），stack 是只有一列（箭头朝下） */
+.flow li.row-end::after{display:none}
+.flow.stack li:not(:last-child)::after{left:50%;top:calc(100% + 8px);transform:translateX(-50%) rotate(135deg)}
 .flow p{margin:0;color:var(--muted-foreground);font-size:14px}
 .rows details{border-top:1px solid var(--border);margin:0;padding:14px 0;font-size:15px}
 .rows details:last-child{border-bottom:1px solid var(--border)}
 .rows summary{display:flex;align-items:baseline;gap:8px 24px;font-weight:400;list-style:none}
 .rows summary::-webkit-details-marker{display:none}
 .rows summary b{flex:0 0 170px;font-size:16px;font-weight:600}
+.rows summary>span:not(.status){flex:1 1 0;min-width:0}
 .status{margin-left:auto;white-space:nowrap}
-.rows summary::after{content:"";width:7px;height:7px;border:solid var(--muted-foreground);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none;align-self:center;margin-right:6px}
+.rows summary::after{content:"";width:7px;height:7px;border:solid var(--muted-foreground);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none;align-self:center;margin:0 6px 0 auto}
+.rows summary:has(>.status)::after{margin-left:0}
 .rows details[open]>summary::after{transform:rotate(225deg)}
 .rows details>:not(summary){margin:10px 0 0 194px;max-width:40em}
 details{margin:12px 0}
@@ -186,13 +204,19 @@ details[open]>summary{margin-bottom:10px}
 [data-view]::before{content:attr(data-view);display:block;font-weight:600}
 .enhanced [data-view]::before{display:none}
 .track{display:flex;overflow:auto;padding:6px 3px}
-.track button{position:relative;flex:1 0 auto;padding:26px 12px 0;color:var(--muted-foreground);font-size:15px}
+.track button{position:relative;flex:1 0 auto;min-width:44px;min-height:52px;padding:26px 12px 0;color:var(--muted-foreground);font-size:15px}
 .track button::before{content:"";position:absolute;left:0;right:0;top:10px;border-top:1px solid var(--border)}
 .track button:first-child::before{left:50%}
 .track button:last-child::before{right:50%}
 .track button::after{content:"";position:absolute;top:3px;left:50%;transform:translateX(-50%);width:12px;height:12px;border-radius:50%;border:2px solid var(--muted-foreground);background:var(--background)}
 .track button[aria-pressed=true]{font-weight:600;color:var(--foreground)}
 .track button[aria-pressed=true]::after{background:var(--primary);border-color:var(--primary)}
+.track.stack{flex-direction:column;overflow:visible;padding:0}
+.track.stack button{flex:none;display:flex;align-items:center;min-height:44px;padding:0 0 0 34px;text-align:left}
+.track.stack button::before,.track.stack button:first-child::before,.track.stack button:last-child::before{left:11px;right:auto;top:0;bottom:0;border-top:0;border-left:1px solid var(--border)}
+.track.stack button:first-child::before{top:50%}
+.track.stack button:last-child::before{bottom:50%}
+.track.stack button::after{top:50%;left:11px;transform:translate(-50%,-50%)}
 table[data-bars]{display:table;width:min(100%,640px);table-layout:fixed}
 [data-bars] th{width:clamp(105px,24vw,194px)}
 [data-bars] caption{text-align:left;font-size:14px;margin-bottom:12px;color:var(--muted-foreground)}
@@ -240,11 +264,12 @@ dialog::backdrop{background:color-mix(in srgb,var(--foreground) 32%,transparent)
 .pbar input::-webkit-search-cancel-button{display:none}
 .pbar input::placeholder{color:var(--muted-foreground)}
 .pbar button{height:32px;padding:0 10px;border:1px solid var(--border);border-radius:8px;color:var(--foreground)}
-.results{overflow:auto;padding:6px}
+.results{overflow:auto;padding:6px 6px 14px}
 .results button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:8px;color:var(--foreground);font-size:15px;line-height:1.6}
 .results button[aria-selected=true],.results button:hover{background:var(--muted)}
 .results .r-path{display:block;font-size:13px;color:color-mix(in srgb,var(--muted-foreground) 75%,var(--foreground))}
 .results .r-text{display:block}
+.results button.sub{padding-left:28px}
 .results p{padding:16px;color:var(--muted-foreground)}
 .gallery{width:100%;height:100%;max-height:100%;border:none}
 .gallery[open]{display:flex;flex-direction:column}
@@ -252,7 +277,12 @@ dialog::backdrop{background:color-mix(in srgb,var(--foreground) 32%,transparent)
 .gallery .dbar [data-close]{margin-left:0}
 .stage{overflow:auto;padding:24px;flex:1}
 .stage figure{margin:0}
-.stage.zoom :is(img,svg){max-width:none;width:max(160%,1100px)}
+.stage figure{padding:12px}
+.stage.zoom :is(img,svg){max-width:none!important;width:max(160%,1100px)!important}
+.stage .fig-scroll :is(img,svg){width:auto!important;max-width:100%!important}
+.stage.zoom .fig-scroll :is(img,svg){max-width:none!important}
+.stage figure .fig-hint{display:none}
+.stage.zoom figure.wide .fig-hint{display:block}
 .note-list article{border-bottom:1px solid var(--border);padding:14px 0}
 .note-list .n-where{font-size:13px;color:var(--muted-foreground)}
 .note-list blockquote{margin:6px 0;font-size:14px}
@@ -320,15 +350,22 @@ html[data-tech-doc] #wbody{padding:20px 28px 48px}
  .rows summary span:not(.status){order:2;width:100%}
  .rows details>:not(summary){margin-left:0}
  .flow{grid-template-columns:1fr;gap:22px}
- .flow li:not(:last-child)::after{left:22px;top:calc(100% + 6px);transform:rotate(135deg)}
  .dbar{padding:10px 14px}
  .dbody{padding:16px 18px 40px}
  figure{padding:14px}
  .pager a{padding:12px;font-size:14px}
  .copy .menu{left:0;right:auto}
+ .flow li:not(:last-child)::after{left:50%;top:calc(100% + 8px);transform:translateX(-50%) rotate(135deg)}
+ .rows summary span:not(.status){flex:1 1 100%}
+ .palette{margin:12px auto auto;width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+ .find,.more,.burger{width:44px;height:44px;flex:none}
+ .dbar button,.pbar button,.copy>button,.menu button,.seg button,.annot-act button,.note-list .n-act button,html[data-tech-doc] #wiki-pop .wbar button{min-height:44px}
+ .otp-mini>summary{padding:10px 0}
+ .mnav-body .group a{padding:10px}
+ .mnav-body .tabs-m a{padding:10px 14px}
 }
 @media(pointer:coarse){
- button,summary{min-height:40px}
+ button,summary{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){
  html{scroll-behavior:auto}

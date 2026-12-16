@@ -16,6 +16,25 @@ class CheckError(ValueError):
     """结构错误：页 slug 或 id 重复。pack 据此以退出码 1 失败。"""
 
 
+SOURCE_SUFFIXES = (".md", ".markdown", ".txt", ".html", ".htm")
+NO_NUMCHECK = "data-no-numcheck"
+
+
+def read_sources(paths):
+    """--source 可给多次，也可给目录（递归取 md、txt、html）。各份原文拼在一起，数字取并集。"""
+    files = []
+    for path in paths:
+        if path.is_dir():
+            files += sorted(f for f in path.rglob("*") if f.is_file() and f.suffix.lower() in SOURCE_SUFFIXES)
+        elif path.is_file():
+            files.append(path)
+        else:
+            raise FileNotFoundError(f"原文不存在：{path}")
+    if not files:
+        raise FileNotFoundError("原文目录里没有 md、txt 或 html 文件：" + "、".join(map(str, paths)))
+    return "\n\n".join(read_source(f) for f in files)
+
+
 def read_source(path):
     """HTML 只取正文首帧，排除属性、脚本和内嵌图源。"""
     raw = path.read_text(encoding="utf-8-sig")
@@ -29,14 +48,15 @@ def visible_text(tag):
     return " ".join(n.strip() for n in visible(tag, svg_text=True) if isinstance(n, str) and n.strip())
 
 
-def visible(root, *, svg_text=False):
-    """遍历默认可见内容。预算省略图内文案，计入所有切换按钮的标题。"""
+def visible(root, *, svg_text=False, skip=None):
+    """遍历默认可见内容。预算省略图内文案，计入所有切换按钮的标题。skip 给属性名时跳过带它的子树。"""
     if not isinstance(root, Tag):
         if not isinstance(root, Comment):
             yield str(root)
         return
     if (root.name in ("head", "title", "style", "script", "template", "noscript", "metadata", "defs")
             or (root.name == "dialog" and not root.has_attr("open")) or root.has_attr("hidden")
+            or (skip and root.has_attr(skip))
             or re.search(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b",
                          root.get("style", ""), re.I)):
         return
@@ -49,10 +69,10 @@ def visible(root, *, svg_text=False):
         return
     if root.name == "details" and not root.has_attr("open"):
         if root.summary:
-            yield from visible(root.summary, svg_text=svg_text)
+            yield from visible(root.summary, svg_text=svg_text, skip=skip)
         return
     for child in root.children:
-        yield from visible(child, svg_text=svg_text)
+        yield from visible(child, svg_text=svg_text, skip=skip)
 
 
 def pages_of(soup):
@@ -114,7 +134,8 @@ def inspect_web(soup, warnings, source=None):
                         "这是上限不是目标：把细节收进抽屉、折叠或 data-ref 参考页，或调大 --minutes")
     shown = {id(n) for n in nodes if isinstance(n, Tag)}
     for i, table in enumerate(soup.main.select("table:not([data-bars])"), 1):
-        if id(table) in shown:
+        # 参考页本来就是放长表的地方，不查行数。
+        if id(table) in shown and not table.find_parent("article", attrs={"data-ref": True}):
             count = sum(id(row) in shown and row.find("td", recursive=False) is not None
                         for row in table.select("tr"))
             if count > ROW_LIMIT:
@@ -127,6 +148,8 @@ def inspect_web(soup, warnings, source=None):
         warnings.append("页面里有原生 <select>：改用 data-filter 分段按钮或自定义下拉，原生下拉与外壳风格不一致")
     if source is not None:
         known = set(NUMBER.findall(source))
-        for num in dict.fromkeys(x for n in nodes if isinstance(n, str) for x in NUMBER.findall(n)):
+        # 参考页同样比对；作者自己加的数字（编写日期、版本号）放进带 data-no-numcheck 的元素里免比对。
+        texts = (n for page in pages for n in visible(page, skip=NO_NUMCHECK) if isinstance(n, str))
+        for num in dict.fromkeys(x for n in texts for x in NUMBER.findall(n)):
             if num not in known:
                 warnings.append(f"原文未找到数字 {num}，请核对")

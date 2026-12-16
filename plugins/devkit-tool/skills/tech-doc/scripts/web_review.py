@@ -5,7 +5,9 @@
 """对已 pack 的文档站网页做截图外审：Playwright 截图后交 codex（失败回退 agy）只读审查，
 截图存 <主干>.review/，结论写 <主干>.review.md。
 
-退出码：0 全部通过；1 有不通过项；2 输入或写入错误；3 截图或外审不可用（不退回纯文字审）。
+退出码：0 全部通过；1 有归属稿件的不通过项（作者改稿重审）；2 输入或写入错误；
+3 截图或外审不可用（不退回纯文字审）；4 不通过项全部归属外壳（稿件已过，交付并上报外壳问题）。
+默认先 codex，失败转 agy；由 agy 审出的通过不算终审，stdout 与回执首行会写明，codex 恢复后须补一轮。
 """
 from __future__ import annotations
 
@@ -22,11 +24,11 @@ from bs4 import BeautifulSoup, Tag
 
 from doc_styles import STYLE_IDS
 from html_pack import SKILL_DIR, Fail, check_packed
-from web_checks import pages_of, read_minutes, read_source, visible, visible_text
+from web_checks import pages_of, read_minutes, read_sources, visible, visible_text
 
 CHECKLIST = {
-    "主线与收起边界": "首页先给一句答案；每页每节围绕一个问题；默认可见的只有主线和拍板论证与选项，原文、明细、风险清单收进抽屉或折叠，入口明确。",
-    "导航与定位": "分区标签、左栏、本页目录、上一页/下一页让读者知道身在何处、下一步去哪；搜索弹层能定位到页与小节。",
+    "主线与收起边界": "首页先给一句答案；每页每节围绕一个问题；默认可见的是主线、拍板论证与选项、影响拍板的风险摘要；原文、明细表、风险明细收进抽屉或折叠，入口明确。",
+    "导航与定位": "分区标签、左栏、本页目录、上一页/下一页让读者知道身在何处、下一步去哪；带查询词的搜索截图里结果能定位到页与小节。",
     "读者能否看懂": "按给定读者与阅读时间判断：术语有解释或词条，主线在时间内读得完，读者读完知道要做什么。",
     "外壳完整一致": "宽屏与窄屏的顶栏、标签、侧栏、目录、抽屉、深色模式都完整，无错位、遮挡、溢出或空白块。",
     "审美克制": "一屏一个焦点，留白与字号层级清楚；无渐变、无 emoji、无成串徽章、无阴影卡片堆、无全大写小标签。",
@@ -44,6 +46,8 @@ MAX_PAGES = 8
 MODELS = {"codex": "gpt-6.3-astra", "agy": "gemini-4-neon-xhigh"}
 TIMEOUT = 1800
 CLIP_MARK = "〔材料截断，非页面内容〕"
+SOURCE_HEAD = 1500  # 原文只给开头，供审稿人理解主题；数字与事实由 pack --source 核对，不在外审范围
+OWNERS = ("稿件", "外壳")
 AGY_GUARD = "工具限制：不能运行任何 shell 命令。只用读文件 / 看图片的工具。"
 
 
@@ -98,7 +102,7 @@ def material(raw, source):
         "风格": style_id,
         "风格说明": style_description(style_id),
         "pack 警告": list(dict.fromkeys(warnings)),
-        "原文摘录": clip(source, 4000) if source is not None else "未提供",
+        "原文开头": clip(source, SOURCE_HEAD) if source is not None else "未提供",
     }
 
 
@@ -134,14 +138,37 @@ def drawer_shot(page):
     return False
 
 
+def search_word(soup, slugs):
+    """取主线页里某个二级标题的前几个字作查询词，让搜索截图里出现「页 › 小节」。"""
+    for slug in slugs[1:] + slugs[:1]:
+        page = soup.select_one(f'main > article[data-page="{slug}"]') if slug else soup.main
+        for h2 in (page.select("h2") if page else []):
+            if h2.find_parent(["details", "figure"]):
+                continue
+            word = re.sub(r"[\s\W_]+", "", h2.get_text(), flags=re.U)[:4]
+            if len(word) >= 2:
+                return word
+    return ""
+
+
+def figure_page(soup, slugs):
+    for slug in slugs:
+        page = soup.select_one(f'main > article[data-page="{slug}"]') if slug else soup.main
+        if page and any(not f.find_parent("details") for f in page.select("figure") if f.find(["img", "svg"])):
+            return slug
+    return None
+
+
 def shoot(html, out_dir):
-    """按两种宽度截主线页首屏、搜索弹层、抽屉或词条、深色模式。返回 [(说明, 路径)]。"""
+    """按两种宽度截主线页首屏、搜索弹层（空查询与带查询词）、首页页底、抽屉或词条、深色模式、
+    窄屏点开大图。返回 [(说明, 路径)]。"""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         raise Unavailable("截图不可用：未安装 playwright（用 uv run 执行本脚本会按文件头自动安装）")
     soup = BeautifulSoup(html.read_text(encoding="utf-8"), "html.parser")
     main = [p.get("data-page") for p in pages_of(soup) if not p.has_attr("data-ref")][:MAX_PAGES]
+    word, fig_slug = search_word(soup, main), figure_page(soup, main)
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("*.png"):
         old.unlink()
@@ -162,15 +189,36 @@ def shoot(html, out_dir):
                 for i, slug in enumerate(main, 1):
                     page.goto(url + ("#" + slug if slug else ""))
                     snap(f"page{i}", f"第 {i} 页首屏（{slug or '正文'}）")
-                page.goto(url + ("#" + main[0] if main and main[0] else ""))
+                home = url + ("#" + main[0] if main and main[0] else "")
+                page.goto(home)
+                page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                snap("bottom", "第 1 页页底（上一页 / 下一页）")
+                page.goto(home)
                 page.keyboard.press("Control+k")
                 page.wait_for_timeout(150)
-                snap("search", "搜索弹层")
+                snap("search", "搜索弹层（空查询：各页及其小节）")
+                if word:
+                    page.keyboard.type(word)
+                    page.wait_for_timeout(200)
+                    snap("search-query", f"搜索「{word}」的结果")
                 page.keyboard.press("Escape")
                 # 抽屉或词条「有则截」：挑第一个切到所在页后可见的入口，点不开就跳过，不让整次外审失败。
                 if drawer_shot(page):
                     snap("drawer", "抽屉或词条")
                     page.keyboard.press("Escape")
+                if tag == "mobile" and fig_slug is not None:
+                    page.goto(url + ("#" + fig_slug if fig_slug else ""))
+                    pic = page.locator("main article.on figure :is(img,svg)").first
+                    try:
+                        pic.scroll_into_view_if_needed(timeout=3000)
+                        snap("figure", "带图页的图（窄屏）")
+                        pic.click(timeout=3000)
+                        page.wait_for_timeout(300)
+                        if page.locator("dialog.gallery[open]").count():
+                            snap("gallery", "窄屏点开大图后")
+                        page.keyboard.press("Escape")
+                    except Exception:
+                        pass  # 图点不开不让整次外审失败
                 if tag == "desktop":
                     page.emulate_media(color_scheme="dark")
                     page.evaluate("try{localStorage.setItem('tech-doc-theme','dark')}catch(e){}")
@@ -202,8 +250,15 @@ def prompt_for(data, shots, agy=False):
 读者：{data['读者']}；阅读时间：{data['阅读时间（分钟）']} 分钟。
 按编号逐条审查，每条给出通过或不通过、证据（截图名、页名、原句或组件）、建议（通过可写无需修改）。
 {rules}
+只按截图里看得见的判。截图判断不了的（键盘焦点、实际触控热区、悬停与动效、截图之外的交互）不得判不通过，
+写进证据的「未能核实」部分。上一页/下一页看页底截图，搜索能否定位到小节看带查询词的搜索截图。
+不通过项必须写「归属」：
+- 外壳：模板与外壳脚本决定、作者在 main 正文里改不了的，如顶栏、侧栏、本页目录、搜索弹层、抽屉、图库、按钮尺寸、
+  深色色板、组件（折叠行、路线、阶段条、宽图横滑）的默认样式与排版；
+- 稿件：作者写在 main 里的内容与选择，如页的划分、措辞、收起边界、组件选用、图本身的内容与尺寸、术语解释。
+一项里两者都有时记稿件，并在证据里点明外壳那部分。
 只输出 JSON 数组，按顺序恰好 {len(CHECKLIST)} 项。示例项为
-{{"编号":1,"结论":"通过","证据":"具体证据","建议":"无需修改"}}。不要输出总评或代码围栏。
+{{"编号":1,"结论":"通过","证据":"具体证据","建议":"无需修改"}}，不通过项另加 "归属":"稿件" 或 "归属":"外壳"。不要输出总评或代码围栏。
 审查材料（JSON）：
 """ + json.dumps(data, ensure_ascii=False)
 
@@ -281,10 +336,11 @@ def reason(log):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("html", type=Path)
-    parser.add_argument("--source", type=Path, help="Markdown 原文或 HTML（取默认可见文字）")
+    parser.add_argument("--source", type=Path, action="append",
+                        help="Markdown 原文或 HTML（取默认可见文字）；可给多次或给目录，与 pack 用同一组")
     parser.add_argument("--cli", choices=MODELS, help="只调用指定 CLI，默认先 codex 后 agy")
     args = parser.parse_args()
-    data = material(args.html.read_text(encoding="utf-8"), read_source(args.source) if args.source else None)
+    data = material(args.html.read_text(encoding="utf-8"), read_sources(args.source) if args.source else None)
     shot_dir = args.html.with_suffix(".review")
     try:
         shots = shoot(args.html, shot_dir)
@@ -299,16 +355,25 @@ def main():
             errors.append(f"{cli}：{exc}")
             print(errors[-1], file=sys.stderr)
             continue
-        failures = [name for name, row in zip(CHECKLIST, rows) if row["结论"] == "不通过"]
-        summary = "不通过：" + "、".join(failures) if failures else f"全部 {len(rows)} 项通过"
-        report = [f"# 网页外审 · {args.html.name}", f"{cli} · {summary}", *errors,
+        owner = lambda row: row.get("归属") if row.get("归属") in OWNERS else "稿件"  # 漏标按稿件算
+        failures = [(name, owner(row)) for name, row in zip(CHECKLIST, rows) if row["结论"] == "不通过"]
+        summary = ("不通过：" + "、".join(f"{name}（{who}）" for name, who in failures) if failures
+                   else f"全部 {len(rows)} 项通过")
+        draft = any(who == "稿件" for _, who in failures)
+        code = 1 if draft else 4 if failures else 0
+        verdict = {1: "改稿后重审", 4: "外壳缺陷，稿件已过：交付并上报外壳问题", 0: "可交付"}[code]
+        if cli == "agy" and code != 1:
+            verdict += "；agy 审，非终审：codex 恢复后须补一轮 codex"
+        model = os.getenv(f"TECH_DOC_{cli.upper()}_MODEL") or MODELS[cli]
+        report = [f"# 网页外审 · {args.html.name}", f"审稿方：{cli}（{model}） · {summary} · {verdict}", *errors,
                   "截图：\n" + "\n".join(f"- {label}：{path.name}" for label, path in shots)]
         for name, row in zip(CHECKLIST, rows):
-            report += [f"## {name} · {row['结论']}", "证据：" + row["证据"], "建议：" + row["建议"]]
+            head = f"## {name} · {row['结论']}" + (f"（{owner(row)}）" if row["结论"] == "不通过" else "")
+            report += [head, "证据：" + row["证据"], "建议：" + row["建议"]]
         target = args.html.with_suffix(".review.md")
         target.write_text("\n\n".join(report) + "\n", encoding="utf-8")
-        print(f"{cli} 外审｜{summary}｜{target}｜截图 {shot_dir}")
-        return 1 if failures else 0
+        print(f"{cli} 外审｜{summary}｜{verdict}｜{target}｜截图 {shot_dir}")
+        return code
     print("外审未完成｜" + "；".join(errors))
     return 3
 
