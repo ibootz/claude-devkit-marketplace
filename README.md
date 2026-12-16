@@ -30,7 +30,7 @@ Claude Code / Codex 插件市场，提供精选的开发工具集与生产力插
 - `marketplace-cache-sync` - 插件市场拉取 + 全部已安装插件缓存刷新（含未启用）
 - `cascade-pull` - 带 submodule 的仓库同步拉取（只处理直接声明的一层，不递归）
 - `cascade-push` - 嵌套 submodule 由内向外逐层提交推送（递归全嵌套树）
-- `tech-doc` - 写给人读的文档与简报：动笔前先问前置问题（读者、用途、格式、阅读时间等），再按答案出 md、单文件互动式网页或 HTML 幻灯片简报。网页默认用[组件库](plugins/devkit-tool/skills/tech-doc/references/web.md)，点名「精修」时增加首屏插画和专用交互图
+- `tech-doc` - 写给人读的文档与简报：动笔前先问前置问题（读者、用途、格式、阅读时间等），再按答案出 md、单文件互动式网页或 HTML 幻灯片简报。网页默认生成技术文档站（[外壳与组件库](plugins/devkit-tool/skills/tech-doc/references/web.md)：搜索、左栏导航、本页目录、批注），点名「精修」时增加首页插画和专用交互图
 - `new-thing-understand` - 看懂一个新事物：多角度专业文章（导读、本质、机制、坐标、融会贯通）+ 检验检查点，分速览 / 标准 / 深入三档；6.38.0 新增
 - `new-thing-leverage` - 萃取访谈后出纳入、融入方案，把新事物接进自己的系统；6.38.0 新增
 

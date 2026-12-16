@@ -34,4 +34,3 @@
 #wbody .wrel{margin-top:14px;padding-top:10px;border-top:1px dashed var(--border,#d0d7de);font-size:14px}
 #wbody .wnone{color:var(--card-foreground,#9a6700)}
 #wbody code{background:color-mix(in srgb,var(--border,#eff1f3) 24%,var(--card,#eff1f3));padding:0 4px;border-radius:var(--radius,4px);font-family:var(--font-mono,monospace);font-size:90%}
-@media print{#wiki-pop,#wiki-tip{display:none!important}.wk{border:0}}

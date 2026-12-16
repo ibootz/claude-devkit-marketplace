@@ -2,26 +2,30 @@
 # requires-python = ">=3.9"
 # dependencies = ["beautifulsoup4>=4.12", "pillow>=10"]
 # ///
-"""单文件 HTML 文档的打包工具：SVG 图内联，位图转 base64，源稿一并藏进文件，并自动生成目录。
+"""单文件 HTML 文档的打包工具：SVG 图内联，位图转 base64，源稿一并藏进文件，网页稿规整成文档站的页。
 
 子命令（由 uv 按上方 PEP 723 声明自动装依赖）：
-    uv run html_pack.py new <doc.html> --title 标题 [--style <id>]
-        按 assets/doc-template.html 新建一份空文档，正文写在 <main> 里。
+    uv run html_pack.py new <doc.html> --title 标题 [--style <id>] [--minutes 15] [--reader '一句读者描述']
+        按 assets/doc-template.html 新建一份文档站外壳，正文写成 <main> 里的若干 article[data-page]。
+        --minutes 写进 <meta name="tech-doc-read-minutes">，--reader 写进 <meta name="tech-doc-reader">。
     uv run html_pack.py pack <doc.html> [-o out.html] [--max-width 2000] [--source 原文.md或.html]
         把本地 SVG 内联，位图转为 data URI，并把图的源稿嵌进文件：
           - 图片旁有同名 .excalidraw → <script type="application/json" class="excalidraw-src">；
           - 否则图片本身或同名 .svg 里嵌着 <metadata id="diagram-spec">，或图片旁有同名 svg-diagram
             描述 .json（顶层含九种布局键之一）→ <script ... class="diagram-src">。
-        填充 <nav class="toc">，做离线自检。网页稿按 references/web.md 检查主视觉和首帧密度。
-        默认原地改写。
+        网页稿（html[data-tech-doc="web"]）按当前模板重建外壳：保留标题、令牌、风格与读者 meta、
+        main 正文、页脚版本、词条注入与图源；没有 article[data-page] 的旧稿把整个 main 包成一页
+        （data-page="main"）。每页生成页头 h1，再按 references/web.md 做离线自检。默认原地改写。
     uv run html_pack.py assemble <part1.html> [<part2.html> ...] -o out.html --title 标题 [--style <id>]
-        多篇正文片段或文档的 <main> 按顺序拼进模板，篇间链接
-        `20-essence.html#某id` 改写成页内 `#某id`，再执行 pack。
+        [--minutes 15] [--reader '…']
+        每个片段变成一页 article：data-page 取文件主干去掉序号前缀，data-title 取片段 h1（h1 不留在
+        正文）或首个 h2；片段根元素带的 data-group / data-tab / data-ref 保留。篇间链接
+        `20-essence.html#某id` 改写成 `#某id`，只写文件名的改写成该页 `#slug`，再执行 pack。
     uv run html_pack.py extract <doc.html> <输出目录>
         把内嵌源稿还原成文件：svg-diagram 描述 → <名>.json，Excalidraw → <名>.excalidraw，
         供改图后重新渲染、再 pack 回去。
 
-退出码：0 成功；1 输入缺失、图片缺失、模板占位符没替换、id 重复；2 含 mermaid。
+退出码：0 成功；1 输入缺失、图片缺失、模板占位符没替换、id 或页 slug 重复；2 含 mermaid。
 """
 from __future__ import annotations
 
@@ -36,19 +40,20 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, Comment, Tag
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE = SKILL_DIR / "assets" / "doc-template.html"
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
         ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
-BRIEF = """设计简报｜按网页设计老手的标准制作公开发布的互动式网页。兼顾审美与实用，避免把 Word / md 整篇搬上屏幕。
-首屏一句话回答。每节只讲一个问题。默认只露主线，细节、原文、明细表和风险清单点开再看。
-一屏一个焦点。用留白、字号层级和对齐保持克制冷静。避开渐变字、emoji、成排徽章、满页卡片和滥用动效。
-让每个筛选、切换和点选详情回答真实问题。检查键盘、窄屏和 prefers-reduced-motion。
-拍板所需的论证与选项始终可见。用「展开全部」核对通读和打印。先读 references/web.md。"""
-REMINDER = "设计复核｜按公开发布的互动式网页交付，避免 Word / md 全文平铺。首屏一句答案，每节一问一焦点，只露主线和拍板论证与选项，详情可全部展开。保持克制冷静，兼顾审美与实用。检查键盘、窄屏与减弱动效。交付前跑 web_review.py 外审。"
+BRIEF = """设计简报｜按网页设计老手的标准制作公开发布的互动式网页，外壳是文档站：顶栏搜索、分区标签、左侧栏、本页目录。
+正文写成若干 article[data-page]：data-title 页标题（外壳生成 h1，正文不写 h1），data-tab 分区，data-group 侧栏分组，data-ref 标参考页。
+首页先放 <p class="lead"> 一句话答案。每节只讲一个问题。默认只露主线，细节、原文、明细表和风险清单点开再看。
+结论、说明、风险用 <aside class="callout tip|info|warn"><b>标题</b>正文</aside>。一屏一个焦点，避开渐变字、emoji、成排徽章和滥用动效。
+让每个筛选、切换和点选详情回答真实问题。检查键盘、窄屏和 prefers-reduced-motion。拍板所需的论证与选项始终可见。先读 references/web.md。"""
+REMINDER = "设计复核｜按公开发布的互动式网页交付，避免 Word / md 全文平铺。首页一句答案，每页每节一问一焦点，只露主线和拍板论证与选项，细节收进抽屉与折叠。保持克制冷静，兼顾审美与实用。检查键盘、窄屏与减弱动效。交付前跑 web_review.py 外审。"
 WARN_BYTES = 20 * 1024 * 1024
+DEFAULT_MINUTES = 15
 # svg-diagram 的描述：顶层恰含其一；SVG 里的内嵌格式与 devkit-readable 里 svg-diagram 的 render.py 一致
 DIAGRAM_KEYS = ("zones", "nodes", "participants", "tree", "lanes", "tasks", "entities", "matrix", "canvas")
 SPEC_RE = re.compile(r'<metadata id="diagram-spec"><!\[CDATA\[(.*?)\]\]></metadata>', re.S)
@@ -83,12 +88,18 @@ def local_path(url: str, base: Path) -> Path:
     return p if p.is_absolute() else (base / p).resolve()
 
 
-def template_html(title: str, body: str, style: str | None = None) -> str:
-    from doc_styles import styled_template
+def template_html(title: str, body: str, style: str | None = None, minutes: int = DEFAULT_MINUTES,
+                  reader: str = "") -> str:
+    from doc_styles import STYLE_IDS, styled_template
     t = styled_template(TEMPLATE, style) if style else TEMPLATE.read_text(encoding="utf-8")
+    if style and style != STYLE_IDS[0]:
+        # 非默认风格不套默认深色色板，也不显示深浅色切换。
+        t = t.replace('<html lang="zh-CN" data-tech-doc="web">',
+                      f'<html lang="zh-CN" data-tech-doc="web" data-style="{escape(style)}">', 1)
     for name in ("css", "js"):
         asset = TEMPLATE.with_name(f"web.{name}").read_text(encoding="utf-8")
         t = t.replace("{{WEB_" + name.upper() + "}}", asset)
+    t = t.replace("{{MINUTES}}", str(minutes)).replace("{{READER}}", escape(reader))
     return t.replace("{{TITLE}}", escape(title)).replace("{{BODY}}", body)
 
 
@@ -165,20 +176,12 @@ def fill_toc(soup: BeautifulSoup) -> None:
                 hid, n = f"{base}-{n}", n + 1
             h["id"] = hid
             seen.add(hid)
+    if soup.select_one('html[data-tech-doc="web"]'):
+        return  # 文档站外壳的导航与本页目录由 web.js 按页生成
     if nav is None or (nav.contents and not nav.get("data-auto")):
         return  # 没有目录位，或作者手写了目录
     nav.clear()
     nav["data-auto"] = "1"
-    if soup.select_one('html[data-tech-doc="web"]'):
-        for i, section in enumerate(soup.select("main section"), 1):
-            head = section.find(["h1", "h2", "h3"])
-            label = section.get("data-nav") or (head.get_text(strip=True) if head else f"第 {i} 节")
-            if not section.get("id"):
-                section["id"] = unique_name(slugify(label), seen)
-            link = soup.new_tag("a", href="#" + section["id"])
-            link.string = label
-            nav.append(link)
-        return
     if len(heads) < 3:
         return
     title = soup.new_tag("div", attrs={"class": "toc-title"})
@@ -192,6 +195,131 @@ def fill_toc(soup: BeautifulSoup) -> None:
         ul.append(li)
     nav.append(title)
     nav.append(ul)
+
+
+# ---------- 文档站页面 ----------
+
+NUM_PREFIX = re.compile(r"^\d+[-_. ]*")
+
+
+def page_articles(main: Tag) -> list[Tag]:
+    return main.find_all("article", attrs={"data-page": True}, recursive=False)
+
+
+def page_head(soup: BeautifulSoup, art: Tag) -> Tag:
+    head = soup.new_tag("header", attrs={"class": "page-head"})
+    kicker = art.get("data-tab") or art.get("data-group")
+    if kicker:
+        k = soup.new_tag("p", attrs={"class": "kicker"})
+        k.string = kicker
+        head.append(k)
+    row = soup.new_tag("div", attrs={"class": "head-row"})
+    h1 = soup.new_tag("h1")
+    h1.string = art["data-title"]
+    row.append(h1)
+    head.append(row)
+    return head
+
+
+def take_title(container: Tag, fallback: str) -> str:
+    """片段或旧稿的 h1 只用作页标题，不留在正文里；没有 h1 时取首个 h2 的文字。"""
+    h1 = container.find("h1")
+    if h1 is not None:
+        title = h1.get_text(" ", strip=True)
+        h1.decompose()
+        return title or fallback
+    h2 = container.find("h2")
+    return (h2.get_text(" ", strip=True) if h2 else "") or fallback
+
+
+def unwrap_hero(container: Tag) -> None:
+    """hero 已废弃：保留导语、说明与全景图，去掉外壳。"""
+    for hero in container.select("header.hero"):
+        hero.unwrap()
+
+
+def normalize_pages(soup: BeautifulSoup, title: str, warnings: list[str]) -> None:
+    """把 main 规整成 article[data-page] 序列，并为每页重新生成页头。"""
+    main = soup.main
+    if main is None:
+        return
+    for head in main.select(":scope > article[data-page] > header.page-head"):
+        head.decompose()
+    arts = page_articles(main)
+    if not arts:
+        # 旧稿：整个 main 当作一页，hero 的 h1 或首个 h1 作页标题。
+        hero = main.select_one("header.hero")
+        page_title = take_title(hero, title) if hero is not None and hero.find("h1") else (
+            take_title(main, title) if main.find("h1") else title)
+        unwrap_hero(main)
+        art = soup.new_tag("article", attrs={"data-page": "main", "data-title": page_title})
+        for node in list(main.contents):
+            art.append(node.extract())
+        main.append(art)
+        arts = [art]
+    else:
+        stray = [n for n in main.contents if not (isinstance(n, Tag) and n in arts)
+                 and not (isinstance(n, str) and not n.strip()) and not isinstance(n, Comment)]
+        if any(isinstance(n, Tag) for n in stray):
+            warnings.append("main 下有 article[data-page] 之外的内容，已并入相邻的页；请写进对应 article")
+            for node in stray:
+                prev = node.find_previous_sibling("article", attrs={"data-page": True})
+                target = prev or node.find_next_sibling("article", attrs={"data-page": True})
+                node = node.extract()
+                if prev is not None:
+                    target.append(node)
+                else:
+                    target.insert(0, node)
+    for art in arts:
+        slug = art["data-page"].strip() or "page"
+        art["data-page"] = slug
+        if not art.get("data-title"):
+            art["data-title"] = take_title(art, slug)
+        for h1 in art.find_all("h1"):
+            if h1.get_text(" ", strip=True) == art["data-title"]:
+                h1.decompose()
+            else:
+                h1.name = "h2"
+        unwrap_hero(art)
+        if not art.get("id"):
+            art["id"] = slug
+        art.insert(0, page_head(soup, art))
+
+
+def reshell(raw: str) -> str:
+    """按当前模板重建网页稿外壳，只搬运作者内容与注入块。非网页稿原样返回。"""
+    soup = BeautifulSoup(raw, "html.parser")
+    root_tag = soup.select_one('html[data-tech-doc="web"]')
+    if root_tag is None or soup.main is None:
+        return raw
+    from doc_styles import ROOT, STYLE_IDS
+    brand = soup.select_one(".brand,.mark")
+    title = (soup.title.get_text(strip=True) if soup.title else "") or (brand.get_text(strip=True) if brand else "")
+    meta = lambda name: (soup.select_one(f'meta[name="{name}"]') or {}).get("content")
+    style = meta("tech-doc-style")
+    style = style if style in STYLE_IDS[1:] else None
+    try:
+        minutes = int(meta("tech-doc-read-minutes") or DEFAULT_MINUTES)
+    except ValueError:
+        minutes = DEFAULT_MINUTES
+    version = soup.select_one("footer .version")
+    sources = [str(t) for t in soup.select("script.diagram-src, script.excalidraw-src")]
+    from wiki import BODY_BEGIN, BODY_END, CSS_BEGIN, CSS_END
+    wiki_css = re.search(re.escape(CSS_BEGIN) + r".*?" + re.escape(CSS_END), raw, re.S)
+    wiki_body = re.search(re.escape(BODY_BEGIN) + r".*?" + re.escape(BODY_END), raw, re.S)
+    out = template_html(title, soup.main.decode_contents(), style, minutes, meta("tech-doc-reader") or "")
+    if style:
+        # 非默认风格保留文档自己的令牌。
+        old = ROOT.search("\n".join(t.get_text() for t in soup.select("style")))
+        if old:
+            out = ROOT.sub(lambda _: old.group(), out, count=1)
+    if version is not None and version.decode_contents().strip():
+        out = out.replace('<span class="version"><!-- 版本与来源 --></span>',
+                          f'<span class="version">{version.decode_contents()}</span>', 1)
+    if wiki_css:
+        out = out.replace("</style>", wiki_css.group() + "\n</style>", 1)
+    tail = (wiki_body.group() + "\n" if wiki_body else "") + "".join(sources)
+    return out.replace("</body>", tail + "</body>", 1) if tail else out
 
 
 def check(soup: BeautifulSoup, raw: str, warnings: list[str]) -> None:
@@ -310,13 +438,20 @@ def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[st
             if spec is not None:
                 embed_source(soup, img, "diagram", name, spec)
     prepare_svgs(soup)
+    if soup.select_one('html[data-tech-doc="web"]') and soup.main is not None:
+        brand = soup.select_one(".brand")
+        normalize_pages(soup, (soup.title.get_text(strip=True) if soup.title else "")
+                        or (brand.get_text(strip=True) if brand else ""), warnings)
     fill_toc(soup)
 
 
 def check_packed(soup: BeautifulSoup, raw: str, warnings: list[str], source=None) -> None:
     """打包与只读外审共用同一套成品检查。"""
-    from web_checks import inspect_web
-    inspect_web(soup, warnings, source)
+    from web_checks import CheckError, inspect_web
+    try:
+        inspect_web(soup, warnings, source)
+    except CheckError as e:
+        raise Fail(str(e))
     check(soup, raw, warnings)
     size = len(raw.encode("utf-8"))
     if size > WARN_BYTES:
@@ -333,7 +468,7 @@ def write_out(soup: BeautifulSoup, out: Path, warnings: list[str], source=None) 
     for w in dict.fromkeys(warnings):
         print(f"警告：{w}", file=sys.stderr)
     n_img = len([i for i in soup.find_all("img") if (i.get("src") or "").startswith("data:")])
-    n_img += len(soup.select("svg"))
+    n_img += len(soup.select("main svg, #wiki-figs svg") if soup.select_one("header.site") else soup.select("svg"))
     n_dia = len(soup.select("script.diagram-src"))
     n_exc = len(soup.select("script.excalidraw-src"))
     print(f"已生成 {out.resolve()}（{size / 1024:.0f} KB，内嵌图片 {n_img} 张，svg-diagram 描述 {n_dia} 份，Excalidraw 源稿 {n_exc} 份，警告 {len(set(warnings))} 条）")
@@ -345,7 +480,7 @@ def cmd_pack(a) -> int:
     src = a.doc.resolve()
     if not src.is_file():
         raise Fail(f"输入不存在：{src}")
-    soup = BeautifulSoup(src.read_text(encoding="utf-8"), "html.parser")
+    soup = BeautifulSoup(reshell(src.read_text(encoding="utf-8")), "html.parser")
     warnings: list[str] = []
     pack_soup(soup, src.parent, a.max_width, warnings)
     source = getattr(a, "source", None)
@@ -379,6 +514,40 @@ def collect_wiki(frag, index, data, articles, figures):
     figures.append(frag.select_one("#wiki-figs").decode_contents())
 
 
+PAGE_ATTRS = ("data-group", "data-tab", "data-ref")
+
+
+def fragment_pages(frag: BeautifulSoup, stem: str) -> list[dict]:
+    """片段拆成页：已是文档站的保留各页，其余整篇一页。h1 只作页标题。"""
+    inner = frag.main or frag.body or frag
+    arts = page_articles(inner) if isinstance(inner, Tag) and inner.name == "main" else []
+    for art in arts:
+        for head in art.select(":scope > header.page-head"):
+            head.decompose()
+    if arts and not (len(arts) == 1 and arts[0]["data-page"] == "main"):
+        return [{"slug": art["data-page"], "node": art, "attrs": {k: art[k] for k in PAGE_ATTRS if art.has_attr(k)},
+                 "title": art.get("data-title") or take_title(art, art["data-page"])} for art in arts]
+    attrs = {}
+    if arts:
+        node = arts[0]
+        attrs = {k: node[k] for k in PAGE_ATTRS if node.has_attr(k)}
+        title = node.get("data-title")
+    else:
+        node, title = inner, None
+        kids = [c for c in node.children if isinstance(c, Tag)]
+        loose = [c for c in node.children if isinstance(c, str) and not isinstance(c, Comment) and c.strip()]
+        if len(kids) == 1 and not loose and kids[0].name in ("article", "section", "div") and any(
+                kids[0].has_attr(k) for k in PAGE_ATTRS + ("data-title",)):
+            node = kids[0]
+            attrs = {k: node[k] for k in PAGE_ATTRS if node.has_attr(k)}
+            title = node.get("data-title")
+    hero = node.select_one("header.hero")
+    if not title:
+        title = take_title(hero, stem) if hero is not None and hero.find("h1") else take_title(node, stem)
+    unwrap_hero(node)
+    return [{"slug": NUM_PREFIX.sub("", stem) or stem, "node": node, "attrs": attrs, "title": title, "whole": True}]
+
+
 def cmd_assemble(a) -> int:
     from doc_styles import STYLE_IDS
 
@@ -386,18 +555,25 @@ def cmd_assemble(a) -> int:
     for p in parts:
         if not p.is_file():
             raise Fail(f"输入不存在：{p}")
-    used_ids = set()
-    part_ids = {p: unique_name(f"part-{p.stem}", used_ids) for p in parts}
+    frags = [BeautifulSoup(p.read_text(encoding="utf-8"), "html.parser") for p in parts]
     names = {p.name: p for p in parts}
+    # 先定每页 slug：与全部片段里已有的 id 同处一个命名空间。
+    taken = {t["id"] for f in frags for t in f.find_all(id=True)
+             if not (t.name == "article" and t.get("data-page") == t["id"])}
+    plans, first_slug = [], {}
+    for i, (p, frag) in enumerate(zip(parts, frags)):
+        pages = fragment_pages(frag, p.stem)
+        for page in pages:
+            page["slug"] = unique_name(slugify(page["slug"]) if page.get("whole") else page["slug"], taken)
+        first_slug[p] = pages[0]["slug"]
+        plans.append(pages)
 
     body, sources = [], []
     terms = {"entries": [], "figs": {}, "aliases": {}, "links": []}
     articles, figures = [], []
-    lead = ""
     style = a.style
     used = set()
-    for index, p in enumerate(parts):
-        frag = BeautifulSoup(p.read_text(encoding="utf-8"), "html.parser")
+    for index, (p, frag, pages) in enumerate(zip(parts, frags, plans)):
         if index == 0 and not style:
             meta = frag.select_one('meta[name="tech-doc-style"]')
             style = (meta.get("content") if meta else None) or STYLE_IDS[0]
@@ -405,7 +581,6 @@ def cmd_assemble(a) -> int:
                 raise Fail(f"{p} 的风格 id 无效：{style}。用 --style 指定合篇风格。")
         for meta in frag.select('meta[name="tech-doc-style"]'):
             meta.decompose()
-        inner = frag.main or frag.body or frag
         # 已打包的文档把图源放在 main 外。重命名时一并更新本篇的引用。
         for cls, attr, _ in SOURCES.values():
             renamed = {}
@@ -423,32 +598,30 @@ def cmd_assemble(a) -> int:
             mask["id"] = f"part-{index}-{old}"
             for shape in frag.find_all(mask=f"url(#{old})"):
                 shape["mask"] = f'url(#{mask["id"]})'
-        for a_tag in inner.find_all("a", href=True):
-            href = a_tag["href"]
-            path_part, _, frag_id = href.partition("#")
-            if path_part and Path(unquote(path_part)).name in names and not is_remote(href):
-                target = local_path(path_part, p.parent)
-                if target not in part_ids:
-                    target = names[Path(unquote(path_part)).name]
-                a_tag["href"] = f"#{frag_id or part_ids[target]}"
-        # 片段里的相对图片路径按片段所在目录解析，先转成绝对路径
-        for img in frag.select("img[src]"):
-            s = img["src"]
-            if not s.startswith("data:") and not is_remote(s):
-                img["src"] = local_path(s, p.parent).as_uri()
+        for page in pages:
+            node = page["node"]
+            for a_tag in node.find_all("a", href=True):
+                href = a_tag["href"]
+                path_part, _, frag_id = href.partition("#")
+                if path_part and Path(unquote(path_part)).name in names and not is_remote(href):
+                    target = local_path(path_part, p.parent)
+                    if target not in first_slug:
+                        target = names[Path(unquote(path_part)).name]
+                    a_tag["href"] = f"#{frag_id or first_slug[target]}"
+            # 片段里的相对图片路径按片段所在目录解析，先转成绝对路径
+            for img in node.select("img[src]"):
+                src = img["src"]
+                if not src.startswith("data:") and not is_remote(src):
+                    img["src"] = local_path(src, p.parent).as_uri()
         collect_wiki(frag, index, terms, articles, figures)
-        # 保留各篇的锚点。完整网页的首篇导语作为全篇首屏。
-        hero = inner.select_one(".hero")
-        if index == 0 and hero:
-            lead = "".join(str(x.extract()) for x in hero.select(".lead,.meta,.panorama"))
-        if hero and not hero.get_text(strip=True) and not hero.select_one("img,svg"):
-            hero.decompose()
-        if inner.h1:
-            inner.h1.name = "h2"
-        tag = "article" if inner.section else "section"
-        body.append(f'<{tag} class="part" id="{escape(part_ids[p])}">\n{inner.decode_contents()}\n</{tag}>')
-    body.insert(0, f'<header class="hero"><h1>{escape(a.title)}</h1>{lead}</header>')
-    raw = template_html(a.title, "\n".join(body), style)
+        for page in pages:
+            attrs = "".join(f' {k}="{escape(v, quote=True)}"' if v != "" else f" {k}"
+                            for k, v in page["attrs"].items())
+            body.append(f'<article data-page="{escape(page["slug"], quote=True)}" '
+                        f'data-title="{escape(page["title"], quote=True)}"{attrs}>\n'
+                        f'{page["node"].decode_contents()}\n</article>')
+    raw = template_html(a.title, "\n".join(body), style, getattr(a, "minutes", DEFAULT_MINUTES),
+                        getattr(a, "reader", "") or "")
     if articles:
         from wiki import inject
         raw = inject(raw, terms, "".join(articles), "".join(figures), web=True)
@@ -464,21 +637,22 @@ def cmd_new(a) -> int:
     out = a.doc.resolve()
     if out.exists():
         raise Fail(f"已存在，不覆盖：{out}")
+    if a.minutes <= 0:
+        raise Fail("--minutes 必须是正整数")
     out.parent.mkdir(parents=True, exist_ok=True)
-    body = f'''<header class="hero">
-<h1>{escape(a.title)}</h1>
-<p class="lead"><!-- 一句话答案 --></p>
-<p class="meta"><!-- 日期、依据与范围 --></p>
-</header>
-<!-- 按 references/web.md 复制分节并替换主视觉
-<section data-nav="短标题">
+    body = f'''<article data-page="overview" data-title="{escape(a.title, quote=True)}">
+<p class="lead"><!-- 一句话答案 -->一句话答案。</p>
+<section>
 <h2>读者的问题？</h2>
 <p>一句回答。</p>
-<div class="cards"><article><h3>要点</h3><p>说明</p></article></div>
+<div class="cards"><article><h3>要点</h3><p>说明</p></article><article><h3>要点</h3><p>说明</p></article></div>
+<aside class="callout tip"><b>结论</b>需要读者记住或拍板的一句话。</aside>
 <details data-drawer><summary>查看依据</summary><p>原文与细节</p></details>
 </section>
--->'''
-    out.write_text(template_html(a.title, body, a.style), encoding="utf-8")
+</article>
+<!-- 多页时继续写 article：data-page 唯一 slug（作 #路由），data-title 页标题，
+     data-tab 顶栏分区，data-group 侧栏分组，data-ref 标参考页（不计入主线预算）。 -->'''
+    out.write_text(template_html(a.title, body, a.style, a.minutes, a.reader or ""), encoding="utf-8")
     print(f"已新建 {out}")
     print(BRIEF)
     return 0
@@ -499,6 +673,12 @@ def cmd_extract(a) -> int:
     return 0
 
 
+def add_reader_arguments(p) -> None:
+    p.add_argument("--minutes", type=int, default=DEFAULT_MINUTES,
+                   help="读者阅读时间（分钟），写进 meta，主线字数预算按每分钟 300 字算（默认 %(default)s）")
+    p.add_argument("--reader", default="", help="一句读者描述，写进 meta，供外审判断读者能否看懂")
+
+
 def main() -> int:
     from doc_styles import add_style_argument
 
@@ -511,6 +691,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new"); p.add_argument("doc", type=Path); p.add_argument("--title", required=True)
     add_style_argument(p)
+    add_reader_arguments(p)
     p = sub.add_parser("pack"); p.add_argument("doc", type=Path); p.add_argument("-o", "--output", type=Path)
     p.add_argument("--source", type=Path, help="按 Markdown 原文或 HTML 默认可见文字核对主线数字")
     p.add_argument("--max-width", type=int, default=2000, help="位图宽于此值时等比缩小，0 表示不缩")
@@ -518,6 +699,7 @@ def main() -> int:
     p.add_argument("-o", "--output", type=Path, required=True); p.add_argument("--title", required=True)
     p.add_argument("--max-width", type=int, default=2000)
     add_style_argument(p, inherit=True)
+    add_reader_arguments(p)
     p = sub.add_parser("extract"); p.add_argument("doc", type=Path); p.add_argument("outdir", type=Path)
     a = ap.parse_args()
     try:

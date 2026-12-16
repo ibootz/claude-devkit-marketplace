@@ -1,47 +1,14 @@
-// 在最小 DOM 上执行实际 web.js。模拟 search 吞掉 Esc、不派发原生 cancel 的浏览器。
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
+// web.js 的路由与快捷键依赖真实布局，改在 Chromium 里测：转调 tech-doc-web-browser.py。
+// 没有 uv 时输出 SKIP 退出 0；Chromium 不可用时由 Python 脚本输出 SKIP。
+const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
-const handlers = {};
-const elements = new Map();
-function find(selector) {
-  if (selector.startsWith('#wiki-')) return null;
-  if (!elements.has(selector)) elements.set(selector, {
-    querySelector: find,
-    querySelectorAll: () => [],
-    classList: { add() {}, toggle() {} },
-    matches: () => false,
-    open: false,
-    focus() { document.activeElement = this; },
-    showModal() { this.open = true; find('input').focus(); },
-    close() { this.open = false; },
-    replaceChildren() {},
-  });
-  return elements.get(selector);
+const root = path.join(__dirname, '..');
+const uv = process.platform === 'win32' ? 'uv.exe' : 'uv';
+const run = spawnSync(uv, ['run', '--quiet', path.join('tests', 'tech-doc-web-browser.py')],
+  { cwd: root, stdio: 'inherit' });
+if (run.error && run.error.code === 'ENOENT') {
+  console.log('SKIP  未找到 uv，跳过浏览器用例');
+  process.exit(0);
 }
-const document = {
-  querySelector: find, querySelectorAll: () => [],
-  documentElement: find('html'),
-  createComment() { return {}; },
-  createTreeWalker: () => ({ nextNode: () => false }),
-  addEventListener(name, fn) { handlers[name] = fn; },
-};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../skills/tech-doc/assets/web.js'), 'utf8'),
-  {document, addEventListener() {}, NodeFilter: {}, scrollY: 0, innerHeight: 800});
-
-const from = find('[data-search]'), input = find('input'), palette = find('.palette');
-from.focus();
-for (const value of ['', '详情']) {
-  handlers.keydown({key: '/', target: from, preventDefault() {}});
-  assert(palette.open && document.activeElement === input);
-  input.value = value;
-  const event = {key: 'Escape', target: input, preventDefault() { this.defaultPrevented = true; }};
-  palette.onkeydown({...event, isComposing: true});
-  assert(palette.open, '输入法组词时交给输入法处理');
-  palette.onkeydown(event);
-  assert(event.defaultPrevented && !palette.open, '一次 Esc 必须关闭查找面板');
-  assert.equal(document.activeElement, from);
-}
-console.log('PASS  / → Esc 关闭查找、恢复焦点、可重开');
+process.exit(run.status === null ? 1 : run.status);

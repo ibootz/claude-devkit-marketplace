@@ -14,10 +14,10 @@
 ## 二、起稿
 
 ```bash
-PACK new '<落点>/<名>.html' --title '<标题>'
+PACK new '<落点>/<名>.html' --title '<标题>' --minutes 15 --reader '<读者一句话>'
 ```
 
-模板 `assets/doc-template.html` 自带吸顶导航、首屏、分节示例、页脚与面板。起稿时内联 web.css 与 web.js。按设计简报填写 main 和页脚。默认用现代极简。用户指定风格时按 [风格表](styles.md) 给 new 传 `--style <id>`。内联 SVG 的颜色和字体随页面变化。修改圆角后重新渲染。
+模板 `assets/doc-template.html` 自带文档站外壳：顶栏（站名、搜索、提问、我的批注、深浅色）、分区标签、左栏导航、右栏本页目录、上下页、抽屉与搜索弹层，起稿时内联 web.css 与 web.js。`--minutes` 是读者愿意花的分钟数（默认 15），决定主线字数上限；`--reader` 写一句读者描述，外审会拿它判断「读者能否看懂」。按 [网页设计](web.md) 的大纲把 main 写成若干 `<article data-page>`。默认用现代极简。用户指定风格时按 [风格表](styles.md) 给 new 传 `--style <id>`。内联 SVG 的颜色和字体随页面变化。修改圆角后重新渲染。
 
 ## 三、正文写法
 
@@ -25,8 +25,9 @@ PACK new '<落点>/<名>.html' --title '<标题>'
 
 | 内容 | 写法 |
 |---|---|
-| 标题与结论 | hero 内放 h1、lead 一句话答案、meta 依据行 |
-| 分节 | `<section data-nav="短标题"><h2>读者问题？</h2>…</section>`。标题和分节未写 id 时自动生成 |
+| 页 | `<article data-page="slug" data-title="页标题" data-tab="分区" data-group="分组">`，参考页加 `data-ref`。页内不写 h1 |
+| 标题与结论 | 首页开头 `<p class="lead">` 一句话答案，结论用 `<aside class="callout tip">` |
+| 分节 | 页内 `<section><h2>读者问题？</h2>…</section>`，h2/h3 进右栏本页目录。未写 id 时自动生成 |
 | 论证与选项 | 方案取舍用 cards 并排。关键数字用 strong。拍板依据常显 |
 | 数量比较 | `<table data-bars>`。普通长表放进详情 |
 | 路线与步骤 | data-views 切换路线。data-views="steps" 点选步骤 |
@@ -90,13 +91,13 @@ PACK pack '<落点>/<名>.html'
 uv run '<本 skill 目录>/scripts/web_review.py' '<落点>/<名>.html'
 ```
 
-看本轮退出码和同目录的 `<名>.review.md`。有不通过项就修改、重新打包到 0 警告并复审，含首轮最多三轮。第三轮仍不通过，在回复里逐条说明。codex 和 agy 都不可用时写明各自原因，不得静默跳过。
+脚本先用 Playwright 截桌面与窄屏截图（存到同目录 `<名>.review/`），再交 codex 或 agy 看图审查。看本轮退出码和同目录的 `<名>.review.md`。有不通过项就修改、重新打包到 0 警告并复审，含首轮最多三轮。第三轮仍不通过，在回复里逐条说明。codex 和 agy 都不可用时写明各自原因，不得静默跳过。
 
 ## 六、修改已有 HTML
 
 - 先读 [网页设计](web.md)。按公开发布的互动式网页复核主线与收起边界。直接编辑 HTML 正文，再按第五节打包、检查和外审。
 - `pack` 会重新序列化 HTML，属性顺序可能变化，`data-drawer` 也会变成 `data-drawer=""`。多次编辑时每次读取最新文件，按 id 或选择器（如 `details[data-drawer]`）定位节点，不按原字符串替换。
-- 旧稿可直接打包。整篇重做时用 new 起网页骨架并迁入正文和图源。
+- 旧稿（hero 加 section、没有 article）可直接打包，整个 main 当成一页渲染。整篇重做时先交大纲，用 new 起文档站骨架，再按页迁入正文和图源。
 - 改图时先运行 `PACK extract '<名>.html' "$TMPDIR/tech-doc/<名>/figures"`，取回 `<名>.json` 或 `<名>.excalidraw`。
 - 按第四节修改源稿并重新渲染。将对应的 `<svg data-diagram="图名">…</svg>` 整段换成 `<img data-diagram="图名" src="新图.svg" alt="图注">`。白板图更新 `img[data-excalidraw]` 的 `src`，指向新 PNG。
 - 再执行 `pack`，更新图和同名内嵌源稿。
@@ -104,12 +105,12 @@ uv run '<本 skill 目录>/scripts/web_review.py' '<落点>/<名>.html'
 
 ## 七、多篇合成一个 HTML
 
-先读 [网页设计](web.md)。每篇写成正文片段 `<篇号>-<篇位>.html`，包含一个或一组问句 section。首篇开头用 `<header class="hero">` 放全篇 lead、meta 和可选 panorama。标题由 --title 提供。各篇只写正文标签。片段里的 `id` 全组唯一，建议以篇号开头（`20-core`）。篇间链接写 `<a href="20-essence.html#20-core">`，图照第四节写绝对路径或相对片段文件的路径。
+先读 [网页设计](web.md)，先交大纲。每篇写成正文片段 `<篇号>-<篇位>.html`，合篇后每个片段成为文档站的一页：页 slug 取文件主干去掉序号前缀（重名自动去重），页标题取片段的 h1（只当页标题，不留在正文），没有 h1 取首个 h2（留在正文）；片段根元素可带 `data-tab`、`data-group`、`data-ref`，片段本身已是多页时保留各页。指向片段文件的链接改写成 `#slug`。首篇开头写全篇的 `<p class="lead">`。全站标题由 --title 提供。片段里的 `id` 全组唯一，建议以篇号开头（`20-core`）。篇间链接写 `<a href="20-essence.html#20-core">`，图照第四节写绝对路径或相对片段文件的路径。
 
 ```bash
-PACK assemble 10-guide.html 20-essence.html ... -o '<落点>/<名>.html' --title '<标题>' --style '<id>'
+PACK assemble 10-guide.html 20-essence.html ... -o '<落点>/<名>.html' --title '<标题>' --style '<id>' --minutes 15 --reader '<读者一句话>'
 ```
 
 `--style` 优先于第一篇的 `<meta name="tech-doc-style" content="<id>">`。两者都没有时用 `modern-minimalist`。只写正文片段时在每次合篇命令里传同一个风格 id。输入完整文档时取 `<main>` 的内容和内嵌图源。
 
-合篇按命令行顺序生成网页。含分节的篇章用 article 分组。线性片段每篇变成一节。篇间链接改成页内跳转。导航按分节重建。合篇自动执行 pack。填好页脚版本和来源后再按第五节检查。
+合篇按命令行顺序生成页序与上下页。篇间链接改成页内跳转，导航按页重建。合篇自动执行 pack，再按第五节检查。

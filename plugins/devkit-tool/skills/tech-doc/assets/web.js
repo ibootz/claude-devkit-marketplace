@@ -1,303 +1,749 @@
-// 正文保留在 HTML 中。面板借用原节点，关闭时放回原位。
+// 文档站外壳：正文按 article[data-page] 分页，导航、目录、搜索、批注都在运行时生成。
+// 正文始终留在 HTML 里；禁用脚本时各页顺序可读。抽屉借用原节点，关闭时放回原位。
 (() => {
   const $ = (s, root = document) => root.querySelector(s);
   const all = (s, root = document) => Array.from(root.querySelectorAll(s));
-  const main = $('main'), drawer = $('.drawer'), palette = $('.palette'), gallery = $('.gallery');
-  const expand = $('[data-expand]');
-  let reading = false;
-  const restore = new Map();
-  function show(panel, from) {
-    restore.set(panel, from);
-    panel.showModal();
-    panel.scrollTop = 0;
+  const html = document.documentElement;
+  html.classList.add('js', 'enhanced');
+  const main = $('main');
+  const header = $('header.site');
+  const docTitle = ($('.brand')?.textContent || document.title).trim();
+  const clean = t => (t || '').replace(/\s+/g, ' ').trim();
+  const esc = t => t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 隐私模式下不保存 */ } },
+  };
+  const toastBox = $('.toast');
+  let toastTimer;
+  function toast(text) {
+    toastBox.textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastBox.textContent = ''; }, 2400);
   }
-  function close(panel) {
+  function copyText(text, done) {
+    const fallback = () => {
+      const t = document.createElement('textarea');
+      t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.append(t); t.select();
+      try { document.execCommand('copy'); toast(done); } catch (e) { toast('复制失败，请手动选中复制'); }
+      t.remove();
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => toast(done), fallback);
+    else fallback();
+  }
+
+  // ---------- 页面模型 ----------
+  let articles = all(':scope > article[data-page]', main);
+  if (!articles.length) {
+    // 未经 pack 的旧稿：整个 main 当作一页。
+    const a = document.createElement('article');
+    a.dataset.page = 'main';
+    a.dataset.title = docTitle;
+    a.append(...main.childNodes);
+    main.append(a);
+    articles = [a];
+  }
+  const used = new Set(all('[id]').map(e => e.id));
+  const slugify = t => clean(t).toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
+  function ensureId(el, base) {
+    if (el.id) return el.id;
+    let id = slugify(base), n = 2;
+    while (used.has(id)) id = slugify(base) + '-' + n++;
+    used.add(id);
+    el.id = id;
+    return id;
+  }
+  const pages = articles.map((el, i) => {
+    const slug = el.dataset.page;
+    if (!el.id) el.id = slug;
+    let head = $(':scope > .page-head', el);
+    const title = el.dataset.title || clean($('h1', el)?.textContent) || clean($('h2', el)?.textContent) || slug;
+    if (!head) {
+      head = document.createElement('header');
+      head.className = 'page-head';
+      head.innerHTML = '<div class="head-row"><h1></h1></div>';
+      $('h1', head).textContent = title;
+      el.prepend(head);
+    }
+    return {el, slug, title, i, tab: el.dataset.tab || '', group: el.dataset.group || '',
+            ref: el.hasAttribute('data-ref'), head};
+  });
+  const bySlug = new Map(pages.map(p => [p.slug, p]));
+  const tabs = [...new Set(pages.map(p => p.tab))];
+  const tabName = t => t || '正文';
+  html.classList.toggle('single', pages.length === 1);
+  html.classList.toggle('one-tab', tabs.length <= 1);
+  const pageOf = el => { const a = el?.closest?.('main > article[data-page]'); return a && pages.find(p => p.el === a); };
+
+  // ---------- 页头：复制本页、折叠目录 ----------
+  const chevron = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>';
+  const copyIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="6.5" width="10" height="11" rx="2"/><path d="M13.5 6.5V4.5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></svg>';
+  for (const p of pages) {
+    const row = $('.head-row', p.head) || p.head;
+    const box = document.createElement('div');
+    box.className = 'copy';
+    box.innerHTML = `<button type="button" data-copy-md>${copyIcon}复制本页</button>` +
+      `<button type="button" aria-label="更多复制方式" aria-haspopup="menu" aria-expanded="false" data-copy-menu>${chevron}</button>` +
+      '<div class="menu" role="menu" hidden><button type="button" role="menuitem" data-copy-md>复制本页（Markdown）</button>' +
+      '<button type="button" role="menuitem" data-copy-ask-page>复制为提问（带进 Claude Code）</button></div>';
+    row.append(box);
+    const mini = document.createElement('details');
+    mini.className = 'otp-mini';
+    mini.innerHTML = '<summary>本页目录</summary><div></div>';
+    p.head.append(mini);
+    p.mini = mini;
+  }
+
+  const isOutline = h => !h.closest('.page-head,details,[data-view],dialog,figure,.cards,.flow');
+  function headsOf(p) {
+    return all('h2,h3', p.el).filter(isOutline).map(h => (ensureId(h, h.textContent), h));
+  }
+  // 摘要行、表格行、卡片等由几段并排的文字组成，子节点之间补空格。
+  const blockText = el => el.matches('summary,tr,.callout,.cards>*,.flow>li,dt')
+    ? Array.from(el.childNodes).map(n => clean(n.textContent)).filter(Boolean).join(' ')
+    : clean(el.textContent);
+  function toMd(node) {
+    // 粗粒度 Markdown：标题、段落、列表、表格、代码、提示块、图注。
+    const out = [];
+    const walk = el => {
+      for (const n of el.childNodes) {
+        if (n.nodeType !== 1) continue;
+        const tag = n.localName;
+        if (n.matches('.page-head,.copy,.otp-mini,script,style,svg,.seg,.track')) continue;
+        if (/^h[1-6]$/.test(tag)) out.push('#'.repeat(Math.min(+tag[1], 6)) + ' ' + clean(n.textContent));
+        else if (tag === 'p' || tag === 'figcaption') out.push(clean(n.textContent));
+        else if (tag === 'ul' || tag === 'ol') all(':scope > li', n).forEach((li, i) => out.push((tag === 'ol' ? (i + 1) + '. ' : '- ') + clean(li.textContent)));
+        else if (tag === 'pre') out.push('```\n' + n.textContent.replace(/\n$/, '') + '\n```');
+        else if (tag === 'table') all('tr', n).forEach((tr, i) => {
+          out.push('| ' + all('th,td', tr).map(c => clean(c.textContent)).join(' | ') + ' |');
+          if (i === 0) out.push('|' + all('th,td', tr).map(() => ' --- |').join(''));
+        });
+        else if (n.matches('.callout,blockquote')) out.push('> ' + blockText(n));
+        else if (tag === 'details') { { const s = $('summary', n); if (s) out.push('**' + blockText(s) + '**'); } walk(n); }
+        else if (tag === 'img') out.push(`[图：${n.alt || ''}]`);
+        else walk(n);
+      }
+    };
+    walk(node);
+    return out.filter(Boolean).join('\n\n');
+  }
+  const pageMd = p => `# ${p.title}\n\n` + toMd(p.el);
+  function pageAsk(p) {
+    return `## 关于《${docTitle}》的提问\n\n- 页面：${p.title}\n\n以下是该页内容：\n\n` +
+      pageMd(p).split('\n').map(l => '> ' + l).join('\n') + '\n\n我的问题：\n';
+  }
+
+  // ---------- 导航生成 ----------
+  const tabsNav = $('.tabs'), side = $('.side'), otp = $('.otp'), pager = $('.pager'), trail = $('.trail');
+  const firstOf = tab => pages.find(p => p.tab === tab);
+  function groupsHtml(tab, cur) {
+    const groups = [];
+    for (const p of pages.filter(x => x.tab === tab)) {
+      let g = groups.at(-1);
+      if (!g || g.name !== p.group) groups.push(g = {name: p.group, items: []});
+      g.items.push(p);
+    }
+    return groups.map(g => '<div class="group">' + (g.name ? `<span class="gname">${esc(g.name)}</span>` : '') +
+      g.items.map(p => `<a href="#${encodeURIComponent(p.slug)}"${p === cur ? ' aria-current="page"' : ''}>${esc(p.title)}</a>`).join('') +
+      '</div>').join('');
+  }
+  let current = null, heads = [];
+  function render(p) {
+    tabsNav.innerHTML = tabs.map(t => `<a href="#${encodeURIComponent(firstOf(t).slug)}"${t === p.tab ? ' aria-current="true"' : ''}>${esc(tabName(t))}</a>`).join('');
+    side.innerHTML = groupsHtml(p.tab, p);
+    trail.innerHTML = (tabs.length > 1 ? `<span>${esc(tabName(p.tab))}</span><span class="sep" aria-hidden="true">›</span>` : '') + `<span>${esc(p.title)}</span>`;
+    const prev = pages[p.i - 1], next = pages[p.i + 1];
+    pager.innerHTML = (prev ? `<a class="prev" href="#${encodeURIComponent(prev.slug)}"><small>← 上一页</small>${esc(prev.title)}</a>` : '') +
+      (next ? `<a class="next" href="#${encodeURIComponent(next.slug)}"><small>下一页 →</small>${esc(next.title)}</a>` : '');
+    heads = headsOf(p);
+    const links = heads.map(h => `<a href="#${encodeURIComponent(h.id)}" class="l${h.localName[1]}">${esc(clean(h.textContent))}</a>`).join('');
+    otp.innerHTML = heads.length ? '<div class="otp-title"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h10M3 15h12"/></svg>本页目录</div>' + links : '';
+    $('div', p.mini).innerHTML = links;
+    p.mini.hidden = !heads.length;
+    const curLink = $('a[aria-current]', side);
+    if (curLink) side.scrollTop = curLink.offsetTop - side.clientHeight / 3;
+    document.title = pages.length > 1 ? `${p.title} · ${docTitle}` : docTitle;
+  }
+  function spy() {
+    if (!heads.length) return;
+    const line = header.offsetHeight + 48;
+    let active = heads[0];
+    for (const h of heads) if (h.getBoundingClientRect().top <= line) active = h;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && scrollY > 0) active = heads.at(-1);
+    for (const a of all('a', otp)) a.toggleAttribute('aria-current', decodeURIComponent(a.hash.slice(1)) === active.id);
+  }
+  addEventListener('scroll', spy, {passive: true});
+  addEventListener('resize', spy);
+
+  function show(p) {
+    if (current !== p) {
+      current?.el.classList.remove('on');
+      p.el.classList.add('on');
+      current = p;
+      render(p);
+    }
+    closeMenus();
+  }
+  function scrollToEl(el) {
+    const top = el.getBoundingClientRect().top + scrollY - header.offsetHeight - 20;
+    scrollTo({top: Math.max(0, top), behavior: 'auto'});
+  }
+  function flash(el) {
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
+  }
+
+  // ---------- 路由 ----------
+  function reveal(el, {highlight = false} = {}) {
+    if ($('#wiki-pop') && !$('#wiki-pop').hidden) $('#wclose')?.click();
+    const p = pageOf(el);
+    if (p) show(p);
+    // 收起的位置逐层打开：抽屉、折叠、切换视图、筛选。
+    const drawerOwner = el.closest('details[data-drawer]');
+    for (let d = el.parentElement; d; d = d.parentElement) {
+      if (d.matches('details:not([data-drawer])')) d.open = true;
+      if (d.matches('[data-view]') && d.hidden) d.closest('[data-views]')?._select?.(d);
+      if (d.matches('[data-filter] [data-group]') && d.hidden) d.closest('[data-filter]')?._select?.(d);
+    }
+    if (drawerOwner && !drawer.contains(el)) {
+      openDrawer(drawerOwner, $('summary', drawerOwner));
+      requestAnimationFrame(() => { el.scrollIntoView({block: 'center'}); if (highlight) flash(el); });
+      return;
+    }
+    if (drawer.open && !drawer.contains(el)) closeDrawer();
+    scrollToEl(el);
+    if (highlight) flash(el);
+  }
+  function route() {
+    const raw = location.hash.slice(1);
+    let id = raw;
+    try { id = decodeURIComponent(raw); } catch (e) { /* 保留原样 */ }
+    if (!id) { show(pages[0]); scrollTo(0, 0); spy(); return; }
+    const p = bySlug.get(id);
+    if (p) { show(p); scrollTo(0, 0); spy(); return; }
+    const el = document.getElementById(id);
+    if (el && pageOf(el)) { reveal(el); spy(); return; }
+    if (el) { if (!current) show(pages[0]); el.scrollIntoView(); return; }
+    // 无效位置回到第一页。
+    history.replaceState(null, '', '#' + encodeURIComponent(pages[0].slug));
+    show(pages[0]);
+    scrollTo(0, 0);
+    spy();
+  }
+  function go(hash) {
+    if (location.hash !== hash) history.pushState(null, '', hash);
+    route();
+  }
+  addEventListener('popstate', route);
+  addEventListener('hashchange', route);
+  document.addEventListener('click', e => {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.closest('#wiki-tip')) return;
+    const hash = a.getAttribute('href');
+    if (hash === '#') { e.preventDefault(); go('#' + encodeURIComponent(pages[0].slug)); return; }
+    e.preventDefault();
+    if (mnav.open) mnav.close();
+    go(hash);
+  });
+
+  // ---------- 菜单与弹层 ----------
+  function closeMenus(except) {
+    for (const m of all('.menu')) if (m !== except && !m.hidden) {
+      m.hidden = true;
+      m.parentElement.querySelector('[aria-expanded]')?.setAttribute('aria-expanded', 'false');
+    }
+  }
+  function toggleMenu(button, menu) {
+    const open = menu.hidden;
+    closeMenus(menu);
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) $('button', menu)?.focus();
+  }
+  document.addEventListener('click', e => {
+    const t = e.target;
+    const copyMenu = t.closest?.('[data-copy-menu]');
+    if (copyMenu) return toggleMenu(copyMenu, copyMenu.nextElementSibling);
+    if (t.closest?.('[data-more]')) return toggleMenu($('[data-more]'), $('.more-menu'));
+    if (t.closest?.('[data-copy-md]')) { closeMenus(); return copyText(pageMd(current), '已复制本页 Markdown'); }
+    if (t.closest?.('[data-copy-ask-page]')) { closeMenus(); return copyText(pageAsk(current), '已复制为提问，可粘贴到 Claude Code'); }
+    if (t.closest?.('[data-toggle-theme]')) { closeMenus(); return toggleTheme(); }
+    if (t.closest?.('[data-notes]')) { closeMenus(); return openNotes(t.closest('button')); }
+    if (t.closest?.('[data-ask]')) { closeMenus(); return askFromButton(t.closest('button')); }
+    if (t.closest?.('[data-burger]')) return openPanel(mnav, t.closest('button'), renderMnav);
+    if (!t.closest?.('.menu')) closeMenus();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && all('.menu').some(m => !m.hidden)) {
+      const open = all('.menu').find(m => !m.hidden);
+      closeMenus();
+      open.parentElement.querySelector('[aria-expanded]')?.focus();
+    }
+  });
+
+  // ---------- 深浅色 ----------
+  // 首选项由 head 里的小脚本在首帧前读出；这里只负责切换与记忆。
+  function toggleTheme() {
+    const next = html.dataset.theme === 'dark' ? 'light' : 'dark';
+    html.dataset.theme = next;
+    try { localStorage.setItem('tech-doc-theme', next); } catch (e) { /* 隐私模式下不记忆 */ }
+  }
+
+  // ---------- 弹层通用 ----------
+  const drawer = $('.drawer:not(.notes):not(.mnav)'), palette = $('.palette'), gallery = $('.gallery');
+  const notesPanel = $('.drawer.notes'), mnav = $('.mnav');
+  const restore = new Map();
+  function openPanel(panel, from, fill) {
+    closeMenus();
+    fill?.();
+    restore.set(panel, from);
+    if (!panel.open) panel.showModal();
+    const body = $('.dbody', panel) || $('.results', panel);
+    if (body) body.scrollTop = 0;
+  }
+  function closePanel(panel) {
     if (!panel.open) return;
     panel.close();
     if (panel === drawer) putBack();
     if (panel === gallery) returnFigure();
-    restore.get(panel)?.focus({preventScroll:true});
+    restore.get(panel)?.focus?.({preventScroll: true});
     restore.delete(panel);
   }
-  for (const panel of [drawer, palette, gallery]) {
-    $('[data-close]', panel).onclick = () => close(panel);
-    panel.oncancel = e => { e.preventDefault(); close(panel); };
-    panel.onclick = e => {
+  for (const panel of [drawer, palette, gallery, notesPanel, mnav]) {
+    $('[data-close]', panel).onclick = () => closePanel(panel);
+    panel.addEventListener('cancel', e => { e.preventDefault(); closePanel(panel); });
+    panel.addEventListener('click', e => {
       const r = panel.getBoundingClientRect();
-      if (e.target === panel && (e.clientX < r.left || e.clientX > r.right ||
-          e.clientY < r.top || e.clientY > r.bottom)) close(panel);
-    };
+      if (e.target === panel && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) closePanel(panel);
+    });
+  }
+  function renderMnav() {
+    $('.mnav-body').innerHTML = tabs.map(t => (tabs.length > 1 ? `<p class="mtab">${esc(tabName(t))}</p>` : '') +
+      groupsHtml(t, current)).join('');
   }
 
-  const nav = all('.toc a').map(link => [link, document.getElementById(link.getAttribute('href').slice(1))]);
-  const top = $('.top');
-  let current;
-  function highlight() {
-    top.classList.toggle('scrolled', scrollY > 8);
-    const line = top.offsetHeight + innerHeight * .22;
-    let active;
-    for (const [link, section] of nav) {
-      if (section && section.getBoundingClientRect().top <= line) active = link;
-    }
-    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2 && scrollY > 0)
-      active = nav.at(-1)?.[0];
-    if (current === active) return;
-    current?.removeAttribute('aria-current');
-    current = active;
-    if (active) {
-      active.setAttribute('aria-current','location');
-      const box = active.parentElement;
-      box.scrollLeft += active.getBoundingClientRect().left - box.getBoundingClientRect().left
-        + (active.clientWidth - box.clientWidth) / 2;
-    }
+  // ---------- 抽屉 ----------
+  const slot = $('.content-slot', drawer), backBtn = $('[data-back]', drawer);
+  let owner = null;
+  const stack = [];
+  function putBack() {
+    if (!owner) return;
+    owner.append(...slot.childNodes);
+    owner = null;
   }
-  addEventListener('scroll', highlight, {passive:true});
-  addEventListener('resize', highlight);
-  addEventListener('load', highlight);
+  function fillDrawer(details) {
+    owner = details;
+    const summary = $('summary', details);
+    $('#drawer-title').textContent = clean(summary.textContent);
+    slot.append(...Array.from(details.childNodes).filter(n => n !== summary));
+    backBtn.hidden = !stack.length;
+    $('.dbody', drawer).scrollTop = 0;
+  }
+  function openDrawer(details, from) {
+    closeMenus();
+    if (drawer.open && owner && owner !== details) { stack.push(owner); putBack(); }
+    else if (!drawer.open) { stack.length = 0; restore.set(drawer, from); }
+    fillDrawer(details);
+    if (!drawer.open) drawer.showModal();
+    $('[data-close]', drawer).focus({preventScroll: true});
+  }
+  function closeDrawer() { stack.length = 0; closePanel(drawer); }
+  backBtn.onclick = () => { if (!stack.length) return; putBack(); fillDrawer(stack.pop()); };
+  $('[data-close]', drawer).onclick = closeDrawer;
+  drawer.addEventListener('cancel', () => { stack.length = 0; });
+  for (const details of all('details[data-drawer]')) {
+    const summary = $('summary', details);
+    summary.setAttribute('aria-haspopup', 'dialog');
+    summary.addEventListener('click', e => {
+      if (details.open) return;
+      e.preventDefault();
+      openDrawer(details, summary);
+    });
+  }
 
-  // 筛选组和各视图独立保存选择。通读结束后恢复。
-  const controls = [];
-  function group(buttons, items, matches) {
+  // ---------- 切换视图、筛选、柱状 ----------
+  function group(box, buttons, items, matches) {
     let index = 0;
-    function render() {
-      buttons.forEach((b,i) => b.setAttribute('aria-pressed', String(i === index)));
-      items.forEach(item => item.hidden = !reading && !matches(item,buttons[index]));
+    function paint() {
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+      items.forEach(item => { item.hidden = !matches(item, buttons[index]); });
     }
-    buttons.forEach((button,i) => button.onclick = () => { index = i; render(); });
-    controls.push(render);
-    render();
+    buttons.forEach((b, i) => b.addEventListener('click', () => { index = i; paint(); }));
+    box._select = item => {
+      const i = buttons.findIndex(b => matches(item, b));
+      if (i >= 0) { index = i; paint(); }
+    };
+    paint();
   }
   for (const box of all('[data-filter]')) {
-    const local = s => all(s,box).filter(x => x.closest('[data-filter]') === box);
+    const local = s => all(s, box).filter(x => x.closest('[data-filter]') === box);
     const buttons = local('[data-value]');
-    if (buttons.length) group(buttons, local('[data-group]'), (item,b) =>
+    if (buttons.length) group(box, buttons, local('[data-group]'), (item, b) =>
       b.dataset.value === '*' || item.dataset.group.split(/\s+/).includes(b.dataset.value));
   }
   for (const box of all('[data-views]')) {
-    const views = all(':scope > [data-view]',box);
+    const views = all(':scope > [data-view]', box);
     const row = document.createElement('div');
     row.className = box.dataset.views === 'steps' ? 'track' : 'seg';
-    row.setAttribute('role','group');
-    row.setAttribute('aria-label',box.getAttribute('aria-label') || '切换视图');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', box.getAttribute('aria-label') || '切换视图');
     box.prepend(row);
     const buttons = views.map(view => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.textContent = view.dataset.view;
       row.append(b);
       return b;
     });
-    group(buttons, views, (v,b) => v.dataset.view === b.textContent);
+    group(box, buttons, views, (v, b) => v.dataset.view === b.textContent);
   }
   for (const table of all('table[data-bars]')) {
-    const cells = all('tbody tr',table).map(row => row.lastElementChild).filter(Boolean);
+    const cells = all('tbody tr', table).map(row => row.lastElementChild).filter(Boolean);
     const values = cells.map(cell => Number(cell.textContent));
     if (values.some(x => !Number.isFinite(x) || x < 0)) continue;
     const max = Math.max(...values) || 1;
-    cells.forEach((cell,i) => {
+    cells.forEach((cell, i) => {
       const measure = document.createElement('div'), bar = document.createElement('i');
-      const label = document.createElement('span'), slot = document.createElement('div');
+      const label = document.createElement('span'), track = document.createElement('div');
       measure.className = 'measure';
       bar.style.width = (100 * values[i] / max) + '%';
       label.textContent = cell.textContent;
-      slot.append(bar);
-      measure.append(slot,label);
+      track.append(bar);
+      measure.append(track, label);
       cell.replaceChildren(measure);
     });
   }
-  document.documentElement.classList.add('enhanced');
 
-  let owner;
-  const content = $('.content',drawer);
-  function putBack() {
-    owner.append(...content.childNodes);
-    owner = null;
-  }
-  for (const details of all('details[data-drawer]')) {
-    const button = $('summary',details);
-    button.setAttribute('aria-haspopup','dialog');
-    button.onclick = event => {
-      if (reading || drawer.open || details.open) return;
-      event.preventDefault();
-      owner = details;
-      $('#drawer-title').textContent = button.textContent;
-      content.append(...Array.from(details.childNodes).filter(n => n !== button));
-      show(drawer,button);
-    };
-  }
-
-  const figures = all('main figure').filter(f => $('img,svg',f));
-  const stage = $('.stage',gallery), zoom = $('[data-zoom]');
-  const slot = document.createComment('原图位置');
+  // ---------- 图库 ----------
+  const figures = all('main figure').filter(f => $('img,svg', f));
+  const stage = $('.stage', gallery), zoom = $('[data-zoom]', gallery);
+  const figSlot = document.createComment('原图位置');
   let fi = 0;
   function returnFigure() {
-    if (slot.parentNode) slot.replaceWith(stage.firstElementChild);
+    if (figSlot.parentNode) figSlot.replaceWith(stage.firstElementChild);
     else stage.replaceChildren();
   }
   function showFig(index) {
     returnFigure();
     fi = (index + figures.length) % figures.length;
-    if (figures[fi].isConnected) figures[fi].before(slot);
+    if (figures[fi].isConnected) figures[fi].before(figSlot);
     stage.append(figures[fi]);
     stage.scrollTop = stage.scrollLeft = 0;
     stage.classList.remove('zoom');
     zoom.textContent = '放大';
-    $('.bar span',gallery).textContent = (fi+1) + ' / ' + figures.length;
+    $('.dbar span', gallery).textContent = (fi + 1) + ' / ' + figures.length;
   }
-  function openFigs(index,from) {
-    showFig(index);
-    show(gallery,from);
-  }
-  const galleryButton = $('[data-gallery]');
-  galleryButton.hidden = !figures.length;
-  galleryButton.onclick = () => openFigs(0,galleryButton);
-  figures.forEach((fig,i) => {
-    const pic = $('img,svg',fig);
+  figures.forEach((fig, i) => {
+    const pic = $('img,svg', fig);
     pic.tabIndex = 0;
     pic.style.cursor = 'zoom-in';
-    pic.onclick = () => gallery.open ? zoom.click() : openFigs(i,pic);
-    pic.onkeydown = e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pic.onclick(); }
-    };
+    pic.addEventListener('click', () => gallery.open ? zoom.click() : (showFig(i), openPanel(gallery, pic)));
+    pic.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pic.dispatchEvent(new MouseEvent('click')); }
+    });
   });
   // 词条库在正文脚本之后注入。每张词条图只加入一次。
   function fillFigure(fig, prefix) {
     const source = all('#wiki-figs > [data-fig]').find(el => el.dataset.fig === fig.dataset.fig);
     if (!source) return false;
     const image = source.cloneNode(true);
-    for (const mask of all('mask[id]',image)) {
+    for (const mask of all('mask[id]', image)) {
       const old = mask.id;
       mask.id = prefix + old;
-      for (const shape of all('[mask]',image))
-        if (shape.getAttribute('mask') === 'url(#' + old + ')') shape.setAttribute('mask','url(#' + mask.id + ')');
+      for (const shape of all('[mask]', image))
+        if (shape.getAttribute('mask') === 'url(#' + old + ')') shape.setAttribute('mask', 'url(#' + mask.id + ')');
     }
     fig.append(image);
     return true;
   }
-  document.addEventListener('DOMContentLoaded',() => {
+  document.addEventListener('DOMContentLoaded', () => {
     const seen = new Set();
     for (const fig of all('#wiki-store figure[data-fig]')) {
       if (seen.has(fig.dataset.fig)) continue;
       seen.add(fig.dataset.fig);
       const copy = fig.cloneNode(true);
-      if (fillFigure(copy,'gallery-')) figures.push(copy);
+      if (fillFigure(copy, 'gallery-')) figures.push(copy);
     }
-    galleryButton.hidden = !figures.length;
   });
-  $('[data-prev]').onclick = () => showFig(fi-1);
-  $('[data-next]').onclick = () => showFig(fi+1);
-  zoom.onclick = () => zoom.textContent = stage.classList.toggle('zoom') ? '适应宽度' : '放大';
-  gallery.onkeydown = e => {
-    if (e.key === 'ArrowLeft') showFig(fi-1);
-    if (e.key === 'ArrowRight') showFig(fi+1);
-  };
+  $('[data-prev]', gallery).onclick = () => showFig(fi - 1);
+  $('[data-next]', gallery).onclick = () => showFig(fi + 1);
+  zoom.onclick = () => { zoom.textContent = stage.classList.toggle('zoom') ? '适应宽度' : '放大'; };
+  gallery.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') showFig(fi - 1);
+    if (e.key === 'ArrowRight') showFig(fi + 1);
+  });
 
-  let opened;
-  function readAll(on) {
-    if (on === reading) return;
-    reading = on;
-    document.documentElement.classList.toggle('reading',on);
-    expand.setAttribute('aria-pressed',String(on));
-    expand.textContent = on ? '收起详情' : '展开全部';
-    controls.forEach(render => render());
-    if (on) {
-      opened = all('main details[open]');
-      const store = $('#wiki-store');
-      if (store) {
-        const appendix = document.createElement('div');
-        appendix.id = 'wide-terms';
-        appendix.innerHTML = '<h2>词条与出处</h2>' + store.innerHTML;
-        all('figure[data-fig]',appendix).forEach((fig,i) => fillFigure(fig,'reading-' + i + '-'));
-        main.append(appendix);
+  // ---------- 搜索 ----------
+  const input = $('input', palette), results = $('.results', palette);
+  const BLOCK = 'p,li,h2,h3,h4,summary,tr,figcaption,pre,blockquote,.callout,dt,dd,caption,.cards>*,.flow>li';
+  let index = [], hits = [], sel = 0;
+  function buildIndex() {
+    index = [];
+    for (const p of pages) {
+      let section = '';
+      for (const el of all(BLOCK + ',h2,h3', p.el)) {
+        if (el.closest('.page-head,.otp-mini,.copy,.seg,.track,svg')) continue;
+        const outline = el.matches('h2,h3') && isOutline(el);
+        if (outline) section = clean(el.textContent);
+        if (el.querySelector(BLOCK)) continue;
+        const text = blockText(el);
+        if (text) index.push({p, section: outline ? '' : section, el, text});
       }
-    } else $('#wide-terms')?.remove();
-    for (const d of all('main details')) d.open = on || opened.includes(d);
-  }
-  expand.onclick = () => readAll(!reading);
-  let wasReading;
-  addEventListener('beforeprint',() => {
-    if ($('#wiki-pop')?.open) $('#wclose').click();
-    for (const panel of [gallery,palette,drawer]) close(panel);
-    wasReading = reading;
-    readAll(true);
-    for (const d of all('main details')) d.open = true;
-  });
-  addEventListener('afterprint',() => readAll(wasReading));
-
-  // 以段落、行等为单位建索引。词条和加粗片段仍归入所在段落。
-  const input = $('input',palette), results = $('.results');
-  let index;
-  function openPal(from) {
-    const entries = new Map();
-    const walker = document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const node = walker.currentNode, el = node.parentElement;
-      if (!node.data.trim() || !el.closest('main,footer,#wiki-store,.drawer .content') ||
-          el.closest('script,style,metadata,#wide-terms')) continue;
-      const target = el.closest('#wiki-store article,p,li,h1,h2,h3,h4,summary,tr,figcaption,pre,button,svg,article') || el;
-      entries.set(target,(entries.get(target) || '') + node.data);
     }
-    index = Array.from(entries);
-    input.value = '';
-    render();
-    show(palette,from);
-  }
-  function reveal(target) {
-    close(palette);
-    if (drawer.open && !drawer.contains(target)) close(drawer);
-    const article = target.closest('#wiki-store article');
-    if (article) {
-      readAll(true);
-      target = all('#wide-terms article').find(a => a.dataset.id === article.dataset.id);
+    for (const a of all('#wiki-store article')) {
+      const title = clean($('h3', a)?.textContent);
+      index.push({wiki: a.dataset.id, section: title, text: clean(a.textContent)});
     }
-    if (target.closest('[hidden]')) readAll(true);
-    // 查找命中关闭的抽屉时原地展示，仍可用摘要将它收起。
-    for (let el = target; el; el = el.parentElement)
-      if (el.matches('details')) el.open = true;
-    if (target.tabIndex < 0) target.tabIndex = -1;
-    target.focus({preventScroll:true});
-    target.scrollIntoView({block:'center'});
   }
-  function render() {
-    results.replaceChildren();
+  function snippet(text, query) {
+    const lower = text.toLowerCase(), pos = lower.indexOf(query);
+    const stops = /[。！？；!?;\n]/;
+    let start = pos, end = pos + query.length;
+    while (start > 0 && !stops.test(text[start - 1])) start--;
+    while (end < text.length && !stops.test(text[end - 1] || '')) end++;
+    let cps = Array.from(text.slice(start, end).trim());
+    const before = Array.from(text.slice(start, pos).trimStart()).length;
+    const qlen = Array.from(query).length;
+    let pre = start > 0, post = end < text.length, a = 0, b = cps.length;
+    if (cps.length > 60) {
+      a = Math.max(0, before - Math.floor((60 - qlen) / 2));
+      b = Math.min(cps.length, a + 60);
+      a = Math.max(0, b - 60);
+      pre = pre || a > 0;
+      post = post || b < cps.length;
+    }
+    const part = cps.slice(a, b).join('');
+    const at = part.toLowerCase().indexOf(query);
+    const body = at < 0 ? esc(part) : esc(part.slice(0, at)) + '<mark>' + esc(part.slice(at, at + query.length)) + '</mark>' + esc(part.slice(at + query.length));
+    return (pre ? '…' : '') + body + (post ? '…' : '');
+  }
+  function paintResults() {
     const query = input.value.trim().toLowerCase();
-    for (const [target,text] of index) {
-      const pos = text.toLowerCase().indexOf(query);
-      if (pos < 0 || (!query && !target.matches('h1,h2'))) continue;
-      const button = document.createElement('button'), title = document.createElement('b');
-      const section = target.closest('section,article');
-      title.textContent = section && $('h2,h3',section)?.textContent || document.title;
-      if (query && title.textContent !== text) button.append(title);
-      button.append((pos > 24 ? '…' : '') + text.slice(Math.max(0,pos-24),pos+query.length+70));
-      button.onclick = () => reveal(target);
-      results.append(button);
+    results.replaceChildren();
+    if (!query) {
+      hits = pages.map(p => ({p, el: p.el, text: p.title, page: true}));
+    } else {
+      hits = index.filter(x => x.text.toLowerCase().includes(query)).slice(0, 60);
     }
-    if (!results.childElementCount) results.innerHTML = '<p>没有匹配内容</p>';
+    sel = 0;
+    hits.forEach((h, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'option');
+      b.id = 'search-hit-' + i;
+      const path = h.wiki ? '词条 › ' + h.section : h.page ? tabName(h.p.tab) : h.p.title + (h.section ? ' › ' + h.section : '');
+      b.innerHTML = `<span class="r-path">${esc(path)}</span><span class="r-text">${h.page ? esc(h.text) : snippet(h.text, query)}</span>`;
+      b.addEventListener('click', () => choose(h, query));
+      b.addEventListener('mousemove', () => mark(i));
+      results.append(b);
+    });
+    if (!hits.length) results.innerHTML = '<p>没有匹配内容</p>';
+    mark(0);
     results.scrollTop = 0;
   }
-  input.oninput = render;
+  function mark(i) {
+    const buttons = all('button', results);
+    if (!buttons.length) return;
+    sel = (i + buttons.length) % buttons.length;
+    buttons.forEach((b, j) => b.setAttribute('aria-selected', String(j === sel)));
+    input.setAttribute('aria-activedescendant', buttons[sel].id);
+    buttons[sel].scrollIntoView({block: 'nearest'});
+  }
+  function choose(h, query) {
+    closePanel(palette);
+    if (h.wiki) {
+      const t = document.createElement('span');
+      t.className = 'wk';
+      t.dataset.k = h.wiki;
+      t.hidden = true;
+      document.body.append(t);
+      t.click();
+      t.remove();
+      return;
+    }
+    if (h.page) return go('#' + encodeURIComponent(h.p.slug));
+    if (location.hash.slice(1) !== h.p.slug) history.pushState(null, '', '#' + encodeURIComponent(h.p.slug));
+    show(h.p);
+    reveal(h.el, {highlight: true});
+    if (query && window.CSS?.highlights && window.Highlight) {
+      const walker = document.createTreeWalker(h.el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode, at = node.data.toLowerCase().indexOf(query);
+        if (at < 0) continue;
+        const range = new Range();
+        range.setStart(node, at);
+        range.setEnd(node, at + query.length);
+        CSS.highlights.set('td-hit', new Highlight(range));
+        setTimeout(() => CSS.highlights.delete('td-hit'), 2400);
+        break;
+      }
+    }
+  }
+  function openSearch(from) {
+    if (drawer.open) closeDrawer();
+    if (notesPanel.open) closePanel(notesPanel);
+    buildIndex();
+    input.value = '';
+    paintResults();
+    openPanel(palette, from);
+    input.focus();
+  }
+  input.addEventListener('input', paintResults);
   palette.onkeydown = e => {
     if (e.isComposing) return;
     // search 输入框可能先消费 Esc 清空内容，导致 dialog 收不到 cancel。
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close(palette);
-      return;
-    }
-    const buttons = all('button',results), i = buttons.indexOf(e.target);
-    if (e.key === 'Enter' && e.target === input) buttons[0]?.click();
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      (buttons[i + (e.key === 'ArrowDown' ? 1 : -1)] || input).focus();
-    }
+    if (e.key === 'Escape') { e.preventDefault(); closePanel(palette); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark(sel + (e.key === 'ArrowDown' ? 1 : -1)); }
+    if (e.key === 'Enter' && e.target === input && hits[sel]) { e.preventDefault(); choose(hits[sel], input.value.trim().toLowerCase()); }
   };
-  $('[data-search]').onclick = e => openPal(e.currentTarget);
-  document.addEventListener('keydown',e => {
-    if (e.key === '/' && !palette.open && !gallery.open && !$('#wiki-pop:not([hidden])') &&
-        !e.target.isContentEditable && !e.target.matches?.('input,textarea,select') &&
-        !e.ctrlKey && !e.metaKey && !e.altKey) {
+  for (const b of all('[data-search]')) b.addEventListener('click', () => openSearch(b));
+  document.addEventListener('keydown', e => {
+    if (palette.open || e.isComposing) return;
+    const typing = e.target.isContentEditable || e.target.matches?.('input,textarea,select');
+    const k = (e.key || '').toLowerCase();
+    if (((e.metaKey || e.ctrlKey) && k === 'k') || (k === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      if ($('#wiki-pop') && !$('#wiki-pop').hidden) return;
       e.preventDefault();
-      openPal(document.activeElement);
+      openSearch(document.activeElement);
     }
   });
-  highlight();
+
+  // ---------- 提问与批注 ----------
+  const NOTE_KEY = 'tech-doc-notes:' + docTitle;
+  const annot = $('.annot'), floatBtn = $('.ask-float');
+  const quoteBox = $('.annot-quote', annot), ctxBox = $('.annot-ctx', annot), noteBox = $('textarea', annot);
+  let draft = null;
+  const narrow = () => matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+  function sectionOf(node) {
+    const p = pageOf(node.nodeType === 1 ? node : node.parentElement);
+    if (!p) return {p: current, section: ''};
+    let section = '';
+    for (const h of headsOf(p)) {
+      if (h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) section = clean(h.textContent);
+    }
+    return {p, section};
+  }
+  function askMd(n) {
+    return `## 关于《${docTitle}》的提问\n\n- 页面：${n.pageTitle}\n` + (n.section ? `- 小节：${n.section}\n` : '') +
+      (n.quote ? '\n' + n.quote.split('\n').map(l => '> ' + l).join('\n') + '\n' : '') +
+      `\n我的批注：${n.note || '（未填写）'}\n`;
+  }
+  function placeAnnot(rect) {
+    annot.hidden = false;
+    if (narrow()) {
+      Object.assign(annot.style, {left: '3vw', right: 'auto', top: 'auto', bottom: '12px'});
+    } else {
+      const w = annot.offsetWidth, h = annot.offsetHeight;
+      const x = Math.min(Math.max(12, rect.left), innerWidth - w - 12);
+      let y = rect.bottom + 8;
+      if (y + h > innerHeight - 12) y = Math.max(12, rect.top - h - 8);
+      Object.assign(annot.style, {left: x + 'px', top: y + 'px', bottom: 'auto', right: 'auto'});
+    }
+    noteBox.focus({preventScroll: true});
+  }
+  function openAnnot(quote, node, rect) {
+    const {p, section} = sectionOf(node);
+    draft = {page: p.slug, pageTitle: p.title, section, quote: clean(quote).slice(0, 600)};
+    ctxBox.textContent = p.title + (section ? ' › ' + section : '');
+    quoteBox.textContent = draft.quote;
+    noteBox.value = '';
+    floatBtn.hidden = true;
+    placeAnnot(rect);
+  }
+  function closeAnnot() { annot.hidden = true; draft = null; }
+  let pending = null;
+  function showFloat(quote, node, rect) {
+    pending = {quote, node, rect};
+    floatBtn.hidden = false;
+    floatBtn.style.left = Math.min(rect.right + scrollX - 40, scrollX + innerWidth - 80) + 'px';
+    floatBtn.style.top = (narrow() ? rect.bottom + scrollY + 6 : rect.top + scrollY - 38) + 'px';
+  }
+  document.addEventListener('mouseup', e => {
+    if (narrow() || annot.contains(e.target) || e.target === floatBtn) return;
+    setTimeout(() => {
+      const s = getSelection();
+      const text = s && !s.isCollapsed ? s.toString().trim() : '';
+      if (text.length < 2 || !pageOf(s.anchorNode?.parentElement)) { floatBtn.hidden = true; return; }
+      showFloat(text, s.anchorNode, s.getRangeAt(0).getBoundingClientRect());
+    });
+  });
+  main.addEventListener('click', e => {
+    if (!narrow() || e.target.closest('a,button,summary,input,textarea,.wk,svg,img')) return;
+    const block = e.target.closest('p,li,td,.callout,blockquote,dd');
+    if (!block || !pageOf(block)) return;
+    showFloat(clean(block.textContent).slice(0, 300), block, block.getBoundingClientRect());
+  });
+  floatBtn.addEventListener('mousedown', e => e.preventDefault());
+  floatBtn.addEventListener('click', () => {
+    if (!pending) return;
+    const r = pending.rect;
+    openAnnot(pending.quote, pending.node, narrow() ? r : floatBtn.getBoundingClientRect());
+  });
+  addEventListener('scroll', () => { if (!narrow()) floatBtn.hidden = true; }, {passive: true});
+  function askFromButton(btn) {
+    const s = getSelection();
+    const text = s && !s.isCollapsed ? s.toString().trim() : '';
+    if (text && pageOf(s.anchorNode?.parentElement)) return openAnnot(text, s.anchorNode, btn.getBoundingClientRect());
+    const active = $('a[aria-current]', otp);
+    const node = (active && document.getElementById(decodeURIComponent(active.hash.slice(1)))) || current.el;
+    openAnnot('', node, btn.getBoundingClientRect());
+    if (!narrow()) Object.assign(annot.style, {left: 'auto', right: '24px', top: (header.offsetHeight + 8) + 'px'});
+  }
+  const notes = () => store.get(NOTE_KEY, []);
+  $('[data-save]', annot).onclick = () => {
+    if (!draft) return;
+    const list = notes();
+    list.push({...draft, note: noteBox.value.trim(), id: Date.now().toString(36), at: new Date().toISOString()});
+    store.set(NOTE_KEY, list);
+    closeAnnot();
+    toast('已保存批注，在「我的批注」里查看');
+  };
+  $('[data-copy-ask]', annot).onclick = () => {
+    if (!draft) return;
+    copyText(askMd({...draft, note: noteBox.value.trim()}), '已复制为提问，可粘贴到 Claude Code');
+  };
+  $('[data-cancel]', annot).onclick = closeAnnot;
+  annot.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeAnnot(); } });
+  document.addEventListener('mousedown', e => {
+    if (!annot.hidden && !annot.contains(e.target) && !e.target.closest('[data-ask]')) closeAnnot();
+  });
+  function paintNotes() {
+    const list = notes(), box = $('.note-list', notesPanel);
+    box.innerHTML = list.length ? '' : '<p class="meta">还没有批注。选中正文后点「提问」即可添加；窄屏先点段落。</p>';
+    for (const n of list.slice().reverse()) {
+      const item = document.createElement('article');
+      item.innerHTML = `<div class="n-where">${esc(n.pageTitle + (n.section ? ' › ' + n.section : ''))} · ${esc(new Date(n.at).toLocaleString())}</div>` +
+        (n.quote ? `<blockquote>${esc(n.quote)}</blockquote>` : '') + `<p>${esc(n.note || '（未填写批注）')}</p>` +
+        '<div class="n-act"><button type="button" data-locate>定位</button><button type="button" data-copy-one>复制为提问</button><button type="button" data-del>删除</button></div>';
+      $('[data-locate]', item).onclick = () => locate(n);
+      $('[data-copy-one]', item).onclick = () => copyText(askMd(n), '已复制为提问，可粘贴到 Claude Code');
+      $('[data-del]', item).onclick = () => { store.set(NOTE_KEY, notes().filter(x => x.id !== n.id)); paintNotes(); };
+      box.append(item);
+    }
+    $('[data-export]', notesPanel).disabled = $('[data-copy-all]', notesPanel).disabled = !list.length;
+  }
+  function openNotes(from) { closeAnnot(); openPanel(notesPanel, from, paintNotes); }
+  function locate(n) {
+    closePanel(notesPanel);
+    const p = bySlug.get(n.page) || current;
+    if (location.hash.slice(1) !== p.slug) history.pushState(null, '', '#' + encodeURIComponent(p.slug));
+    show(p);
+    const key = clean(n.quote).slice(0, 24);
+    const el = key && all(BLOCK, p.el).filter(x => !x.querySelector(BLOCK)).find(x => clean(x.textContent).includes(key));
+    if (el) reveal(el, {highlight: true});
+    else scrollTo(0, 0);
+  }
+  $('[data-export]', notesPanel).onclick = () => {
+    const md = `# 《${docTitle}》批注\n\n` + notes().map(askMd).join('\n---\n\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([md], {type: 'text/markdown'}));
+    a.download = docTitle + '-批注.md';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('[data-copy-all]', notesPanel).onclick = () => copyText(notes().map(askMd).join('\n---\n\n'), '已复制全部批注');
+
+  route();
 })();

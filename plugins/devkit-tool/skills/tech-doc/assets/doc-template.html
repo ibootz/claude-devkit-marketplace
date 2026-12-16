@@ -3,60 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="tech-doc-read-minutes" content="{{MINUTES}}">
+<meta name="tech-doc-reader" content="{{READER}}">
 <title>{{TITLE}}</title>
+<script>try{var t=localStorage.getItem('tech-doc-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <style>
 :root{
   --background:#ffffff;
-  --foreground:#36454f;
+  --foreground:#0f1115;
   --card:#ffffff;
-  --card-foreground:#36454f;
-  --muted:#f1f2f3;
-  --muted-foreground:#64748b;
-  --border:#d3d3d3;
-  --primary:#36454f;
+  --card-foreground:#0f1115;
+  --muted:#f4f5f7;
+  --muted-foreground:#59606b;
+  --border:#e5e7eb;
+  --primary:#0b63ce;
   --primary-foreground:#ffffff;
-  --accent:#64748b;
-  --accent-foreground:#ffffff;
+  --accent:#eef4fd;
+  --accent-foreground:#0a4fa6;
   --destructive:#b42318;
-  --chart-1:#2563eb;
-  --chart-2:#7c3aed;
-  --chart-3:#0f766e;
-  --chart-4:#ad560e;
-  --chart-5:#db2777;
+  --chart-1:#6d28d9;
+  --chart-2:#0e7490;
+  --chart-3:#15803d;
+  --chart-4:#b45309;
+  --chart-5:#be185d;
   --radius:10px;
-  --font-sans:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
-  --font-mono:Menlo,Monaco,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
 }
 {{WEB_CSS}}
 </style>
 </head>
-<body id="top">
-<header class="top"><div class="wrap">
-<a class="mark" href="#top">{{TITLE}}</a>
-<nav class="toc" aria-label="分节" data-auto="1"></nav>
-<button data-search>查找 <kbd>/</kbd></button>
-<button data-gallery hidden>看原图</button>
-</div></header>
-<main class="wrap">
+<body>
+<a class="skip" href="#doc-main">跳到正文</a>
+<header class="site">
+<div class="row1">
+<a class="brand" href="#">{{TITLE}}</a>
+<button type="button" class="find" data-search aria-label="搜索全文"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><span>搜索…</span><kbd>⌘K</kbd></button>
+<div class="tools">
+<button type="button" class="ask" data-ask><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4h13v9h-7l-4 3v-3h-2z"/></svg>提问</button>
+<button type="button" class="pill" data-notes>我的批注</button>
+<button type="button" class="pill icon" data-toggle-theme aria-label="切换深浅色"><svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.5A7 7 0 0 1 7.5 3.5a7 7 0 1 0 9 9z"/></svg><svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2m0 12v2M2 10h2m12 0h2M4.3 4.3l1.4 1.4m8.6 8.6 1.4 1.4M4.3 15.7l1.4-1.4m8.6-8.6 1.4-1.4"/></svg></button>
+</div>
+<button type="button" class="more" data-more aria-label="更多操作" aria-expanded="false" aria-haspopup="menu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4.5" r="1.2"/><circle cx="10" cy="10" r="1.2"/><circle cx="10" cy="15.5" r="1.2"/></svg></button>
+<div class="menu more-menu" role="menu" hidden>
+<button type="button" role="menuitem" data-ask>提问</button>
+<button type="button" role="menuitem" data-notes>我的批注</button>
+<button type="button" role="menuitem" data-toggle-theme>切换深浅色</button>
+</div>
+</div>
+<div class="row2">
+<nav class="tabs" aria-label="分区"></nav>
+<button type="button" class="burger" data-burger aria-label="打开导航"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+<span class="trail"></span>
+</div>
+</header>
+<div class="layout">
+<nav class="side" aria-label="本分区页面"></nav>
+<div class="content">
+<main id="doc-main">
 {{BODY}}
 </main>
-<footer class="wrap"><div>
-<span class="version"><!-- 版本与来源 --></span>
-<button data-expand aria-pressed="false">展开全部</button>
-<a href="#top">回到顶部</a>
-</div></footer>
+<nav class="pager" aria-label="翻页"></nav>
+<footer class="foot"><span class="version"><!-- 版本与来源 --></span></footer>
+</div>
+<aside class="otp" aria-label="本页目录"></aside>
+</div>
 <dialog class="drawer" aria-labelledby="drawer-title">
-<div class="bar"><h2 id="drawer-title"></h2><button data-close autofocus>关闭</button></div>
-<div class="content"></div>
+<div class="dbar"><button type="button" data-back hidden>返回</button><button type="button" data-close>关闭</button></div>
+<div class="dbody"><h2 id="drawer-title"></h2><div class="content-slot"></div></div>
 </dialog>
-<dialog class="palette" aria-label="全文查找">
-<div class="bar"><input autofocus type="search" aria-label="查找全文" placeholder="查找全文，含收起的内容"><button data-close>关闭</button></div>
-<div class="results"></div>
+<dialog class="palette" aria-label="搜索全文">
+<div class="pbar"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input type="search" aria-label="搜索全文" placeholder="搜索全文，含收起的内容与词条" autocomplete="off"><button type="button" data-close>关闭</button></div>
+<div class="results" role="listbox" aria-label="搜索结果"></div>
 </dialog>
 <dialog class="gallery" aria-label="原图">
-<div class="bar"><span aria-live="polite"></span><button data-prev>上一张</button><button data-next>下一张</button><button data-zoom>放大</button><button data-close autofocus>关闭</button></div>
+<div class="dbar"><span aria-live="polite"></span><button type="button" data-prev>上一张</button><button type="button" data-next>下一张</button><button type="button" data-zoom>放大</button><button type="button" data-close>关闭</button></div>
 <div class="stage"></div>
 </dialog>
+<dialog class="drawer notes" aria-labelledby="notes-title">
+<div class="dbar"><button type="button" data-export>导出 .md</button><button type="button" data-copy-all>全部复制为提问</button><button type="button" data-close>关闭</button></div>
+<div class="dbody"><h2 id="notes-title">我的批注</h2><div class="note-list"></div></div>
+</dialog>
+<dialog class="drawer mnav" aria-label="整站导航">
+<div class="dbar"><strong>{{TITLE}}</strong><button type="button" data-close>关闭</button></div>
+<div class="dbody mnav-body"></div>
+</dialog>
+<div class="annot" role="dialog" aria-label="提问与批注" hidden>
+<p class="annot-ctx"></p>
+<blockquote class="annot-quote"></blockquote>
+<textarea aria-label="批注" placeholder="写下你的疑问或批注"></textarea>
+<div class="annot-act"><button type="button" class="primary" data-save>保存批注</button><button type="button" data-copy-ask>复制为提问</button><button type="button" data-cancel>取消</button></div>
+</div>
+<button type="button" class="ask-float" hidden>提问</button>
+<div class="toast" role="status" aria-live="polite"></div>
 <script>
 {{WEB_JS}}
 </script>

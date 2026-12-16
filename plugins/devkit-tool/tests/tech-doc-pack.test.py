@@ -130,7 +130,7 @@ def check_parts(tmp):
         pack.cmd_pack(SimpleNamespace(doc=out, output=None, max_width=0))
         raw = out.read_text(encoding="utf-8")
         assert doc_styles.ROOT.search(raw).group() == doc_styles.ROOT.search(parts[0].read_text(encoding="utf-8")).group()
-        assert [s["data-diagram"] for s in BeautifulSoup(raw, "html.parser").select("svg")] == ["overview", "overview-2"]
+        assert [s["data-diagram"] for s in BeautifulSoup(raw, "html.parser").select("main svg")] == ["overview", "overview-2"]
         folder = tmp / style
         pack.cmd_extract(SimpleNamespace(doc=out, outdir=folder))
         assert {json.loads(p.read_text(encoding="utf-8"))["nodes"][0]["title"]
@@ -143,14 +143,14 @@ def check_parts(tmp):
     assert soup.select_one('meta[name="tech-doc-style"]')["content"] == "ocean-depths"
     assert len(soup.select("main")) == 1
     assert [s["data-name"] for s in soup.select(".diagram-src")] == ["overview", "overview-2"]
-    assert [s["data-diagram"] for s in soup.select("svg")] == ["overview", "overview-2"]
+    assert [s["data-diagram"] for s in soup.select("main svg")] == ["overview", "overview-2"]
     for path in parts:
         path.write_text('<img data-diagram="overview" src="overview.svg" alt="示例">', encoding="utf-8")
     args.style = None
     pack.cmd_assemble(args)
     soup = BeautifulSoup(out.read_text(encoding="utf-8"), "html.parser")
     assert not soup.select('meta[name="tech-doc-style"]')
-    assert [s["data-diagram"] for s in soup.select("svg")] == ["overview", "overview-2"]
+    assert [s["data-diagram"] for s in soup.select("main svg")] == ["overview", "overview-2"]
     print("PASS  十套风格合篇、重打包与提取、显式覆盖、同名图源")
 
 

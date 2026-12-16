@@ -93,6 +93,55 @@ sys.path.insert(0, str(SKILL.parents[2] / "devkit-readable/skills/svg-diagram/sc
 import render
 
 
+def web_components(values, ratio):
+    """网页外壳与组件。装饰性灰边（分隔线、卡片边）不要求 3:1；焦点环、当前标签与目录线、数据线要求。"""
+    page = DOC["body"]["background"]
+    for selector in ("body", "a", "kbd", ".meta,figcaption,small,.status", ".tabs a", ".otp a", ".kicker",
+                     ".trail .sep", ".flow p", ".track button", "[data-bars] caption", ".otp-mini>summary",
+                     ".results .r-path", ".note-list .n-where", ".annot-ctx", ".pbar input::placeholder",
+                     ".callout.tip", ".callout.info,.callout:not(.tip):not(.warn)", ".callout.warn"):
+        ratio(selector, DOC[selector]["color"], page)
+    for selector in ("code", "pre", ".tag", ".pill", ".ask,.primary", ".cards>*", ".flow li", ".toast",
+                     ".ask-float", ".mnav-body .tabs-m a[aria-current]", "html[data-tech-doc] #wiki-pop .wbox"):
+        rule = DOC[selector]
+        ratio(selector, rule["color"], rule["background"])
+    for selector in (".seg button", ".results .r-path", ".find"):
+        ratio(selector + " 浅底", DOC[selector]["color"], "var(--muted)")
+    for selector in (".callout.tip", ".callout.info,.callout:not(.tip):not(.warn)", ".callout.warn"):
+        ratio(selector + " 底", DOC[selector]["color"], DOC[selector]["background"])
+    ratio(".seg 选中", DOC[".seg button[aria-pressed=true]"]["color"], DOC[".seg button[aria-pressed=true]"]["background"])
+    for selector, prop in ((":focus-visible", "outline"), (".flow li:not(:last-child)::after", "border"),
+                           (".rows summary::after", "border"), (".track button::after", "border")):
+        ratio(selector, DOC[selector][prop].split("solid ")[1].split()[0], page, True)
+    for selector, prop in ((".tabs a[aria-current]", "border-bottom-color"), (".otp a[aria-current]", "border-left-color"),
+                           ("[data-bars] i", "background"), (".track button[aria-pressed=true]::after", "background"),
+                           ("html[data-tech-doc] .wk", "border-bottom")):
+        ratio(selector, DOC[selector][prop].split()[-1], page, True)
+
+
+def dark_values():
+    """默认风格的深色块：只给 modern-minimalist，外加对比度检查。"""
+    css = (ASSETS / "web.css").read_text(encoding="utf-8")
+    block = re.search(r"html\[data-theme=dark\]:not\(\[data-style\]\)\{([^{}]*)\}", css).group(1)
+    return dict(re.findall(r"--([\w-]+):\s*([^;]+)", block))
+
+
+def check_dark(base):
+    values = {**base, **dark_values()}
+    assert set(dark_values()) <= set(TOKENS)
+    texts, strokes = {}, {}
+
+    def ratio(label, fg, bg, stroke=False):
+        (strokes if stroke else texts)[label] = contrast(resolve(fg, values), resolve(bg, values))
+
+    web_components(values, ratio)
+    for ratios, limit in ((texts, 4.5), (strokes, 3)):
+        for label, value in ratios.items():
+            if value < limit:
+                check("深色 " + label, round(value, 3), f"≥ {limit}")
+    print(f"    深色组件最小对比度  文字 {min(texts.values()):.3f}  描边 {min(strokes.values()):.3f}")
+
+
 def components(name, values):
     texts, strokes = {}, {}
 
@@ -124,28 +173,7 @@ def components(name, values):
     for selector in ("code", ".tag"):
         ratio(selector, DOC[selector]["color"], DOC[selector]["background"])
 
-    # 网页的背景继承自正文或面板。聚焦轮廓、按钮边界和数据线都按实际相邻底色核算。
-    page = DOC["body"]["background"]
-    for selector in ("body", ".meta,figcaption,small,.status,kbd", ".toc a,.top button,footer>div",
-                     ".seg button", ".track button", ".track button[aria-pressed=true]",
-                     "[data-bars] caption", ".flow li:not(:last-child)::after", "a", ".palette input::placeholder"):
-        ratio(selector, DOC[selector]["color"], page)
-    for selector in ("dialog", "pre", ".seg button[aria-pressed=true]", ".results button:hover,.results button:focus"):
-        rule = DOC[selector]
-        ratio(selector, rule["color"], rule["background"])
-    for selector, prop in (("dialog", "border"), (".seg", "border"), (".seg button+button", "border-left"),
-                           ("[data-drawer]>summary", "border"), (".track button::before", "border-top"),
-                           (".track button::after", "border"), (".rows summary::after", "border"),
-                           (":focus-visible", "outline"), ("kbd", "border"), ("blockquote", "border-left")):
-        ratio(selector, DOC[selector][prop].split("solid ")[1], page, True)
-    for selector in ("[data-bars] i", ".track button[aria-pressed=true]::after", ".seg button[aria-pressed=true]"):
-        ratio(selector, DOC[selector]["background"], page, True)
-
-    for selector, rule in DOC.items():
-        for prop, value in rule.items():
-            if prop.startswith("border") and ("solid var(" in value or "solid color-mix(" in value):
-                bg = "var(--card)" if "#wiki-" in selector else page
-                ratio(selector + prop, value.split("solid ")[1], bg, True)
+    web_components(values, ratio)
     for selector in ("#wiki-tip", "#wiki-tip .wtq", "#wiki-tip .wtag,#wbody .wtag",
                      "#wiki-pop .wbox", "#wiki-pop .wbar button", "#wbody blockquote.wq"):
         rule = WIKI[selector]
@@ -181,6 +209,9 @@ def check_css():
         if name.endswith(".html"):
             css = css.split("<style>")[1].split("</style>")[0]
         css = ROOT.sub("", css)
+        if name == "web.css":
+            # 深色令牌块是唯一允许写字面色值的地方，由 check_dark 单独核对比度。
+            css = re.sub(r"html\[data-theme=dark\]:not\(\[data-style\]\)\{[^{}]*\}", "", css, count=1)
         assert set(re.findall(r"var\(--([\w-]+)", css)) <= set(TOKENS)
         bare = re.sub(r"var\([^)]+\)", "", css)
         assert not re.search(r"#[0-9a-fA-F]{3,8}\b|(?:rgb|hsl)a?\(", bare), name
@@ -218,6 +249,8 @@ def check_styles():
         print(f"  {'PASS' if ok else 'FAIL'}  {name:25}", " ".join(f"{x:.3f}" for x in text + charts),
               f"| {distance:.4f}")
         components(name, values)
+        if name == "modern-minimalist":
+            check_dark(values)
         if not ok:
             FAILED.append(name)
     return ids
