@@ -297,4 +297,32 @@ with tempfile.TemporaryDirectory() as T:
     code, out = cli('board', '--format', 'json', '--space', root)
     expect('未归属视图仍列出它们（豁免只管警告，不改归属口径）', iss in json.dumps(json.loads(out)['unattached'], ensure_ascii=False))
 
+print('\n[9] close-check：留有 AI 暂定拍板给 PROVISIONAL_AT_CLOSE 警告，不改结论档位（0.14.0）')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    code, j = cli_json('close-check', '--space', root, '--now', NOW)
+    expect('起点：没有暂定时无此警告、provisional 为空',
+           code == 0 and j['result']['provisional'] == [] and
+           not [w for w in j['warnings'] if w['code'] == 'PROVISIONAL_AT_CLOSE'], j['warnings'])
+    set_autonomy(root, '全自动')
+    d = prov(root, '收尾时的暂定')
+    un = mk(root, 'unit', title='用暂定的单元')
+    link(root, un, 'decided_by', d)
+    code, j = cli_json('close-check', '--space', root, '--now', NOW)
+    ws = [w for w in j['warnings'] if w['code'] == 'PROVISIONAL_AT_CLOSE']
+    expect('全自动档：每条暂定一条警告，where 是拍板 ID', code == 0 and [w['where'] for w in ws] == [d], j['warnings'])
+    expect('警告文案给出 confirm 与推翻两条路', ws and 'dd confirm' in ws[0]['message'] and 'corrects' in ws[0]['message'], ws)
+    expect('result.provisional 列出依赖它的单元', j['result']['provisional'][0]['units'] == [un], j['result']['provisional'])
+    with_prov = j['result']['verdict']
+    set_autonomy(root, '引导')
+    code, j = cli_json('close-check', '--space', root, '--now', NOW)
+    expect('改回引导档仍报（任何档位都报）', [w['where'] for w in j['warnings'] if w['code'] == 'PROVISIONAL_AT_CLOSE'] == [d])
+    code, out = cli('close-check', '--space', root, '--now', NOW)
+    expect('文字输出单列「AI 暂定拍板」一栏', 'AI 暂定拍板（1' in out, out)
+    cli_json('confirm', d, '--decider', '陈靓', '--space', root)
+    code, j = cli_json('close-check', '--space', root, '--now', NOW)
+    expect('确认后警告消失', not [w for w in j['warnings'] if w['code'] == 'PROVISIONAL_AT_CLOSE'], j['warnings'])
+    expect('结论档位不因暂定改变（确认前后同一档）', j['result']['verdict'] == with_prov, (with_prov, j['result']['verdict']))
+
 finish()

@@ -7,7 +7,7 @@ import os
 from collections import Counter
 
 from . import body as bodymod
-from .analysis import clock, stale
+from .analysis import clock, provisional_decisions, stale
 from .graph import Graph, is_closed, label, sorted_objs, status
 from .handoff import heads
 from .schema import TYPE_LABEL
@@ -95,12 +95,25 @@ def close_check(space, now):
         if x['id'] not in {c['id'] for c in carry}:
             carry.append(dict(x, reason=f'时钟已到期（{x.get("deadline")}），收尾前四选一：续期 / 启用退路 / 恢复收敛 / 作废'))
 
+    # 留有 AI 暂定拍板：只警告（cli 转成 PROVISIONAL_AT_CLOSE），不改结论档位；任何档位都报（0.14.0 默认值，08 §26）
+    provisional = provisional_decisions(space, g)
+
     results = [c['result'] for c in conds]
     verdict = NOT_CLOSABLE if FAIL in results else (NEED_HUMAN if HUMAN in results else CLOSABLE)
     order = {t: i for i, t in enumerate(TYPE_LABEL)}
     carry.sort(key=lambda x: (order.get(x['type'], 99), x['id']))
-    return {'kind': kind, 'verdict': verdict, 'conditions': conds, 'carryover': carry, 'now': ck['now'],
+    return {'kind': kind, 'verdict': verdict, 'conditions': conds, 'carryover': carry, 'provisional': provisional,
+            'now': ck['now'],
             'note': '结转清单 = 收尾时要打包转出或交代去向的条目（问54「本期不做、延到下期」）；本工具只列出，不改状态'}
+
+
+def close_warnings(r):
+    """close-check 的警告：每条仍是 AI 暂定的拍板一条 PROVISIONAL_AT_CLOSE。"""
+    return [{'code': 'PROVISIONAL_AT_CLOSE', 'where': x['id'],
+             'message': f'收尾时仍有 AI 暂定拍板「{x["title"]}」，依赖它的单元：{"、".join(x["units"]) or "（无）"}；'
+                        f'收尾前请负责人处置：确认用 dd confirm {x["id"]} --decider <负责人>；推翻用新拍板 corrects 它后 '
+                        f'move {x["id"]} 被修正，或 move {x["id"]} 已撤题 --note <原因>（08 §24 Q6-a、§26）'}
+            for x in r.get('provisional') or []]
 
 
 def text_close(r):
@@ -110,6 +123,9 @@ def text_close(r):
         lines += [f'     - {label(x)} [{x.get("status") or "—"}]' for x in c['items']]
         if c['note'] and c['result'] != OK:
             lines.append(f'     说明：{c["note"]}')
+    if r.get('provisional'):
+        lines.append(f'AI 暂定拍板（{len(r["provisional"])}，收尾前须负责人确认或推翻；不改上面的结论档位）')
+        lines += [f'  {label(x)}：依赖它的单元 {"、".join(x["units"]) or "（无）"}' for x in r['provisional']]
     lines.append(f'结转清单（{len(r["carryover"])}）')
     lines += [f'  {label(x)} [{x.get("status") or "—"}]：{x["reason"]}' for x in r['carryover']]
     return '\n'.join(lines)

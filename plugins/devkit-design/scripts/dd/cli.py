@@ -225,7 +225,8 @@ def _step3_parsers(sub, common):
     p = sub.add_parser('close-check', parents=[common], help='检查空间能否收尾，列结转清单',
                        description='交接型按问37：单元全为已交接或作废、现行交接包无退回单元、暂缓的转出、错位与诉求关闭或转交、'
                                    '过程记录全部已吸收 / 作废 / 已归档留证、快照留档。非交接型按问54：答案被采纳由人认定。\n'
-                                   '结论三档：可收尾 / 需人确认（只剩要人判的项）/ 不可收尾（有机械项不满足）。只读，退出码 0。',
+                                   '结论三档：可收尾 / 需人确认（只剩要人判的项）/ 不可收尾（有机械项不满足）。只读，退出码 0。\n'
+                                   '仍有 AI 暂定拍板时每条给警告 PROVISIONAL_AT_CLOSE（不改结论档位），result.provisional 列出它们。',
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--now', help='判时钟到期的基准时刻，带时区；缺省取本机当前时刻')
 
@@ -537,6 +538,7 @@ def run(args):
         return r, [], handoff.text_gate(r)
     if c == 'close-check':
         r = closing.close_check(sp, _now(args))
+        ops.WARNINGS.extend(closing.close_warnings(r))
         return r, [], closing.text_close(r)
     if c == 'health':
         r = closing.health(sp)
