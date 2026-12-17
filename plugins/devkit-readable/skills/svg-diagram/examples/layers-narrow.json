@@ -1,0 +1,33 @@
+{
+  "title": "智测平台 · 产品架构（网页窄图）",
+  "subtitle": "三列四层，max_width 900",
+  "max_width": 900,
+  "zones": [
+    {"title": "触达渠道", "desc": "学员与管理员的入口", "nodes": [
+      {"id": "pc", "title": "PC 与 H5", "desc": "考试、练习、查成绩"},
+      {"id": "app", "title": "移动 App", "desc": "离线练习与消息提醒"},
+      {"id": "im", "title": "钉钉 / 企微", "desc": "工作台免登进入"}
+    ]},
+    {"title": "业务应用", "desc": "面向场景的功能", "nodes": [
+      {"id": "exam", "title": "在线考试", "desc": "组卷、监考、阅卷与成绩发布", "role": "primary"},
+      {"id": "ai", "title": "智能出题", "desc": "大模型按知识点生成试题", "role": "ai"},
+      {"id": "report", "title": "成绩分析", "desc": "班级报表与个人能力画像", "role": "primary"}
+    ]},
+    {"title": "能力中台", "desc": "多个应用共用", "nodes": [
+      {"id": "bank", "title": "题库服务", "desc": "试题版本与标签", "role": "platform"},
+      {"id": "judge", "title": "判分引擎", "desc": "客观题判分与主观题建议分", "role": "platform"},
+      {"id": "user", "title": "用户与权限", "desc": "组织、角色、数据范围", "role": "platform"}
+    ]},
+    {"title": "外部依赖", "nodes": [
+      {"id": "llm", "title": "大模型 API", "desc": "出题与预评分", "role": "external"},
+      {"id": "oss", "title": "对象存储", "desc": "附件与答题录像", "role": "external"},
+      {"id": "sso", "title": "企业 SSO", "desc": "统一登录", "role": "external"}
+    ]}
+  ],
+  "legend": [
+    {"role": "primary", "label": "业务应用"},
+    {"role": "ai", "label": "AI 能力"},
+    {"role": "platform", "label": "共享中台"},
+    {"role": "external", "label": "外部依赖（不在本系统内）"}
+  ]
+}
