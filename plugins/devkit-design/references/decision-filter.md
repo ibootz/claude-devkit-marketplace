@@ -163,7 +163,9 @@
 补材料只在设计空间内做，按这个顺序取：事项挂着的对象 → 被卡单元的正文（`dd show <UN-ID>` 取 `body`）→ `snapshots/` 下相关上游快照 → 相关过程记录 → `dd list --type fact`、`dd list --type requirement` 里相关的条目。每补到一样，`dd link <IS-ID> about <对象ID>` 挂上，强模型建议才拿得到它。
 
 - 没核实过的数字或现状登记成关键假设，不登记成事实（事实要有坐标与核实方式）：`dd new assumption --title <假设> --owner <负责人> --set condition=<错了会怎样> --set verify_by=<怎么核实、找谁> --set blocking=<true|false>`，再 `link <IS-ID> about <AS-ID>`。错了会让这题改选另一个选项的，`blocking=true`，其余 `false`。落暂定时 `dd link <DC-ID> assumes <AS-ID>`。正文里引用它的句子标〔假设〕。
-- 需要上游或产品答复才能核实的，起草不发送：错位 `dd new mismatch …`，创建时就 `link <MM-ID> blocks <来源单元>`（AI 新起草的错位当场挂好，不走存量迁移的逐条确认）；对外诉求 `dd new request … --set target=<对方>`，不写 `sent`，`link <RE-ID> about <AS-ID或MM-ID>`。定稿与发送是外部单向门第 2 条，留给负责人。
+- 需要上游或产品答复才能核实的，起草不发送（定稿与发送是外部单向门第 2 条，留给负责人）。两种起草的后果相反，按情形选：
+  - 只是没核实、要对方确认：登记关键假设，再起草对外诉求 `dd new request … --set target=<对方>`，不写 `sent`，`link <RE-ID> about <AS-ID>`。单元不因此被卡，落暂定、处置事项后照常进可推进单元。
+  - 上游说法与期望确实对不上：起草错位 `dd new mismatch …`，创建时就 `link <MM-ID> blocks <来源单元>`（AI 新起草的错位当场挂好，不走存量迁移的逐条确认），需要时再起草诉求 `about` 它。未处置的错位卡着单元：落暂定、处置事项之后，单元仍不在 `brief` 的 `zero_block_units` 里（2026-12-17 临时空间实测），AI 转去做别的前沿项，停下时汇报。
 - 上限：每题最多 10 次只读取数。读一个文件、一次 grep、一次 `dd show` / `list` / `impact` 各算 1 次；登记写入（`new assumption`、`link`、起草错位与诉求）和取强模型建议不计数。
 
 补够了，照下面落 AI 暂定。10 次用完仍不满足三条（典型是写不出两个互斥选项，或连代价是什么都说不出、没法写成可核实的假设）：事项留在待答，已挂的 `about` 保留，按 [guide-and-autonomy.md 第 5 节](guide-and-autonomy.md#5-停下时的汇报格式) 的「拍板级材料补不到」立即停下，逐条列出缺哪样材料、在空间里查过哪些地方、各自找谁要、已起草的错位与诉求。
