@@ -229,7 +229,7 @@
       "version": "1.0.0"
     },
     {
-      "description": "接入方案设计 - 7 个 skill 从立项到交接收尾，数据经 scripts/dd.py 读写校验；开发中",
+      "description": "接入方案设计 - 8 个 skill 从引导、立项到交接收尾，数据经 scripts/dd.py 读写校验；开发中",
       "name": "devkit-design",
       "source": {
         "source": "local",
@@ -239,7 +239,7 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "0.13.0"
+      "version": "0.14.0"
     }
   ]
 }

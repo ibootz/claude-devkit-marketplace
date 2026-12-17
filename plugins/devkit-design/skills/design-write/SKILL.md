@@ -66,7 +66,7 @@ when_to_use: 用户说「推进这个单元」「写方案正文」「补需求�
 ### 4. 拆分与合并（九步第 5 步）
 
 - 拆分：每块 `dd new unit --title <新块> --owner <负责人> --set split_from=<原UN-ID>`。
-- 单元之间有先后依赖时：`dd link <依赖方UN-ID> depends_on <被依赖UN-ID>`，依赖方要等被依赖方可交接才能交接；写成环会被拒（`DEPENDS_CYCLE`）。要给原单元开子单元：`dd new unit --title <子议题> --owner <负责人> --set parent=<原UN-ID>`，再 `dd link <原UN-ID> depends_on <子UN-ID>`，子单元到可交接后原单元的间接被卡自动解除；何时开子单元的判据另有安排，本轮没有定。
+- 单元之间有先后依赖时：`dd link <依赖方UN-ID> depends_on <被依赖UN-ID>`，依赖方要等被依赖方可交接才能交接；写成环会被拒（`DEPENDS_CYCLE`）。要给原单元开子单元：`dd new unit --title <子议题> --owner <负责人> --set parent=<原UN-ID>`，再 `dd link <原UN-ID> depends_on <子UN-ID>`，子单元到可交接后原单元的间接被卡自动解除；何时开子单元（四条判据）与子单元结论怎么流回父单元，见 design-guide 与 [guide-and-autonomy.md 第 4 节](../../references/guide-and-autonomy.md#4-开子单元回流存量迁移)。
 - 合并：新建合并后的单元，再 `dd supersede <新UN-ID> <被合并UN-ID> [<被合并UN-ID> ...]`：一条命令写好取代引用并把被合并单元转作废。被合并单元已交接时先 `dd move <UN-ID> 收敛中 --note "<原因>"`。
 - 原单元上的依据、假设、拍板、错位逐条用 `link` / `unlink` 迁到新单元，或重新判定；不留悬空引用。拆分后原单元不再使用时 `dd move <原UN-ID> 作废 --note "已拆为……"`；合并时 `supersede` 已经作废了原单元，待迁的引用看 `dd show <原UN-ID>`：「它引用的」在新单元上重建，「引用它的」改指新单元（`stale` 只能查到后一半）。
 - 跨单元的接口、事件、共用对象登记成契约：`dd new contract --title <契约名> --owner <负责人> --set scope=单元间 --set level=<红线|可协商>`，再 `dd link <CT-ID> binds <UN-ID>`（每个受约束单元一条）。

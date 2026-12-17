@@ -1,7 +1,7 @@
 {
   "name": "devkit-design",
-  "version": "0.13.0",
-  "description": "接入方案设计 - 7 个 skill 编排立项、重核、写方案、决策、审视、交接、收尾；数据经 scripts/dd.py 读写校验；hook 守记录正文与快照（DEVKIT_DESIGN_GUARD=off 关）；开发中",
+  "version": "0.14.0",
+  "description": "接入方案设计 - 8 个 skill 从引导、立项到交接收尾；dd.py 读写校验；hook 守记录与快照（DEVKIT_DESIGN_GUARD=off 关）、首条消息提示引导（DEVKIT_DESIGN_GUIDE=off 关）；开发中",
   "author": {
     "name": "zhangq"
   },

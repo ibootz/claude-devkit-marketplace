@@ -24,11 +24,11 @@ when_to_use: 用户说「这个设计空间收尾」「结项」「出一份给�
 ### 1. 检查
 
 1. `dd check`：有错误先修。
-2. `dd close-check --json`：退出码恒为 0，按 `result.verdict` 分支；`result.conditions` 是逐项结果，`result.carryover` 是结转候选（暂缓单元、未关闭的错位与诉求、未处置事项、未验证假设、仍在的临时绕行、已到期时钟）。
+2. `dd close-check --json`：退出码恒为 0，按 `result.verdict` 分支；`result.conditions` 是逐项结果，`result.carryover` 是结转候选（暂缓单元、未关闭的错位与诉求、未处置事项、未验证假设、仍在的临时绕行、已到期时钟）。`warnings` 里的 `PROVISIONAL_AT_CLOSE`（`result.provisional` 同列）是仍为 AI 暂定的拍板：不改结论档位，但收尾前逐条请负责人确认或推翻（design-decide「3. 吸收答复」），不带着暂定拍板收尾。
 3. `dd stale --json`：收尾前仍有的过时、失效、断链、孤儿、状态矛盾一并列出。
 4. `dd clock`：已到期项按 [recheck.md 第 4 节](../../references/recheck.md#4-到期项与重开条件失效问50问56问71)请负责人四选一。
 
-完成判据：拿到 `verdict`、`conditions`、`carryover`；到期项都有负责人的选择。
+完成判据：拿到 `verdict`、`conditions`、`carryover`；到期项都有负责人的选择；`PROVISIONAL_AT_CLOSE` 每条都已确认或推翻。
 
 ### 2. 逐项定去向
 

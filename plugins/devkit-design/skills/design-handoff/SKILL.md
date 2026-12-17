@@ -21,13 +21,15 @@ when_to_use: 用户说「这个单元能交接了吗」「出交接包」「实�
 
 ## 交接
 
+出交接包是外部单向门第 1 条：任何自主档位（含全自动）都停下，负责人同意才跑 `dd handoff`。
+
 ### 1. 跑门禁
 
 1. `dd stale --json`：本单元相关的 `BASIS_OUTDATED`、`STATE_CONFLICT` 先处理（过时事实走 design-resume 重核）。
 2. `dd coverage`：本单元承接的需求没有缺口。
-3. `dd gate <UN-ID> --json`：退出码恒为 0，按 `result.verdict` 分支——`无条件`、`有条件`、`不能交接`；`result.conditions` 是六条逐条结果（`no`、`result`、`reasons`、`data`），`result.extra` 是单元状态与其余阻塞两项附加检查，`result.pending_human` 列出还要人判的条件号（2、4 里没有适用项的标 `无适用项`，已有人判记录的取记录结论，都不在列），判断用的数据在 `conditions` 对应条目的 `data` 里。
+3. `dd gate <UN-ID> --json`：退出码恒为 0，按 `result.verdict` 分支——`无条件`、`有条件`、`不能交接`；`result.conditions` 是六条逐条结果（`no`、`result`、`reasons`、`data`），`result.extra` 是四项附加检查（`key` 为 `status` 单元状态、`blockers` 其余阻塞、`depends_on` 依赖的单元已可交接或同包交出、`provisional` 依据里没有 AI 暂定拍板），`result.pending_human` 列出还要人判的条件号（2、4 里没有适用项的标 `无适用项`，已有人判记录的取记录结论，都不在列），判断用的数据在 `conditions` 对应条目的 `data` 里。
 4. `warnings` 里有 `MENTION_ONLY`（单元正文 `[[ID]]` 提到、但没有结构化关系连到的事实，不计入成熟度判档）：逐条列给负责人，问这条事实是不是本单元的依赖。是依赖就 `dd link <UN-ID> relies_on <FA-ID>` 后重跑 `gate`（它的成熟度随即计入，可能改判）；只是背景就忽略，在交接回复里说明已确认。AI 不自行认定背景而略过。见 [handoff-and-backflow.md](../../references/handoff-and-backflow.md)「脚本已经判的部分」。
-5. `不能交接`：把不满足的条目逐条列给负责人，回到对应 skill 处理：需求缺口走 design-write「5. 回头校对需求」；阻塞型假设未处置走 design-decide「3. 吸收答复」里的假设流转；到期时钟项走 design-resume「5. 到期项与重开条件」；依赖 `蓝图`、`明确不支持`、`未表态` 的能力，换兜底、暂缓或登记错位（design-decide「4. 错位、诉求、绕行、对外稿」）；条件 6 的原因里只有 `COND_MISSING`、`COND_INCOMPLETE`（`data.tier` 仍为 `有条件`）的，不回别的 skill，按下面第 2 步第 3 节补三项后重跑 `gate`；条件 2、4 是人判 `不满足` 的，按第 2 步对应节处理后改写 `gate_judgments`。其余情况本节到此为止。
+5. `不能交接`：把不满足的条目逐条列给负责人，回到对应 skill 处理：需求缺口走 design-write「5. 回头校对需求」；阻塞型假设未处置走 design-decide「3. 吸收答复」里的假设流转；到期时钟项走 design-resume「5. 到期项与重开条件」；依赖 `蓝图`、`明确不支持`、`未表态` 的能力，换兜底、暂缓或登记错位（design-decide「4. 错位、诉求、绕行、对外稿」）；条件 6 的原因里只有 `COND_MISSING`、`COND_INCOMPLETE`（`data.tier` 仍为 `有条件`）的，不回别的 skill，按下面第 2 步第 3 节补三项后重跑 `gate`；条件 2、4 是人判 `不满足` 的，按第 2 步对应节处理后改写 `gate_judgments`；附加项 `depends_on` 不满足的，先推进被依赖的单元到可交接，或把它与本单元放进同一个交接包（`dd handoff` 一次列出）；附加项 `provisional` 不满足的，把依据里的 AI 暂定拍板逐条请负责人确认或推翻（design-decide「3. 吸收答复」）。其余情况本节到此为止。
 
 完成判据：拿到 `verdict`；`不能交接` 时每条原因都已列给负责人。
 
