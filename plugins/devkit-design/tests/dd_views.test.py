@@ -81,11 +81,12 @@ with tempfile.TemporaryDirectory() as T:
     ids = populate(root)
     got = all_views(root)
     expect('写命令后固定视图与每个上游一份都已自动生成',
-           sorted(got) == sorted(views.VIEW_FILES + [f'upstream/{ids["us"]}.md']), sorted(got))
+           sorted(got) == sorted(views.VIEW_FILES + [f'upstream/{ids["us"]}.md', 'board.html', 'units/未归属.md',
+                                                      f'units/{os.path.basename(body_of(root, ids["un"]))}']), sorted(got))
     expect('不再生成单文件 upstream.md', 'upstream.md' not in got)
     expect('所有视图里的相对链接（含 views/upstream/ 下）都指向存在的文件', not dead_links(root, got),
            dead_links(root, got))
-    firsts = {n: t.decode('utf-8').split('\n', 1)[0] for n, t in got.items()}
+    firsts = {n: t.decode('utf-8').split('\n', 1)[0] for n, t in got.items() if n.endswith('.md')}
     expect('每个视图首行逐字等于生成提示', all(l == FIRST_LINE for l in firsts.values()), firsts)
     units = got['units.md'].decode('utf-8')
     un = ids['un']
