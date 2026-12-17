@@ -1,6 +1,6 @@
 # devkit-readable — 让 AI 的输出更容易读
 
-**版本**：2.1.0
+**版本**：2.2.0
 **作者**：zhangq
 **许可证**：MIT（`skills/excalidraw-diagram` 移植自上游 MIT 项目，见 [历史 · excalidraw-diagram](docs/history/excalidraw-diagram.md#许可)）
 
@@ -81,6 +81,15 @@ macOS + iTerm2 要先配一步才能点开，见 [历史 · clickable-paths「�
 改了注入文字后刷新 golden：`node plugins/devkit-readable/hooks/tests/codex-host.test.js --update-golden`，确认 diff 只含有意的改动再提交。
 
 ---
+
+## 2.2.0（2026-12-17）svg-diagram 图宽预算
+
+- spec 顶层新增 `max_width`（命令行 `--max-width` 优先）：超宽时整图按同一比例收紧间距与卡片宽、文字换行，显式写了的字段不动；另可手调 `col_gap` / `row_gap` / `col_min` / `gutter`，甘特图可用 `max_ticks` 减刻度。
+- 图例放不下时折行，不再撑宽整图。
+- stdout 第二行固定输出 `SIZE`：viewBox 宽、图内正文字号、网页可读上限（正文字号 × 57）；压不进时报 LINT 并给拆图建议。
+- 废弃的 `theme` 字段改为 stdout 一行 NOTE 后忽略。
+- 落在同一点的箭头沿边错开，Z 形边中段平移到平行通道；仍分不开的共线报新 LINT（同源扇出、同目标扇入不报）。
+- 缺省令牌 `tokens/default.json` 同步为 tech-doc 现代极简风格的现行配色。
 
 ## 2.0.0（2026-12-13）文档与图共用设计令牌
 
