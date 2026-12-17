@@ -25,6 +25,14 @@ def _unit_page(c, st, uid):
             f'- 负责人：{esc(o.get("owner")) or "—"}',
             f'- 交接档位：{esc(o.get("handoff_tier")) or "—"}',
             f'- 阻塞状态：{esc(s["state"])}', '']
+    if s['provisional']:
+        body += ['## 依据里的 AI 暂定拍板', '',
+                 '下列拍板还是 AI 暂定（全自动档由 AI 按强模型建议先落）：交接门禁在它们被负责人处置前不放行本单元。'
+                 '确认用 `dd confirm <ID> --decider <负责人>`；推翻用新拍板 `corrects` 它，或 move 已撤题。'
+                 '它们同时出现在下面的「依据」表里（状态为 AI 暂定）。', '']
+        body += table(['拍板', '建议来源', '置信度', '理由摘要'],
+                      [[c.link(r['id']), esc((r['advice'] or {}).get('source')), esc((r['advice'] or {}).get('confidence')),
+                        esc((r['advice'] or {}).get('rationale'))] for r in s['provisional']]) + ['']
     body += ['## 阻塞状态与卡点链', '']
     if s['blockers']:
         body += ['直接被卡，卡点：', ''] + table(['卡点', '类型', '状态', '待谁处理'],
@@ -61,8 +69,7 @@ def _unit_page(c, st, uid):
 def _unattached_page(c, g):
     u = board.unattached(c.space, g)
     body = ['返回 [单元总表](../units.md)' + ('、[看板](../board.html)' if c.has_board else '') + '。', '',
-            '不挂任何单元的对象。该补挂就补一条 `blocks`（卡住单元）或 `about`（只是关联）；确实不卡也不关联的，'
-            '留在这里即可（0.12.0 没有机器可读的「写明不卡」写法）。', '']
+            '不挂任何单元的对象。该补挂就补一条 `blocks`（卡住单元）或 `about`（只是关联）；确实不卡也不关联的，给事项或错位写 `unanchored_reason`（一句话理由）豁免 `BLOCKER_UNANCHORED`，也可留在这里。', '']
     for key, name in (('issues', '事项'), ('mismatches', '错位'), ('requests', '对外诉求'), ('assumptions', '关键假设')):
         rows = u[key]
         body += [f'## {name}（{len(rows)}）', '']

@@ -59,6 +59,15 @@ def reflist(*types):
     return ('reflist', tuple(PREFIX[t] for t in types))
 
 
+# 自主档位（08 §24 Q5-a）：space.json 的 autonomy；缺省按「引导」算，存量空间不受影响
+AUTONOMY_LEVELS = ['引导', '推进', '全自动']
+AUTONOMY_DEFAULT = '引导'
+AUTONOMY_FULL = '全自动'
+# 拍板的「AI 暂定」状态（08 §24 Q6-a）：只在全自动档写入；交接门禁不放行；负责人确认转已定、推翻走 corrects 或撤题
+PROVISIONAL = 'AI 暂定'
+# 拍板 advice 字段（强模型建议的出处）：三项都必填，状态为 AI 暂定时 advice 必填（08 §25）
+ADVICE_FIELDS = {'source': 'str', 'confidence': 'str', 'rationale': 'str'}
+
 STRENGTHS = ['事实', '假设', '判断']                     # 02:51
 MATURITY = ['已实现', '实现中', '书面约定', '蓝图', '明确不支持', '未表态']  # 01 §2.3 门禁表；书面约定见 05 §17
 # 门禁判「有条件」的成熟度：实现中，以及上游书面写明但实现未经源码或实测核实的书面约定（05 §17，用户 2026-12-14 拍板）
@@ -91,6 +100,8 @@ SPECIFIC = {
         'unit_order': 'strlist',
         # 改单元标题、rename-bodies 时一并改写链接的空间外目录（06 §3），相对空间根，可写 ..；不进引用图
         'link_roots': 'strlist',
+        # 自主档位（08 §24 Q5-a）：引导 / 推进 / 全自动；可缺省，缺省 = 引导
+        'autonomy': enum(*AUTONOMY_LEVELS),
     },
     'upstream': {
         'relation': enum('照单全收', '隔离层', '供需'), 'authority': 'dict',
@@ -121,10 +132,17 @@ SPECIFIC = {
         'grade': enum('拍板级', '默认项', '有意不定', '留给实施期'),
         'exit': enum('转拍板', '转关键假设', '转错位', '改设计', '写理由关闭'),
         'default_value': 'str', 'awaiting': 'str',
+        # 确实不卡任何单元的豁免理由（一句话）；写了就不报 BLOCKER_UNANCHORED（08 §24「漏挂卡点的豁免写法」）
+        'unanchored_reason': 'str',
     },
-    'decision': {'decider': 'str', 'content': 'str', 'delegate': 'dict', 'reopen_when': 'str'},
+    'decision': {
+        'decider': 'str', 'content': 'str', 'delegate': 'dict', 'reopen_when': 'str',
+        # 建议来源 {source, confidence, rationale}；状态为 AI 暂定时必填（08 §24 Q6-a），其余状态可留作留痕
+        'advice': 'dict',
+    },
     'assumption': {'condition': 'str', 'verify_by': 'str', 'blocking': 'bool'},
-    'mismatch': {'parties': 'dict', 'interim': 'str', 'owed': 'strlist'},
+    'mismatch': {'parties': 'dict', 'interim': 'str', 'owed': 'strlist',
+                 'unanchored_reason': 'str'},   # 同事项：确实不卡任何单元的豁免理由
     'request': {
         'target': 'str', 'sent': 'bool', 'reply': 'str',
         'outcome': enum('已采纳', '部分采纳', '保留分歧'), 'landed': 'bool',
@@ -204,13 +222,17 @@ MACHINES = {
         },
     },
     'decision': {  # 01:74，只列了取值，没有流转
-        'states': ['已定', '部分已定', '已下放', '已撤题', '被修正'],
-        'initial': ['已定', '部分已定', '已下放', '已撤题'],  # 推断：拍板记录建时即为结果
+        'states': ['已定', '部分已定', '已下放', '已撤题', '被修正', PROVISIONAL],
+        # 推断：拍板记录建时即为结果。AI 暂定是 08 §24 加的初始状态，只在 autonomy=全自动 时写入（ops.new 拦）
+        'initial': ['已定', '部分已定', '已下放', '已撤题', PROVISIONAL],
         'terminal': ['已撤题', '被修正'],                    # 推断
         'edges': {
             ('已定', '被修正'):     '01:74 被修正（起点未写，推断）',
             ('部分已定', '被修正'): '01:74 被修正（起点未写，推断）',
             ('已下放', '被修正'):   '01:74 被修正（起点未写，推断）',
+            (PROVISIONAL, '已定'):   '08 §24 Q6-a 负责人确认（经 dd confirm，decider 改为负责人）',
+            (PROVISIONAL, '被修正'): '08 §24 Q6-a 推翻：新拍板 corrects 它',
+            (PROVISIONAL, '已撤题'): '08 §24 Q6-a 推翻：撤题',
         },
     },
     'assumption': {  # 01:76

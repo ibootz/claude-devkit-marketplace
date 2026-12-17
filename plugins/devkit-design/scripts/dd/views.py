@@ -14,7 +14,7 @@ from datetime import timezone
 
 from . import analysis
 from .graph import _EPOCH as EPOCH, Graph, disposition, is_closed, sorted_objs, status
-from .schema import MACHINES, MATURITY, TYPE_LABEL
+from .schema import MACHINES, MATURITY, PROVISIONAL, TYPE_LABEL
 
 NOTICE = '本文件由脚本生成，勿手改；改数据后重新生成'  # 逐字固定，hook 与测试按原文匹配
 # 固定文件（相对 views/）。上游视图另按上游个数生成 upstream/<上游ID>.md，未挂上游的事实进 upstream/unattached.md。
@@ -202,13 +202,27 @@ def view_units(c):
 
 
 def view_decisions(c):
-    rows = []
+    rows, prov = [], []
+    deps = {x['id']: x['units'] for x in analysis.provisional_decisions(c.space, c.g)}
     for d in c.of_type('decision'):
         fixes = [e.dst for e in c.g.out_.get(d['id'], []) if e.rel == 'corrects']
         fixed_by = sorted(e.src for e in c.g.in_.get(d['id'], []) if e.rel == 'corrects')
+        if status(d) == PROVISIONAL:
+            a = d.get('advice') if isinstance(d.get('advice'), dict) else {}
+            prov.append([c.link(d['id']), esc(d.get('decider')), esc(a.get('source')), esc(a.get('confidence')),
+                         esc(a.get('rationale')), c.links(deps.get(d['id'], []))])
+            continue
         rows.append([c.link(d['id']), esc(status(d)), esc(d.get('decider')), c.links(fixes),
                      c.links(fixed_by), esc(d.get('delegate'))])
-    return page('拍板', table(['拍板', '状态', '拍板人', '修正了', '被谁修正', '下放'], rows))
+    head = ['拍板', '状态', '拍板人', '修正了', '被谁修正', '下放']
+    if not prov:
+        return page('拍板', table(head, rows))
+    body = [f'## AI 暂定拍板（{len(prov)}，待负责人确认或推翻）', '',
+            '全自动档下 AI 按强模型建议先落的拍板。交接门禁在它们被处置前不放行依赖它们的单元。'
+            '确认：`dd confirm <ID> --decider <负责人>`；推翻：新拍板 `corrects` 它，或 move 已撤题。', '']
+    body += table(['拍板', '暂记 decider', '建议来源', '置信度', '理由摘要', '依赖它的单元'], prov) + ['']
+    body += ['## 其他拍板', ''] + table(head, rows)
+    return page('拍板', body)
 
 
 def ledger_point_text(o):

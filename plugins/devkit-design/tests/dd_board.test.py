@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory() as T:
     code, j = cli_json('board', '--format', 'json', '--space', root)
     r = j['result']
     expect('board --format json 退出码 0，键齐全',
-           code == 0 and sorted(r) == ['blockers', 'edges', 'layers', 'legend', 'space', 'unattached', 'units'], (code, sorted(r)))
+           code == 0 and sorted(r) == ['blockers', 'edges', 'layers', 'legend', 'provisional', 'space', 'unattached', 'units'], (code, sorted(r)))
     un = {u['id']: u for u in r['units']}
     expect('单元节点数 = 单元数', len(un) == 9, len(un))
     expect('边：乙→甲、丙→乙、戊→丁（from 依赖 to）',

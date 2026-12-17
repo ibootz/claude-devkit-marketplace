@@ -8,8 +8,8 @@ from collections import deque
 from datetime import date, datetime, time, timedelta
 
 from .graph import DEAD, Graph, created_key, is_closed, is_dead, label, sorted_objs, status
-from .schema import TYPE_LABEL
-from .validate import DATE_RE, parse_dt
+from .schema import PROVISIONAL, TYPE_LABEL
+from .validate import DATE_RE, autonomy_of, parse_dt
 
 STALE_KINDS = [
     ('BASIS_OUTDATED', '依据过时'),
@@ -470,6 +470,31 @@ def leverage(space, g):
     return out
 
 
+# ---------- AI 暂定拍板（08 §24 Q6-a） ----------
+# 默认口径（08 §25）：AI 暂定拍板不改变任何阻塞判定——卡点解除只看卡点对象自己的状态（事项已处置等）；
+# 单元的依据里带着暂定拍板，用「暂定 N」标记与交接门禁兜底，不靠阻塞状态拦。
+
+def unit_provisional(space, g, uid):
+    """单元依据里的 AI 暂定拍板 ID：单元自己 decided_by 的，加 binds 它的契约 decided_by 的。"""
+    srcs = [uid] + [e.src for e in g.in_.get(uid, []) if e.rel == 'binds'
+                    and (_obj(space, e.src) or {}).get('type') == 'contract']
+    return sorted({e.dst for s in srcs for e in g.out_.get(s, []) if e.rel == 'decided_by'
+                   and status(_obj(space, e.dst) or {}) == PROVISIONAL})
+
+
+def provisional_decisions(space, g):
+    """全部 AI 暂定拍板（按 created 排序），带建议来源 advice、decider 与依赖它的单元 units。"""
+    deps = {}
+    for o in space.objects.values():
+        if o.get('type') == 'unit':
+            for d in unit_provisional(space, g, o['id']):
+                deps.setdefault(d, []).append(o['id'])
+    return [dict(_brief_obj(space, o['id']), decider=o.get('decider'), advice=o.get('advice'),
+                 units=sorted(deps.get(o['id'], [])))
+            for o in sorted_objs(space.objects.values())
+            if o.get('type') == 'decision' and status(o) == PROVISIONAL]
+
+
 BRIEF_UNIT_STATUS = ('探索中', '收敛中', '可交接')
 
 
@@ -502,6 +527,8 @@ def brief(space, now, days=7, recent=10):
     ck = clock(space, now, days)
     return {
         'now': ck['now'], 'days': days,
+        'autonomy': autonomy_of(space),
+        'provisional_decisions': provisional_decisions(space, g),
         'clock': {'expired': ck['expired'], 'due_soon': ck['due_soon']},
         'invalid_assumptions': invalid_assumptions(space, st),
         'zero_block_units': zero_block_units(space, g),

@@ -98,6 +98,8 @@ def unit_summary(space, g, st, uid):
     key = lambda i: (analysis.created_key(space.objects[i]))
     s = st[uid]
     return {
+        # 依据里的 AI 暂定拍板（单元 decided_by 加约束它的契约 decided_by），08 §24 Q6-a；节点上的「暂定 N」取它的长度
+        'provisional': [entry(space, i, advice=space.objects[i].get('advice')) for i in analysis.unit_provisional(space, g, uid)],
         'basis': [entry(space, i, rel=basis[i]) for i in sorted(basis, key=key)],
         'pointing': [entry(space, i, rel=REL_BLOCK if pointing[i] == 'blocks' else REL_ABOUT,
                            open=pointing[i] == 'blocks' and not is_closed(space.objects[i]))
@@ -185,7 +187,10 @@ def build(space, g=None):
     legend = [{'color': k, 'label': v[0], 'count': sum(1 for n in nodes if n['color'] == k)}
               for k, v in COLORS.items()]
     sp = space.space_obj or {}
-    return {'space': {'id': sp.get('id'), 'title': sp.get('title')}, 'units': nodes,
+    prov = [dict(entry(space, x['id'], advice=x['advice'], decider=x['decider']), units=x['units'])
+            for x in analysis.provisional_decisions(space, g)]
+    return {'space': {'id': sp.get('id'), 'title': sp.get('title'), 'autonomy': analysis.autonomy_of(space)},
+            'units': nodes, 'provisional': prov,
             'edges': [{'from': u, 'to': d} for u in ids for d in deps[u]],
             'layers': [layers[k] for k in sorted(layers)], 'blockers': blockers, 'legend': legend,
             'unattached': unattached(space, g)}
@@ -232,6 +237,7 @@ function show(id){var u=U[id];if(!u)return;var b=document.getElementById('detail
  if(u.via.length)sec(b,'间接卡点链',u.via,function(li,v){li.appendChild(el('span',v.path.map(function(i){return U[i]?lab(U[i]):i;}).join(' → ')+' ｜卡点：'));
   v.blockers.forEach(function(o,i){if(i)li.appendChild(el('span','、'));li.appendChild(ref(o));});});
  if(u.waiting_on.length)sec(b,'等待上游单元',u.waiting_on,uref);
+ if(u.provisional.length)sec(b,'依据里的 AI 暂定拍板（交接门禁不放行）',u.provisional,line);
  sec(b,'依据的事实、拍板、假设',u.basis,line);
  sec(b,'指向它的事项、错位、诉求、假设',u.pointing,line);
  sec(b,'吸收进它的过程记录',u.records,line);
@@ -289,6 +295,12 @@ def _svg(data):
                        f'<rect x="{x + NW + 4}" y="{y + NH // 2 - 9}" width="36" height="18" rx="4" '
                        f'fill="#fff" stroke="{stroke}" stroke-width="1.5"/>'
                        f'<text x="{x + NW + 22}" y="{y + NH // 2 + 4}" font-size="11" text-anchor="middle">卡{len(n["blockers"])}</text></g>')
+        if n['provisional']:
+            names = '；'.join(f'{b["title"]}({b["id"]})' for b in n['provisional'])
+            out.append(f'<g><title>{_e("依据里的 AI 暂定拍板：" + names)}</title>'
+                       f'<rect x="{x + NW - 52}" y="{y - 9}" width="56" height="18" rx="4" '
+                       f'fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>'
+                       f'<text x="{x + NW - 24}" y="{y + 4}" font-size="11" text-anchor="middle" fill="#5b21b6">暂定 {len(n["provisional"])}</text></g>')
         out.append('</g>')
     out.append('</svg>')
     return ''.join(out)
@@ -310,6 +322,22 @@ def _table(data):
     return ''.join(rows)
 
 
+def _prov_table(data):
+    if not data['provisional']:
+        return ''
+    byid = {n['id']: n for n in data['units']}
+    unit = lambda i: f'<span class="u" data-u="{_e(i)}">{_e(byid[i]["title"] if i in byid else "")}({_e(i)})</span>'
+    rows = ['<h2>AI 暂定拍板（待负责人确认或推翻）</h2>',
+            '<table><tr><th>拍板</th><th>建议来源</th><th>置信度</th><th>依赖它的单元</th></tr>']
+    for b in data['provisional']:
+        a = b['advice'] or {}
+        rows.append(f'<tr><td><a href="{_e("../" + b["path"])}">{_e(b["title"])}({_e(b["id"])})</a></td>'
+                    f'<td>{_e(a.get("source"))}</td><td>{_e(a.get("confidence"))}</td>'
+                    f'<td>{"".join(unit(i) for i in b["units"]) or "（无）"}</td></tr>')
+    rows.append('</table>')
+    return ''.join(rows)
+
+
 def render_html(space, data=None):
     data = data or build(space)
     sp = data['space']
@@ -327,5 +355,5 @@ def render_html(space, data=None):
         '<a href="README.md">返回视图索引</a></p>',
         '<div class="cols"><div class="left"><h2>单元依赖图</h2>', f'<div class="legend">{legend}</div>',
         f'<div class="graph">{_svg(data)}</div>', '<div id="detail"><span class="tag">点上方单元节点，或右侧表里的单元，展开汇总。</span></div></div>',
-        f'<div class="right"><h2>卡点表（按卡住单元数降序）</h2>{_table(data)}</div></div>',
+        f'<div class="right"><h2>卡点表（按卡住单元数降序）</h2>{_table(data)}{_prov_table(data)}</div></div>',
         f'<script id="board-data" type="application/json">{blob}</script>', f'<script>{JS}</script>', '</body></html>', ''])

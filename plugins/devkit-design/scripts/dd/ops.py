@@ -9,9 +9,9 @@ from datetime import datetime
 
 from . import ids as idsmod
 from . import naming, rename, store
-from .schema import (MACHINES, READONLY_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC, TYPE_LABEL,
-                     TYPES, field_spec)
-from .validate import check_transition, problem, rel_allowed, rel_rule_text, validate_data
+from .schema import (AUTONOMY_FULL, MACHINES, PROVISIONAL, READONLY_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
+                     TYPE_LABEL, TYPES, field_spec)
+from .validate import autonomy_of, check_transition, problem, rel_allowed, rel_rule_text, validate_data
 
 
 class DDError(Exception):
@@ -209,6 +209,10 @@ def new(space, type_, title, owner, status=None, pairs=None, rng=None, now=None)
         if status not in m['initial']:
             raise DDError([problem('STATUS_INITIAL', type_,
                                    f'{TYPE_LABEL[type_]}新建时状态只能是 {" / ".join(m["initial"])}，收到 {status}')])
+        if status == PROVISIONAL and autonomy_of(space) != AUTONOMY_FULL:
+            raise DDError([problem('PROVISIONAL_NOT_ALLOWED', type_,
+                                   f'AI 暂定 只能在空间档位为全自动时写入，当前是「{autonomy_of(space)}」；'
+                                   f'要全自动先 dd set <空间ID> autonomy={AUTONOMY_FULL}，否则按引导、推进档把建议交负责人拍板（08 §24 Q6-a）')])
         obj['status'] = status
     elif status is not None:
         raise DDError([problem('STATUS_FORBIDDEN', type_, f'{TYPE_LABEL[type_]}没有状态机，不能带 --status')])
@@ -334,6 +338,32 @@ def move(space, oid, to, note=None, by=None, pairs=None, now=None):
     obj['updated'] = now
     _commit(space, [obj])
     _note(synced)
+    return obj
+
+
+# ---------- confirm ----------
+
+def confirm(space, did, decider, note=None, now=None):
+    """负责人确认一条 AI 暂定拍板：转已定，decider 改为给定的负责人，history 的 by 记负责人（08 §24 Q6-a）。
+    advice 留在对象上作留痕。推翻不走本命令：新拍板 corrects 它再 move 被修正，或 move 已撤题。"""
+    obj = _get(space, did)
+    if obj.get('type') != 'decision':
+        raise DDError([problem('CONFIRM_TYPE', did, f'{did} 是{TYPE_LABEL.get(obj.get("type"), obj.get("type"))}；confirm 只用于拍板')])
+    if obj.get('status') != PROVISIONAL:
+        raise DDError([problem('CONFIRM_STATE', did, f'{did} 的状态是「{obj.get("status")}」，不是 {PROVISIONAL}，无需确认')])
+    if not isinstance(decider, str) or not decider.strip():
+        raise DDError([problem('USAGE', did, 'confirm 要用 --decider 给出确认的负责人')])
+    errs = check_transition(space, obj, '已定', note, via_confirm=True)
+    if errs:
+        raise DDError(errs, '确认被拒绝，未改动任何文件。')
+    now = now or store.now_iso()
+    old = obj.get('decider')
+    obj['decider'] = decider.strip()
+    text = (note or '').strip() or f'负责人确认{"（原 decider：" + old + "）" if old else ""}'
+    obj.setdefault('history', []).append({'at': now, 'from': PROVISIONAL, 'to': '已定', 'by': decider.strip(), 'note': text})
+    obj['status'] = '已定'
+    obj['updated'] = now
+    _commit(space, [obj])
     return obj
 
 

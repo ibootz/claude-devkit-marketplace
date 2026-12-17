@@ -13,7 +13,7 @@ import re
 
 from . import body as bodymod
 from . import ops, store
-from .analysis import AnalysisError, deadline_dt, stale
+from .analysis import AnalysisError, deadline_dt, stale, unit_provisional
 from .graph import Graph, is_closed, is_dead, label, sorted_objs, status
 from .schema import (CONDITION_ITEM_FIELDS as CONDITION_SPEC, JUDGMENT_RESULTS, MATURITY, PENDING_MATURITY,
                      SCHEMA_VERSION, TYPE_LABEL)
@@ -347,6 +347,13 @@ def gate(space, uid, now, graph=None, package=None):
     extra.append({'key': 'depends_on', 'title': '依赖的单元已可交接、已交接，或同包交出', 'result': FAIL if unmet else OK,
                   'reasons': [f'依赖的单元 {label(space.objects[d])} 处于「{status(space.objects[d])}」，'
                               '既没到可交接、已交接，也不在同一交接包里' for d in unmet]})
+
+    prov = unit_provisional(space, g, uid)
+    extra.append({'key': 'provisional', 'title': '依据里没有 AI 暂定拍板（单元与约束它的契约的 decided_by）',
+                  'result': FAIL if prov else OK,
+                  'reasons': [f'依据里的拍板 {label(space.objects[d])} 还是 AI 暂定，交接前要负责人处置：'
+                              f'确认用 dd confirm {d} --decider <负责人>；推翻用新拍板 corrects 它，或 move 已撤题（08 §24 Q6-a）'
+                              for d in prov]})
 
     mech_failed = any(c['result'] == FAIL for c in conds if c['no'] not in (2, 4)) or any(x['result'] == FAIL for x in extra)
     human_failed = any(c['result'] == FAIL for c in conds if c['no'] in (2, 4))

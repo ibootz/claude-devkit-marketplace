@@ -53,12 +53,13 @@ def build_parser():
     p.add_argument('--title', required=True, help='一句话标题')
     p.add_argument('--owner', required=True, help='负责人')
     p.add_argument('--kind', required=True, help='空间类型：方案交接 / 调研预演 / 讨论对齐')
-    p.add_argument('--set', action='append', metavar='字段=值', help='其余字段：goal、answer_user、budget、terms')
+    p.add_argument('--set', action='append', metavar='字段=值', help='其余字段：goal、answer_user、budget、terms、autonomy（引导 / 推进 / 全自动，缺省引导）')
 
     p = sub.add_parser('new', parents=[common], help='新建一个对象',
                        description=f'新建对象并分配 ID（前缀-4 位随机，撞号重抽）。类型：{TYPES_LINE}。\n'
                                    '有状态机的类型不给 --status 时取初始状态；事项按 grade 推出'
                                    '（无 grade→新事项，拍板级→待答，其余→已登记）；拍板必须给 --status。\n'
+                                   'AI 暂定只在空间 autonomy=全自动 时能写（--set advice=\'{"source":…,"confidence":…,"rationale":…}\' 必填），否则 PROVISIONAL_NOT_ALLOWED。\n'
                                    'unit 的 body 自动设为 design/<ID>-<标题>.md，record 的 body 自动设为 '
                                    'records/<日期>-<ID>-<标题>.md（标题按 06 §2 清洗：冒号删去，空白与 / \\ * ? " < > | # [ ] ( ) ` 换成 -，'
                                    '最长 40 字）；正文文件由你另写。',
@@ -94,6 +95,18 @@ def build_parser():
     p.add_argument('--note', help='理由；作废、退回收敛中必填')
     p.add_argument('--by', help='谁改的，缺省取对象的 owner')
     p.add_argument('--set', action='append', metavar='字段=值', help='随本次流转一起改的属性')
+
+    p = sub.add_parser('confirm', parents=[common], help='负责人确认一条 AI 暂定拍板：转已定，decider 改为负责人',
+                       description='把 AI 暂定 的拍板转为已定，并把 decider 改成 --decider 给定的负责人，history 的 by 记该负责人；'
+                                   'advice（建议来源、置信度、理由）留在对象上作留痕。\n'
+                                   '只用于状态为 AI 暂定 的拍板，否则拒绝（CONFIRM_STATE / CONFIRM_TYPE）。move 不能做这一步（GUARD_CONFIRM）。\n'
+                                   '推翻不走本命令：新建一条拍板并 link <新> corrects <暂定>，再 move <暂定> 被修正；或 move <暂定> 已撤题。\n'
+                                   'AI 暂定 只在空间 autonomy=全自动 时能 new 出来（PROVISIONAL_NOT_ALLOWED）；档位改回别的档后已有的保留，'
+                                   'check 给 PROVISIONAL_PENDING_CONFIRM 警告，交接门禁在它被处置前不放行依赖它的单元。',
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('id', help='AI 暂定拍板的 ID')
+    p.add_argument('--decider', required=True, help='确认的负责人，写进 decider 与 history.by')
+    p.add_argument('--note', help='确认说明，缺省「负责人确认」')
 
     rels = '、'.join(RELS)
     p = sub.add_parser('link', parents=[common], help='加一条引用 <ID> <rel> <目标ID>',
@@ -443,6 +456,9 @@ def run(args):
         obj = ops.move(sp, args.id, args.to, args.note, args.by, args.set)
         h = obj['history'][-1]
         return {'object': obj}, [], f'已流转：{obj["id"]} {h["from"]} → {h["to"]}'
+    if c == 'confirm':
+        obj = ops.confirm(sp, args.id, args.decider, args.note)
+        return {'object': obj}, [], f'已确认：{obj["id"]} AI 暂定 → 已定，decider={obj["decider"]}'
     if c == 'link':
         obj = ops.link(sp, args.id, args.rel, args.to, args.note)
         return {'object': obj}, [], f'已引用：{args.id} {args.rel} → {args.to}'

@@ -16,7 +16,7 @@ from datetime import date, datetime
 from . import body as bodymod
 from . import ids as idsmod
 from . import naming
-from .schema import (BODY_DIR, ID_ALPHABET, CLOCK_FIELDS, CONDITION_ITEM_FIELDS, COMMON_FIELDS, COMMON_REQUIRED, HISTORY_ITEM_FIELDS,
+from .schema import (ADVICE_FIELDS, AUTONOMY_DEFAULT, AUTONOMY_FULL, BODY_DIR, ID_ALPHABET, PROVISIONAL, CLOCK_FIELDS, CONDITION_ITEM_FIELDS, COMMON_FIELDS, COMMON_REQUIRED, HISTORY_ITEM_FIELDS,
                      JUDGMENT_ITEM_FIELDS, JUDGMENT_KEYS, MACHINES, PREFIX, REF_ITEM_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
                      SPECIFIC_REQUIRED, TYPE_LABEL, TYPES, TYPE_OF_PREFIX, field_spec)
 
@@ -28,6 +28,13 @@ NOTE_REQUIRED = {
 
 BASIS_TYPES = {'fact', 'decision', 'record'}  # 02:50
 DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def autonomy_of(space):
+    """空间当前自主档位；space.json 没写或写坏了按缺省「引导」算（08 §24 Q5-a）。"""
+    from .schema import AUTONOMY_LEVELS
+    v = (space.space_obj or {}).get('autonomy')
+    return v if v in AUTONOMY_LEVELS else AUTONOMY_DEFAULT
 
 
 def problem(code, where, message):
@@ -212,6 +219,8 @@ def validate_object(obj, known, root=None):
     if t == 'space':
         errs += _validate_unit_order(obj, oid, known)
         errs += _validate_link_roots(obj, oid)
+    if t == 'decision':
+        errs += _validate_advice(obj, oid)
     if t == 'unit':
         errs += _validate_conditions(obj, oid, known)
         errs += _validate_judgments(obj, oid)
@@ -236,6 +245,27 @@ def _validate_clock(obj, oid):
             errs.append(problem('FIELD_TYPE', oid, f'clock.{k}={v!r} 不合格，应为{why}'))
     if not ('deadline' in c or 'trigger' in c):
         errs.append(problem('FIELD_MISSING', oid, 'clock 至少要有 deadline（最晚时点）或 trigger（触发信号）之一'))
+    return errs
+
+
+def _validate_advice(obj, oid):
+    """拍板 advice：{source, confidence, rationale}，三项必填非空字符串（08 §24 Q6-a：建议来源、置信度、理由摘要）。"""
+    if 'advice' not in obj or not isinstance(obj['advice'], dict):
+        return []  # 缺字段由状态不变式管，类型不对由通用类型检查管
+    a = obj['advice']
+    shape = '{"source": "模型或工具名", "confidence": "置信度", "rationale": "理由摘要"}'
+    errs = []
+    extra = sorted(set(a) - set(ADVICE_FIELDS))
+    missing = [k for k in ADVICE_FIELDS if k not in a]
+    if extra:
+        errs.append(problem('FIELD_UNKNOWN', oid, f'advice 没有字段 {", ".join(extra)}；只允许 source / confidence / rationale：{shape}'))
+    if missing:
+        errs.append(problem('FIELD_MISSING', oid, f'advice 缺 {", ".join(missing)}；三项都必填：{shape}'))
+    for k, spec in ADVICE_FIELDS.items():
+        if k in a:
+            why = _type_ok(spec, a[k])
+            if why:
+                errs.append(problem('FIELD_TYPE', oid, f'advice.{k}={a[k]!r} 不合格，应为{why}'))
     return errs
 
 
@@ -489,6 +519,8 @@ def _invariants(objects):
             if st == '已登记' and g == '有意不定' and 'awaiting' not in o:
                 E('INVARIANT', '有意不定要写 awaiting（等的信号；02:68 列了该字段，必填为本工具自定）')
         elif t == 'decision':
+            if st == PROVISIONAL and 'advice' not in o:
+                E('FIELD_MISSING', '拍板 AI 暂定 必须写 advice（建议来源 source、置信度 confidence、理由摘要 rationale，08 §24 Q6-a）')
             if st == '已下放' and 'delegate' not in o:
                 E('INVARIANT', '拍板 已下放 必须写 delegate（给谁、范围、时点，01:74）')
             if st == '被修正' and not any(rel == 'corrects' for rel, _ in incoming.get(oid, [])):
@@ -647,18 +679,27 @@ def validate_prose(space):
         t = o.get('type')
         pending = (t == 'issue' and o.get('grade') == '拍板级' and o.get('status') == '待答') \
             or (t == 'mismatch' and o.get('owed') != [])
-        if pending and oid not in anchored:
+        reason = o.get('unanchored_reason')
+        if pending and oid not in anchored and not (isinstance(reason, str) and reason.strip()):
             what = '待答的拍板级事项' if t == 'issue' else '未处置的错位'
             warns.append(problem('BLOCKER_UNANCHORED', oid,
                                  f'{what}没有 blocks 任何单元：卡哪个单元就 link {oid} blocks <单元ID>；'
-                                 '确实不卡的暂无豁免写法，警告会保留（07 §21 Q1-a，实现回填）'))
+                                 f'确实不卡任何单元的，set {oid} unanchored_reason="<一句话理由>" 豁免（07 §21 Q1-a、08 §24）'))
+    if autonomy_of(space) != AUTONOMY_FULL:
+        for oid, o in sorted(space.objects.items()):
+            if o.get('type') == 'decision' and o.get('status') == PROVISIONAL:
+                warns.append(problem('PROVISIONAL_PENDING_CONFIRM', oid,
+                                     f'空间档位已不是全自动（{autonomy_of(space)}），这条 AI 暂定拍板仍待负责人处置：'
+                                     f'确认用 dd confirm {oid} --decider <负责人>；推翻用新拍板 corrects 它、或 move 已撤题。'
+                                     '交接门禁在它被处置前不放行依赖它的单元（08 §24 Q6-a）'))
     return errs, warns
 
 
 # ---------- move 的流转判定 ----------
 
-def check_transition(space, obj, to, note):
-    """只判「这一步流转」本身；目标状态的不变式由写后 validate_data 判。"""
+def check_transition(space, obj, to, note, via_confirm=False):
+    """只判「这一步流转」本身；目标状态的不变式由写后 validate_data 判。
+    via_confirm：只有 ops.confirm 传 True；AI 暂定 → 已定 必须经 dd confirm（要同时把 decider 改成负责人）。"""
     t, oid, frm = obj['type'], obj['id'], obj.get('status')
     m = MACHINES.get(t)
     if m is None:
@@ -673,6 +714,8 @@ def check_transition(space, obj, to, note):
         return [problem('TRANSITION_UNDEFINED', oid,
                         f'{frm} → {to} 规格未定义，按保守原则拒绝；{hint}')]
     errs = []
+    if t == 'decision' and (frm, to) == (PROVISIONAL, '已定') and not via_confirm:
+        errs.append(problem('GUARD_CONFIRM', oid, f'AI 暂定 → 已定 要由负责人确认，用 dd confirm {oid} --decider <负责人>（同时把 decider 改为负责人），不用 move'))
     if _note_required(t, frm, to) and not (note and note.strip()):
         errs.append(problem('GUARD_NOTE', oid, f'{frm} → {to} 必须用 --note 写理由'))
     if t == 'issue' and (frm, to) == ('已登记', '待答') and obj.get('grade') == '留给实施期':

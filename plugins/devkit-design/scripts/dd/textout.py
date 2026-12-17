@@ -87,8 +87,11 @@ def clock(r):
 
 
 def brief(r):
-    lines = [f'冷启动摘要（基准时刻 {r["now"]}）', '']
+    lines = [f'冷启动摘要（基准时刻 {r["now"]}）', f'自主档位：{r["autonomy"]}', '']
     lines += _clock_rows('已到期', r['clock']['expired']) + _clock_rows(f'{r["days"]} 天内到期', r['clock']['due_soon'])
+    lines.append(f'AI 暂定拍板（{len(r["provisional_decisions"])}，待负责人确认或推翻；交接门禁不放行依赖它们的单元）')
+    lines += [f'  {_lab(x)}{_st(x)}  来源：{(x["advice"] or {}).get("source")}，置信度：{(x["advice"] or {}).get("confidence")}'
+              f'  依赖它的单元：{"、".join(x["units"]) or "（无）"}' for x in r['provisional_decisions']]
     lines.append(f'失效假设（{len(r["invalid_assumptions"])}）')
     lines += [f'  {_lab(x)}{_st(x)}  仍被依赖：{"、".join(x["dependents"])}' for x in r['invalid_assumptions']]
     lines.append(f'零阻塞单元（{len(r["zero_block_units"])}，只含可推进的）')
