@@ -262,19 +262,34 @@ with tempfile.TemporaryDirectory() as T:
     expect('health 结果里没有 budget 键', code == 0 and 'budget' not in j.get('result', {}), j)
     code, out = cli('--space', root, 'health')
     expect('health 文字输出不含旧值与「投入上限」', '旧上限' not in out and '投入上限' not in out, out)
+    def tree_text(top):
+        text = ''
+        for d, _, fs in os.walk(top):
+            for fn in fs:
+                with open(os.path.join(d, fn), encoding='utf-8', errors='replace') as f:
+                    text += f.read()
+        return text
+
+    def leaks(text):
+        return [k for k in ('旧上限', 'budget', '投入上限') if k in text]
+
     cli('--space', root, 'render')
-    with open(os.path.join(root, 'views', 'README.md'), encoding='utf-8') as f:
-        readme = f.read()
-    expect('views/README.md 不含旧值与「投入上限」', '旧上限' not in readme and '投入上限' not in readme, readme[:400])
+    views_text = tree_text(os.path.join(root, 'views'))
+    expect('views/ 全部文件（含 board.html、units/）不含旧值、budget 与「投入上限」', views_text and not leaks(views_text),
+           leaks(views_text))
+    for args in (('brief',), ('board', '--format', 'json')):
+        code, out = cli('--space', root, *args, '--json') if args == ('brief',) else cli('--space', root, *args)
+        expect(f'{" ".join(args)} 输出不含旧值与 budget', code == 0 and not leaks(out), leaks(out))
+    pack = os.path.join(T, 'pack')
+    code, j = cli_json('--space', root, 'doc-pack', pack)
+    pack_text = tree_text(pack)
+    expect('doc-pack 素材包（含 objects.json）不含旧值、budget 与「投入上限」', code == 0 and pack_text and not leaks(pack_text),
+           (code, leaks(pack_text), j if code else ''))
     out_dir = os.path.join(T, 'exp')
     code, j = cli_json('--space', root, 'export', out_dir)
-    exported = ''
-    for d, _, fs in os.walk(out_dir):
-        for fn in fs:
-            with open(os.path.join(d, fn), encoding='utf-8') as f:
-                exported += f.read()
-    expect('export 成功，导出的全部 md 不含旧值、budget 与「投入上限」',
-           code == 0 and exported and not any(s in exported for s in ('旧上限', 'budget', '投入上限')), j)
+    exported = tree_text(out_dir)
+    expect('export 成功，导出的全部 md 不含旧值、budget 与「投入上限」', code == 0 and exported and not leaks(exported),
+           (leaks(exported), j))
     code, j = cli_json('--space', root, 'set', sp['id'], '--unset', 'budget')
     with open(sp_file, encoding='utf-8') as f:
         after = json.load(f)
