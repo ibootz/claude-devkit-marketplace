@@ -8,7 +8,7 @@
 // `[node .../stop-audit.js]: <reason>`。
 //
 // 【它做什么】
-// 1. stop_hook_active=true（本轮已打回过一次）或 DEVKIT_STOP_AUDIT=off → 直接放行，不调模型。
+// 1. DEVKIT_STOP_AUDIT=off → 直接放行。stop_hook_active=true（本轮已打回过）→ 不调模型，只跑 3g 的标记核对。
 // 2. 从 transcript_path 取本轮的用户提问（截 1500 字）与工具调用摘录（每条截 300 字，总量上限
 //    CONTEXT_BUDGET，超出时保留最近的），4.19.0 起再带前 3 轮问答（用户提问截 600 字、助手最后
 //    一段文字截 800 字，合计 6000 字，标明不在审查范围），连同 last_assistant_message 拼成与离线评测
@@ -42,6 +42,9 @@
 //    文档、本轮发出的消息里的裸值（裸 id、裸枚举值、裸代号、裸 commit hash、只给百分比的比率、相对时间等）。
 //    文档正文与消息命令原文由 bare-values.js 取出，只填进这一路提示词的 $TURN_OUTPUTS，其余四路共用的
 //    判定输入形态不变。DEVKIT_BARE_VALUE_AUDIT=off 关这一路。
+// 3g. 5.2.0 起再加一路不经模型的「没查清标记」核对（hedge-markers.js）：回复里出现「未复核 / 没核实 / 推断」
+//    这类闭集标记、又没走【查不了】【续查中】出口时直接打回。它在 stop_hook_active=true（打回后的重写）时
+//    也跑，同一轮最多打回 hedgeMarkers.MAX_BLOCKS 次。DEVKIT_HEDGE_AUDIT=off 关这一路。
 // 4. ok=false 时 stdout 输出 {"decision":"block","reason":...}，harness 把 reason 交回主模型、
 //    本轮继续；其余一切情形（判定满足、超时、claude 找不到、输出解析失败）放行。
 //
@@ -65,6 +68,7 @@ const { spawnSync, spawn } = require('child_process')
 const { wikiReason, turnWrites } = require('./wiki-check')
 const { termLinksReason } = require('./term-links')
 const { turnOutputs, turnOutputsText } = require('./bare-values')
+const hedgeMarkers = require('./hedge-markers')
 
 const MODEL = 'claude-sonnet-5-5'
 // 4.19.0 用户拍板（2026-11-22「整体调大到90秒」）：单路等待 90 秒。4.20.0 起同步只走订阅、没有回落，
@@ -520,10 +524,11 @@ function judgeAsync(claudeBin, input, route = { settings: null, timeout: CHILD_T
 }
 
 // 5.1.0 用户要求（2026-12-12）：回复里出现「未核实 / 推测 / 猜测」这类没查清的标记时必须去查，
-// 为时效先交阶段结论时同轮派子代理续查。判据要读语义（引用、讨论规则本身、建议里的「可能」都不算），
-// 按 hook-restraint 不做正则硬拦：这里只把带标记的句子机械挑出来，交给出处那路逐句判，防判定模型漏看。
+// 为时效先交阶段结论时同轮派子代理续查。这里把带标记的句子机械挑出来，交给出处那路逐句判，防判定模型漏看。
 // 挑之前剥掉代码块、行内代码、引号内的引文与 > 引用行，减少把引用当结论的噪音。
-const HEDGE_RE = /未核实|未确认|还未确认|没确认|没有确认|待核实|待确认|未复核|未验证|没验证|没有验证|尚未验证|推断|推测|猜测|估计|应该是|大概|可能是|不确定/
+// 5.2.0 起「未复核 / 没核实 / 推断」这类闭集标记改由 hedge-markers.js 脚本直接判、直接打回，
+// 这里只剩误伤多、要读语义的软词。
+const HEDGE_RE = /待确认|估计|应该是|大概(?!率)|可能是|疑似|似乎|看起来像/
 const HEDGE_MAX = 30
 const HEDGE_CUT = 200
 function hedgeSentences(text) {
@@ -554,20 +559,40 @@ async function runAudits(claudeBin, hookInput, contextLines, env, extras = {}) {
   return audits.map((a, i) => ({ kind: a.kind, verdict: verdicts[i] }))
 }
 
+function hedgeAuditEnabled(env) {
+  const flag = String(env.DEVKIT_HEDGE_AUDIT || '').toLowerCase()
+  return !(flag === 'off' || flag === '0' || flag === 'false')
+}
+
+// 没查清标记的机械核对：返回打回文案，不打回时返回空串。熔断：本轮已被它打回 MAX_BLOCKS 次就放行。
+function hedgeReason(hookInput, raw, env) {
+  if (!hedgeAuditEnabled(env)) return ''
+  const st = raw ? hedgeMarkers.turnState(raw) : { hasAgent: false, blocks: 0 }
+  if (st.blocks >= hedgeMarkers.MAX_BLOCKS) return ''
+  return hedgeMarkers.markerReason(hedgeMarkers.scanMarkers(hookInput.last_assistant_message, { hasAgent: st.hasAgent }))
+}
+
 async function main() {
   if (process.env.DEVKIT_STOP_AUDIT === 'off' || process.env.DEVKIT_STOP_AUDIT_CHILD === '1') return
   let hookInput
   try { hookInput = JSON.parse(fs.readFileSync(0, 'utf8')) } catch { return }
-  if (hookInput.stop_hook_active || !hookInput.last_assistant_message) return
+  if (!hookInput.last_assistant_message) return
 
   let contextLines = []
   let raw = ''
   try {
     if (hookInput.transcript_path) {
       raw = readTail(hookInput.transcript_path)
-      contextLines = buildContextLines(raw)
+      if (!hookInput.stop_hook_active) contextLines = buildContextLines(raw)
     }
   } catch { /* 读不到 transcript 就只审最后一条回复，词条只核回复里链到的 */ }
+  let hedge = ''
+  try { hedge = hedgeReason(hookInput, raw, process.env) } catch { /* 失灵就不核 */ }
+  // 打回后的重写：模型几路与其余机械核对不再跑，只再核一次没查清标记
+  if (hookInput.stop_hook_active) {
+    if (hedge) fs.writeSync(1, JSON.stringify({ decision: 'block', reason: hedge }))
+    return
+  }
   let wiki = ''
   try { if (wikiAuditEnabled(process.env)) wiki = wikiReason(raw, userPromptText, hookInput.last_assistant_message) } catch { /* 词条核对失灵就不核 */ }
   let terms = ''
@@ -587,7 +612,7 @@ async function main() {
   const claudeBin = resolveClaude()
   const t0 = Date.now()
   const judged = claudeBin ? mergeReasons(await runAudits(claudeBin, hookInput, contextLines, process.env, { turnOutputs: outputs })) : ''
-  const reason = [judged, terms, wiki].filter(Boolean).join('\n\n')
+  const reason = [hedge, judged, terms, wiki].filter(Boolean).join('\n\n')
   // 整次审查一行（kind=run，stage=sync）：总耗时、是否打回，供 scripts/stop-audit-stats.py 统计
   if (claudeBin) logFailure('run', {}, Date.now() - t0, { stage: 'sync', blocked: !!reason })
   if (!reason) return
@@ -599,4 +624,4 @@ if (require.main === module) {
   main().catch(() => { /* fail-open */ }).finally(() => process.exit(0))
 }
 
-module.exports = { hedgeSentences, bareValueAuditEnabled, relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }
+module.exports = { hedgeReason, hedgeAuditEnabled, hedgeSentences, bareValueAuditEnabled, relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }

@@ -88,6 +88,8 @@ const base = { hook_event_name: 'Stop', stop_hook_active: false, last_assistant_
 {
   const r = run({ ...base, stop_hook_active: true }, { STUB_MODE: 'block' })
   check('stop_hook_active=true → 不调模型直接放行', r.stdout === '' && !r.called)
+  const r2 = run({ ...base, stop_hook_active: true, last_assistant_message: '重写后：这个默认值我没核实。' }, { STUB_MODE: 'pass' })
+  check('stop_hook_active=true 仍核没查清标记、不调模型', r2.stdout.includes('回合末标记核对') && !r2.called, r2.stdout)
 }
 {
   const r = run(base, { STUB_MODE: 'block', DEVKIT_STOP_AUDIT: 'off' })
@@ -226,9 +228,10 @@ const said = (text) => ({ type: 'assistant', message: { role: 'assistant', conte
 // ---- 5.1.0 没查清标记的句子预扫（只挑句子交给出处那路，不直接打回）----
 {
   const { hedgeSentences, buildJudgeInput, loadAudits } = require(HOOK)
-  const h = hedgeSentences('根因找到了。\n- 超时阈值我没去看，推测默认 600 秒不够用。\n是否已部署到 tf 还未确认')
-  check('预扫：挑出「推测」「还未确认」两句，不挑无标记句', h.includes('推测默认 600 秒') && h.includes('还未确认') && !h.includes('根因找到了'), h)
-  const q = hedgeSentences('规则会审「推测」「未核实」这类词。\n```\nconst s = "推测"\n```\n用 `猜测` 举例。\n> 原话：这个应该是 bug')
+  const h = hedgeSentences('根因找到了。\n- 超时阈值我没去看，应该是默认 600 秒不够用。\n是否已部署到 tf 待确认')
+  check('预扫：挑出「应该是」「待确认」两句，不挑无标记句', h.includes('应该是默认 600 秒') && h.includes('待确认') && !h.includes('根因找到了'), h)
+  check('预扫：5.2.0 起闭集标记归脚本核对，「推测」不再进模型那路', hedgeSentences('推测是缓存没清') === '（脚本没挑出带标记的句子）')
+  const q = hedgeSentences('规则会审「应该是」「可能是」这类词。\n```\nconst s = "应该是"\n```\n用 `估计` 举例。\n> 原话：这个应该是 bug')
   check('预扫：引号引文、代码块、行内代码、> 引用行里的标记不挑', q === '（脚本没挑出带标记的句子）', q)
   check('预扫：空回复 → 占位文字', hedgeSentences('') === '（脚本没挑出带标记的句子）')
   const many = hedgeSentences(Array.from({ length: 50 }, (_, i) => `第${i}句可能是错的`).join('\n'))
@@ -936,6 +939,73 @@ out('PASS\\n')
   check('占位符一次替换：文档正文里的 $ARGUMENTS、回复里的 $TURN_OUTPUTS 不被二次替换，未知占位符原样', filled.includes('B=文档里写了 $ARGUMENTS C=$CWD') && filled.includes('回复里写了 $TURN_OUTPUTS'), filled.slice(-300))
   const r = run({ ...base, transcript_path: tp }, { STUB_MODE: 'pass', STUB_BARE: 'block' })
   check('端到端：只有裸值打回 → reason 只含裸值那路', r.stdout.includes('回合末裸值审查') && !r.stdout.includes('回合末出处审查'), r.stdout)
+}
+
+// ---- 5.2.0 没查清标记的机械核对（hedge-markers.js）----
+{
+  const hm = require(path.join(__dirname, '..', 'hooks', 'hedge-markers.js'))
+  const words = (t, o) => hm.scanMarkers(t, o).flatMap((h) => h.words)
+  // 该拦：近两天真实回复里漏网的形态
+  for (const [t, w] of [
+    ['子代理给的原因是：机构里没有已发布的测评工具（我未复核）', '未复核'],
+    ['其余内容是子代理读 README 后的转述，我没有复核。', '没有复核'],
+    ['AK 放在 Nacos，取值我没核对', '没核对'],
+    ['这一步会不会写进数据库，没核实', '没核实'],
+    ['推断（未证实）：和 #103 一样', '推断'],
+    ['推断（未证实）：和 #103 一样', '未证实'],
+    ['其余行号是转述，我没有逐条复核。', '没有逐条复核'],
+    ['重复插入会不会出重复数据，我还没核实', '还没核实'],
+    ['那 7 个作业读的 topic，大概率就是 dp_cdc 产出的', '大概率'],
+    ['产线实际用哪个模式，这次没有查。', '没有查'],
+    ['未查。是新租户缺基础数据', '未查'],
+    ['新流程别的类型还没验证', '还没验证'],
+    ['数据读出顺序在主库上没有在环境里实测', '没有在环境里实测'],
+    ['会不会被拦待核实', '待核实'],
+    ['两种方式哪种能调通还不确定', '不确定'],
+  ]) check(`标记：${w} ← ${t}`, words(t).includes(w), JSON.stringify(words(t)))
+  // 该放：查过了、业务状态、别人没确认、讨论词本身、出口、更正块、登记假设
+  for (const t of [
+    '问题里的评估 id，名称未查到(xxx)',
+    '在机构的指标库里没查到这个指标',
+    '这个 1.0 机构的账密登录没有验证码',
+    '合格分 60 是占位值，你没确认过',
+    '状态还是「待处理」，工单待审核',
+    '规则会审 `未核实` 与 `推测` 两个词',
+    '提示词里写了「未复核」这个词',
+    '```\n// 未核实\n```',
+    '> 原话：这个推测不对',
+    '【查不了】本会话没有产线库只读权限，需要 DBA 授权后再查该列默认值，现在没核实',
+    '错因：当时没去查前端实际传了什么',
+    '假设 AS-ZK3V 仍未验证，阻塞交接',
+    '残余不确定：无',
+    '子代理之前的说法，这次复核没有复现出来',
+  ]) check(`不算标记：${t}`, words(t).length === 0, JSON.stringify(words(t)))
+  check('【续查中】有 Agent 调用才算出口', words('【续查中】sonnet-check-nacos 在查，Nacos 取值没核实', { hasAgent: true }).length === 0 && words('【续查中】sonnet-check-nacos 在查，Nacos 取值没核实').includes('没核实'))
+  const hits = hm.scanMarkers('第一行没问题\n第二行我没核实\n第三行推测如此')
+  check('命中带行号、一行一条', hits.length === 2 && hits[0].line === 2 && hits[1].line === 3, JSON.stringify(hits))
+  const reason = hm.markerReason(hits)
+  check('打回文案：带标题、逐行列出、给三种写法', reason.startsWith('回合末标记核对') && reason.includes('第 2 行「没核实」') && reason.includes('【续查中】') && reason.includes('【查不了】'), reason)
+  check('无命中 → 空文案', hm.markerReason([]) === '')
+
+  // 端到端：transcript 里的本轮状态
+  const row = (o) => JSON.stringify(o)
+  const userQ = row({ type: 'user', message: { role: 'user', content: '查一下' } })
+  const agentCall = row({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Agent', input: { description: 'x', prompt: 'y' } }] } })
+  const fb = row({ type: 'user', isMeta: true, message: { role: 'user', content: 'Stop hook feedback:\n回合末标记核对（脚本逐字匹配）：…' } })
+  const st = hm.turnState([userQ, agentCall, fb].join('\n'))
+  check('turnState：认出 Agent 调用与 1 次打回', st.hasAgent && st.blocks === 1, JSON.stringify(st))
+  check('turnState：上一轮的 Agent 不算本轮', !hm.turnState([agentCall, userQ].join('\n')).hasAgent)
+  const tp = path.join(DIR, 'transcript-hedge.jsonl')
+  fs.writeFileSync(tp, [userQ, fb, fb].join('\n') + '\n')
+  const r = run({ ...base, transcript_path: tp, stop_hook_active: true, last_assistant_message: '我没核实。' }, { STUB_MODE: 'pass' })
+  check('熔断：本轮已被标记核对打回 2 次 → 放行', r.stdout === '', r.stdout)
+  fs.writeFileSync(tp, [userQ, fb].join('\n') + '\n')
+  const r1 = run({ ...base, transcript_path: tp, stop_hook_active: true, last_assistant_message: '我没核实。' }, { STUB_MODE: 'pass' })
+  check('熔断前：打回 1 次后的重写仍带标记 → 再打回', r1.stdout.includes('回合末标记核对'), r1.stdout)
+  const r0 = run({ ...base, last_assistant_message: '结论：这个值我未复核。' }, { STUB_MODE: 'pass' })
+  check('首轮：模型几路都放行、标记核对单独打回', r0.stdout.includes('回合末标记核对') && !r0.stdout.includes('回合末出处审查'), r0.stdout)
+  const rOff = run({ ...base, last_assistant_message: '结论：这个值我未复核。' }, { STUB_MODE: 'pass', DEVKIT_HEDGE_AUDIT: 'off' })
+  check('DEVKIT_HEDGE_AUDIT=off → 不核', rOff.stdout === '', rOff.stdout)
 }
 
 fs.rmSync(DIR, { recursive: true, force: true })
