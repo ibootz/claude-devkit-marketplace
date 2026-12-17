@@ -1,0 +1,1 @@
+[devkit-design] 当前目录在设计空间「测试空间」(SP-TEST) 内，自主档位：引导（space.json 未设，按缺省）。先用 Skill 工具调 devkit-design:design-guide 进入引导入口，再按它处理用户这条消息。

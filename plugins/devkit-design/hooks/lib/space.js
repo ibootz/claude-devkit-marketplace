@@ -1,4 +1,5 @@
-// space.js — guard-records.js 与 guard-snapshot.js 共用：读入参、定位设计空间、输出决定。
+// space.js — guard-records.js、guard-snapshot.js 共用：读入参、定位设计空间、输出决定；
+// guide-entry.js 只借用 findRoot、realish、isCodex（它不走 PreToolUse 的 decide）。
 //
 // 【定位口径】与 scripts/dd/store.py 的 find_root 一致：从目标文件所在目录向上找 space.json，
 // 第一个解析得出且 type === 'space' 的就是空间根（嵌套时取最近的一层）。
@@ -186,5 +187,5 @@ function decide(decision, reason) {
 
 module.exports = {
   DD_PY, isOff, isCodex, failOpen, readPayload, locate, locatePath, decide,
-  isPatch, patchText, parsePatch,
+  isPatch, patchText, parsePatch, findRoot, realish, SPACE_FILE,
 }

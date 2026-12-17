@@ -1,5 +1,5 @@
 {
-  "description": "设计空间两道 PreToolUse 闸：records/ 下已落盘的过程记录正文与 handoffs/*.md 交接包不许经编辑工具改写（Claude Code 的 Write/Edit/MultiEdit/NotebookEdit，Codex 的 apply_patch，补丁逐文件判；deny）；写进 snapshots/ 的文本先跑脱敏扫描，命中转为询问（ask，Codex 下 ask 不生效改 deny）。不在设计空间内一律放行；DEVKIT_DESIGN_GUARD=off 关闭。",
+  "description": "设计空间两道 PreToolUse 闸：records/ 下已落盘的过程记录正文与 handoffs/*.md 交接包不许经编辑工具改写（Claude Code 的 Write/Edit/MultiEdit/NotebookEdit，Codex 的 apply_patch，补丁逐文件判；deny）；写进 snapshots/ 的文本先跑脱敏扫描，命中转为询问（ask，Codex 下 ask 不生效改 deny）。不在设计空间内一律放行；DEVKIT_DESIGN_GUARD=off 关闭。另有一条 UserPromptSubmit 提示：会话第一条消息时当前目录在设计空间内，注入一行「先进入 design-guide」并带当前自主档位，同会话只注入一次；DEVKIT_DESIGN_GUIDE=off 关闭。",
   "hooks": {
     "PreToolUse": [
       {
@@ -14,6 +14,18 @@
             "type": "command",
             "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/guard-snapshot.js",
             "timeout": 20
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/guide-entry.js",
+            "timeout": 5
           }
         ]
       }
