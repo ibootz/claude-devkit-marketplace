@@ -19,7 +19,7 @@ import shutil
 from . import body as bodymod
 from . import views
 from .graph import Graph, sorted_objs
-from .schema import BODY_DIR, PREFIX, SPECIFIC, TYPE_LABEL, TYPES
+from .schema import BODY_DIR, LEGACY_FIELDS, PREFIX, SPECIFIC, TYPE_LABEL, TYPES
 from .ops import DDError
 from .validate import problem
 
@@ -34,7 +34,7 @@ REL_LABEL = {
 FIELD_LABEL = {
     'status': '状态', 'owner': '负责人', 'created': '创建于', 'updated': '更新于', 'basis': '依据',
     'strength': '断言强度', 'clock': '决策时钟（最晚时点 deadline / 触发信号 trigger / 到期后 on_expire）',
-    'kind': '类型', 'goal': '目标', 'answer_user': '答案使用者', 'budget': '投入上限', 'terms': '术语对照',
+    'kind': '类型', 'goal': '目标', 'answer_user': '答案使用者', 'terms': '术语对照',
     'unit_order': '单元成文顺序', 'link_roots': '连带改链接的空间外目录',
     'relation': '关系类型', 'authority': '按主题的权威顺序', 'maturity_rules': '成熟度识别规则', 'location': '位置',
     'upstream': '上游', 'version': '版本', 'taken_at': '快照时刻', 'path': '快照路径', 'scan': '脱敏扫描结果',
@@ -126,7 +126,7 @@ def object_section(lk, g, o, base):
     oid = o['id']
     L = [f'<a id="{oid}"></a>', '', f'## {views.esc(o.get("title"))}({oid})', '']
     rows = [[f'{FIELD_LABEL.get(k, k)}（{k}）', _val(lk, o['type'], k, o[k], base)]
-            for k in sorted(o) if k not in SKIP_FIELDS]
+            for k in sorted(o) if k not in SKIP_FIELDS and k not in LEGACY_FIELDS.get(o['type'], ())]
     L += views.table(['字段', '值'], rows) + ['']
     outs = [e for e in g.out_.get(oid, []) if e.via == 'refs' or e.rel in ('basis', 'mentions')]
     if outs:
@@ -198,7 +198,7 @@ def build(space):
         out[f'views/{name}'] = text
 
     L = [EXPORT_MARK, '', f'# {views.esc(sp.get("title"))}({sp.get("id")})', '']
-    for k in ('kind', 'goal', 'owner', 'answer_user', 'budget', 'created', 'updated'):
+    for k in ('kind', 'goal', 'owner', 'answer_user', 'created', 'updated'):
         L.append(f'- {FIELD_LABEL.get(k, k)}：{views.esc(sp.get(k)) or "—"}')
     if sp.get('terms'):
         L.append('- 术语对照：' + '、'.join(lk.entry(x, '') for x in sp['terms']))

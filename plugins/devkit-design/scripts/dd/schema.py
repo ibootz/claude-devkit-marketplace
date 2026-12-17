@@ -90,12 +90,17 @@ JUDGMENT_KEYS = ('2', '4')
 JUDGMENT_RESULTS = ('满足', '不满足')
 JUDGMENT_ITEM_FIELDS = {'result': ('enum', list(JUDGMENT_RESULTS)), 'by': 'str', 'note': 'str', 'at': 'when'}
 
+# 旧字段兼容：已删除、但存量数据里可能还留着的字段。validate 跳过不报，视图、导出、health 不展示，
+# set 不再接受（报 FIELD_UNKNOWN），--unset 可以清掉；写命令不主动删它，space.json 原样保留。
+# - space.budget（投入上限，可附多模型额度）：0.15.0 起插件不管预算，字段删除（08 §28）。
+LEGACY_FIELDS = {'space': {'budget'}}
+
 # 专有字段（02 §3）。规格没给必填与类型：类型按字段含义定（推断）；
 # 必填只取规格别处依赖它的几项，见 SPECIFIC_REQUIRED。
 SPECIFIC = {
     'space': {
         'kind': enum('方案交接', '调研预演', '讨论对齐'), 'goal': 'str', 'answer_user': 'str',
-        'budget': 'str', 'terms': reflist('term'),
+        'terms': reflist('term'),
         # 单元成文顺序（06 §5，doc-pack 按它排素材）。取字符串数组而不取 reflist：排序是版式偏好，不进引用图；存在性与类型由 validate 单独查
         'unit_order': 'strlist',
         # 改单元标题、rename-bodies 时一并改写链接的空间外目录（06 §3），相对空间根，可写 ..；不进引用图

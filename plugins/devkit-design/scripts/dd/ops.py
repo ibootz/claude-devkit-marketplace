@@ -9,7 +9,7 @@ from datetime import datetime
 
 from . import ids as idsmod
 from . import naming, rename, store
-from .schema import (AUTONOMY_FULL, MACHINES, PROVISIONAL, READONLY_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
+from .schema import (AUTONOMY_FULL, LEGACY_FIELDS, MACHINES, PROVISIONAL, READONLY_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
                      TYPE_LABEL, TYPES, field_spec)
 from .validate import autonomy_of, check_transition, problem, rel_allowed, rel_rule_text, validate_data
 
@@ -256,7 +256,8 @@ def set_fields(space, oid, pairs, unsets=None, now=None, also=None):
     obj = _get(space, oid)
     fields = parse_assignments(obj['type'], pairs)
     for k in unsets or []:
-        if field_spec(obj['type'], k) is None or k in READONLY_FIELDS or k in ('title', 'owner'):
+        legacy = k in LEGACY_FIELDS.get(obj['type'], ())  # 已删除的旧字段只能清掉（schema.LEGACY_FIELDS）
+        if (field_spec(obj['type'], k) is None and not legacy) or k in READONLY_FIELDS or k in ('title', 'owner'):
             raise DDError([problem('FIELD_READONLY', k, f'{k} 不能 --unset')])
         obj.pop(k, None)
     if not fields and not unsets:

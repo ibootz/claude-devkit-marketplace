@@ -53,7 +53,7 @@ def build_parser():
     p.add_argument('--title', required=True, help='一句话标题')
     p.add_argument('--owner', required=True, help='负责人')
     p.add_argument('--kind', required=True, help='空间类型：方案交接 / 调研预演 / 讨论对齐')
-    p.add_argument('--set', action='append', metavar='字段=值', help='其余字段：goal、answer_user、budget、terms、autonomy（引导 / 推进 / 全自动，缺省引导）')
+    p.add_argument('--set', action='append', metavar='字段=值', help='其余字段：goal、answer_user、terms、autonomy（引导 / 推进 / 全自动，缺省引导）')
 
     p = sub.add_parser('new', parents=[common], help='新建一个对象',
                        description=f'新建对象并分配 ID（前缀-4 位随机，撞号重抽）。类型：{TYPES_LINE}。\n'

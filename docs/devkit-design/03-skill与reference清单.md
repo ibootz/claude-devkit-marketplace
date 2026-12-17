@@ -48,7 +48,7 @@ plugins/devkit-design/
 | `design-resume` | B | 「上游更新了」「现在什么状态」；会话开始由 design-guide 转来出冷启动摘要（第 8 层取前沿第一题） | `brief`、`snapshot diff`、`stale`、`clock`、`impact`、`move` | 重核与影响判定；引导入口（第 3 节前沿排序） |
 | `design-write` | C | 推进某个单元；写方案正文；补需求覆盖 | `new unit`、`set`（改标题连带正文改名）、`link`、`coverage`、`check`、`show` | 九步写法与方法清单；断言与引用写法 |
 | `design-decide` | D | 冒出问题要不要问用户；登记拍板、假设、错位、对外诉求；起草对齐稿 | `new issue/decision/assumption/mismatch/request/workaround`、`move`、`set`、`impact`、`confirm`（AI 暂定转已定，0.13.0） | 决策三问与提问预算；错位与对外诉求 |
-| `design-review` | E | 多角色审视、多模型作答、预演或 spike：引导、推进档用户同意后；全自动档只读的多角色审视、多模型作答 AI 自己跑（多模型受投入上限约束），预演、spike 仍要同意（0.14.1，08 §27） | `new record`、`link`、`move` | 审视与预演护栏 |
+| `design-review` | E | 多角色审视、多模型作答、预演或 spike：引导、推进档用户同意后；全自动档只读的多角色审视、多模型作答 AI 按缺口自己跑，预演、spike 仍要同意（0.14.1，08 §27；0.15.0 不限次数，08 §28） | `new record`、`link`、`move` | 审视与预演护栏 |
 | `design-handoff` | F | 单元要交给实施；实施方报回问题 | `gate`、`handoff`、`stale`、`coverage`、`move` | 交接门禁与回流分诊 |
 | `design-close` | G | 设计空间结束；迁入旧材料；重组或迁出；写给人读的文档 | `close-check`、`health`、`export`、`migrate`、`rename-bodies`、`doc-pack`、`doc-check`、`stale` | 收尾、迁移与保真；人读文档 |
 
@@ -66,16 +66,16 @@ plugins/devkit-design/
 
 | reference | 内容 | 来源 | 读它的 skill |
 |---|---|---|---|
-| `space-and-upstream.md` 空间类型与上游关系 | 三类空间各自的收尾条件；上游三种关系的判法；权威顺序与成熟度六级；投入上限的写法（0.14.1 起可附多模型额度） | 问39、问48、问54、问58 | init、resume |
+| `space-and-upstream.md` 空间类型与上游关系 | 三类空间各自的收尾条件；上游三种关系的判法；权威顺序与成熟度六级；快照脱敏的人工确认 | 问39、问48、问54、问58、问67 | init、resume |
 | `nine-steps.md` 九步写法与方法清单 | 九步推荐顺序与回环；方法清单（共识稿 17 个名称）各自何时推荐；方案骨架精简与完整两档 | 第四五轮 | write |
 | `assertions.md` 断言与引用写法 | 〔事实〕〔假设〕〔判断〕的判法；`[[ID]]` 怎么挂；上游事实的印证程度 | 第四五轮、问58、02 第 8 节 Q2 | write、review |
-| `decision-filter.md` 决策三问与提问预算 | 三问的判法与正反例；四个去向（拍板级、默认项、有意不定、留给实施期）；每批预算与工作队列；分歧标注与答复吸收；按档位的裁决口径（强模型建议三级退路、AI 暂定的落法、`confirm` 确认、推翻路径与被处置事项的处理，0.14.0；全自动档先判材料够不够、在空间内补材料与上限，0.14.1） | 问55、问69～72；08 §24 | decide、guide，及所有要提问的 skill |
+| `decision-filter.md` 决策三问与提问预算 | 三问的判法与正反例；四个去向（拍板级、默认项、有意不定、留给实施期）；每批预算与工作队列；分歧标注与答复吸收；按档位的裁决口径（强模型建议三级退路、AI 暂定的落法、`confirm` 确认、推翻路径与被处置事项的处理，0.14.0；全自动档先判材料够不够、在空间内补材料与上限，0.14.1；补不到记为停点，0.15.0） | 问55、问69～72；08 §24 | decide、guide，及所有要提问的 skill |
 | `mismatch-and-requests.md` 错位与对外诉求 | 错位按关系类型推荐解决路径；对外对齐稿与重大改向提案稿的裁剪规则 | 问57、问60 | decide |
 | `recheck.md` 重核与影响判定 | 四类重核结论的判法；补全与兼容升级的判定与证据要求；冷启动摘要分层 | 问42、问49、问50、问51 | resume |
 | `review-and-rehearsal.md` 审视与预演护栏 | 开跑前要不要点头（按档位，0.14.1）；多角色审视的角色挑选；预演前四项确认与副作用台账；spike 边界；多模型缺席的处理 | 问62、问65；08 §27 | review |
 | `handoff-and-backflow.md` 交接门禁与回流分诊 | 门禁六条里需要判断的第 2、4 条；有条件交接的写法；回流分诊各去向的判法 | 问41、问43、问49、问63 | handoff |
 | `close-and-migrate.md` 收尾、迁移与保真 | 收尾四种去向与结转清单；迁入、重组、迁出的保真核对清单 | 问37、问54、问61 | close |
-| `guide-and-autonomy.md` 引导入口：前沿、档位与停下点 | 三档各自 AI 做什么、在哪停；外部单向门 6 条与全自动档的四种人确认点、只读审视与多模型投入上限的读法（0.14.1）；前沿取数与四类排序；开子单元判据、回流、存量迁移（`BLOCKER_UNANCHORED` 逐条起草挂接或 `unanchored_reason`）；停下时的汇报格式 | 07 §21 Q3-a；08 §24 Q5-a～Q7-a、§27 Q1-c/Q2-b | guide、resume（第 8 层）、write（子单元） |
+| `guide-and-autonomy.md` 引导入口：前沿、档位与停下点 | 三档各自 AI 做什么、在哪停；外部单向门 6 条与全自动档的三种人确认点、只读审视（0.14.1）；前沿取数与四类排序、全自动档碰到停点时跳过受影响的题接着推进（0.15.0）；开子单元判据、回流、存量迁移（`BLOCKER_UNANCHORED` 逐条起草挂接或 `unanchored_reason`）；停下时的汇报格式 | 07 §21 Q3-a；08 §24 Q5-a～Q7-a、§27 Q1-c/Q2-b | guide、resume（第 8 层）、write（子单元） |
 | `human-doc.md` 人读文档 | tech-doc 可用性前置；素材包、调用参数与写作要求（正文与附录、篇幅、导航、迁入元信息、强弱用语）、工作目录打包与核对、外审、复制与盖章、落后处理 | 2026-12-15 Q2-b、Q3-a；2026-12-16 P1～P6 | close（resume、write 转来） |
 
 **reference 的写法**（写给 AI 读）

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """dd.py check 回归：手改坏的数据文件逐类报出、现存数据错误挡住写命令、
-正文 [[ID]] 解析与断链、〔事实〕〔假设〕断言缺引用。
+正文 [[ID]] 解析与断链、〔事实〕〔假设〕断言缺引用、存量空间的旧字段 budget 静默忽略。
 
 全部在 tempfile 临时空间里现造现删。跑法：python3 tests/dd_check.test.py（Windows 换成 python 或 py -3）
 """
@@ -11,7 +11,7 @@ import tempfile
 
 sys.dont_write_bytecode = True  # 先于导入 _dd_helpers，免得在插件里留 __pycache__
 
-from _dd_helpers import (NOW, cli_json, expect, finish, init_space, load, ops, refused, snapshot_tree,
+from _dd_helpers import (NOW, cli, cli_json, expect, finish, init_space, load, ops, refused, snapshot_tree,
                          validate_data, validate_prose, write)
 
 
@@ -237,5 +237,47 @@ with tempfile.TemporaryDirectory() as T:
     expect('文件补上后不再报', 'SNAPSHOT_FILE_MISSING' not in codes(warns), warns)
     r = refused(ops.new, load(root), 'fact', '缺快照', '张强', None, [f'upstream={us}', 'snapshot_file=a.md'], now=NOW)
     expect('只写 snapshot_file 不写 snapshot → FIELD_MISSING', r is not None and 'FIELD_MISSING' in r, r)
+
+print('\n[6] 存量空间带旧字段 budget（0.15.0 删投入上限，08 §28）：静默忽略、不展示、不再可写')
+with tempfile.TemporaryDirectory() as T:
+    root = os.path.join(T, 'sp')
+    init_space(root)
+    sp_file = os.path.join(root, 'space.json')
+    with open(sp_file, encoding='utf-8') as f:
+        sp = json.load(f)
+    sp['budget'] = '旧上限-8 轮会话'
+    with open(sp_file, 'w', encoding='utf-8') as f:
+        json.dump(sp, f, ensure_ascii=False)
+    code, j = cli_json('--space', root, 'check')
+    expect('带旧 budget 的空间 check 0 错误、退出码 0', code == 0 and not j.get('errors'), j)
+    expect('check 也不为它报警告', not any('budget' in json.dumps(w, ensure_ascii=False) for w in j.get('warnings', [])), j)
+    code, j = cli_json('--space', root, 'set', sp['id'], 'autonomy=推进')
+    expect('旧空间照常执行写命令（set autonomy）', code == 0, j)
+    with open(sp_file, encoding='utf-8') as f:
+        after = json.load(f)
+    expect('写命令不改动旧字段：budget 原样留在 space.json', after.get('budget') == '旧上限-8 轮会话', after)
+    r = refused(ops.set_fields, load(root), sp['id'], ['budget=5 轮会话'], now=NOW)
+    expect('set budget=… 被拒 → FIELD_UNKNOWN', r is not None and 'FIELD_UNKNOWN' in r, r)
+    code, j = cli_json('--space', root, 'health')
+    expect('health 结果里没有 budget 键', code == 0 and 'budget' not in j.get('result', {}), j)
+    code, out = cli('--space', root, 'health')
+    expect('health 文字输出不含旧值与「投入上限」', '旧上限' not in out and '投入上限' not in out, out)
+    cli('--space', root, 'render')
+    with open(os.path.join(root, 'views', 'README.md'), encoding='utf-8') as f:
+        readme = f.read()
+    expect('views/README.md 不含旧值与「投入上限」', '旧上限' not in readme and '投入上限' not in readme, readme[:400])
+    out_dir = os.path.join(T, 'exp')
+    code, j = cli_json('--space', root, 'export', out_dir)
+    exported = ''
+    for d, _, fs in os.walk(out_dir):
+        for fn in fs:
+            with open(os.path.join(d, fn), encoding='utf-8') as f:
+                exported += f.read()
+    expect('export 成功，导出的全部 md 不含旧值、budget 与「投入上限」',
+           code == 0 and exported and not any(s in exported for s in ('旧上限', 'budget', '投入上限')), j)
+    code, j = cli_json('--space', root, 'set', sp['id'], '--unset', 'budget')
+    with open(sp_file, encoding='utf-8') as f:
+        after = json.load(f)
+    expect('--unset budget 可清掉旧字段', code == 0 and 'budget' not in after, j)
 
 finish()
