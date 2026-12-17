@@ -45,6 +45,11 @@
 // 3g. 5.2.0 起再加一路不经模型的「没查清标记」核对（hedge-markers.js）：回复里出现「未复核 / 没核实 / 推断」
 //    这类闭集标记、又没走【查不了】【续查中】出口时直接打回。它在 stop_hook_active=true（打回后的重写）时
 //    也跑，同一轮最多打回 hedgeMarkers.MAX_BLOCKS 次。DEVKIT_HEDGE_AUDIT=off 关这一路。
+//    5.3.0 用户要求（2026-12-17）：脚本挑出命中行后，再让模型（stop-audit-hedge-prompt.txt）逐行做一次语义复核，
+//    剔除误命中（业务状态与登记项状态、主体不是助手、讨论字眼本身、查过没结果、讲过去的错因）。
+//    行首【查不了】【续查中】的出口仍只由脚本认，复核不替它放行。
+//    模型只能剔除脚本挑出的行，不能新增；漏判的行与复核失败（超时、解析不了）一律按脚本结果打回。
+//    DEVKIT_HEDGE_REVIEW=off 关掉复核、只按脚本结果打回。
 // 4. ok=false 时 stdout 输出 {"decision":"block","reason":...}，harness 把 reason 交回主模型、
 //    本轮继续；其余一切情形（判定满足、超时、claude 找不到、输出解析失败）放行。
 //
@@ -565,11 +570,57 @@ function hedgeAuditEnabled(env) {
 }
 
 // 没查清标记的机械核对：返回打回文案，不打回时返回空串。熔断：本轮已被它打回 MAX_BLOCKS 次就放行。
-function hedgeReason(hookInput, raw, env) {
-  if (!hedgeAuditEnabled(env)) return ''
+function hedgeHits(hookInput, raw, env) {
+  if (!hedgeAuditEnabled(env)) return []
   const st = raw ? hedgeMarkers.turnState(raw) : { hasAgent: false, blocks: 0 }
-  if (st.blocks >= hedgeMarkers.MAX_BLOCKS) return ''
-  return hedgeMarkers.markerReason(hedgeMarkers.scanMarkers(hookInput.last_assistant_message, { hasAgent: st.hasAgent }))
+  if (st.blocks >= hedgeMarkers.MAX_BLOCKS) return []
+  return hedgeMarkers.scanMarkers(hookInput.last_assistant_message, { hasAgent: st.hasAgent })
+}
+
+// 兼容 5.2.0 的调用方：只按脚本结果，不复核
+function hedgeReason(hookInput, raw, env) {
+  return hedgeMarkers.markerReason(hedgeHits(hookInput, raw, env))
+}
+
+function hedgeReviewEnabled(env) {
+  const flag = String(env.DEVKIT_HEDGE_REVIEW || '').toLowerCase()
+  return !(flag === 'off' || flag === '0' || flag === 'false')
+}
+
+function buildHedgeReviewInput(contextLines, reply, hits, template) {
+  const list = hits.map((h) => `第 ${h.line} 行（命中「${h.words.join('、')}」）：${String(reply).split('\n')[h.line - 1] || h.text}`).join('\n')
+  const pre = contextLines.length ? contextLines.join('\n') : '[user]: （本轮用户提问未能读取）'
+  return `<transcript>\n${pre}\n\n[assistant]: ${reply}\n</transcript>\n\n${template.replace('$HITS', () => list)}`
+}
+
+// 复核结果：{ drop: Map<行号, 理由> }；keep 不是数组就当解析失败。模型漏判的行按真命中处理。
+function parseHedgeReview(j) {
+  const t = j && typeof j.result === 'string' ? j.result.trim() : ''
+  const i = t.indexOf('{')
+  const k = t.lastIndexOf('}')
+  if (i < 0 || k <= i) return null
+  let v
+  try { v = JSON.parse(t.slice(i, k + 1)) } catch { return null }
+  if (!v || !Array.isArray(v.keep)) return null
+  const drop = new Map()
+  for (const d of Array.isArray(v.drop) ? v.drop : []) {
+    const n = Number(d && d.line)
+    if (Number.isInteger(n) && !v.keep.includes(n)) drop.set(n, String((d && d.why) || ''))
+  }
+  return { drop }
+}
+
+// 脚本命中 → 语义复核 → 打回文案。没有 claude、复核关掉或复核失败时按脚本结果。
+async function reviewHedge(claudeBin, hookInput, contextLines, hits, env) {
+  if (!hits.length) return ''
+  if (!claudeBin || !hedgeReviewEnabled(env)) return hedgeMarkers.markerReason(hits)
+  const template = fs.readFileSync(path.join(__dirname, 'stop-audit-hedge-prompt.txt'), 'utf8').trimEnd()
+  const input = buildHedgeReviewInput(contextLines, hookInput.last_assistant_message, hits, template)
+  const v = await judgeAsync(claudeBin, input, { args: JUDGE_ARGS, verdict: parseHedgeReview, timeout: CHILD_TIMEOUT_MS, audit: 'hedge', name: 'subscription' }).catch(() => null)
+  if (!v) return hedgeMarkers.markerReason(hits)
+  const kept = hits.filter((h) => !v.drop.has(h.line))
+  logFailure('hedge-review', { status: 0 }, 0, { hits: hits.length, kept: kept.length, dropped: [...v.drop].map(([n, why]) => `${n}:${why}`).slice(0, 20) })
+  return hedgeMarkers.markerReason(kept)
 }
 
 async function main() {
@@ -583,13 +634,15 @@ async function main() {
   try {
     if (hookInput.transcript_path) {
       raw = readTail(hookInput.transcript_path)
-      if (!hookInput.stop_hook_active) contextLines = buildContextLines(raw)
+      contextLines = buildContextLines(raw)
     }
   } catch { /* 读不到 transcript 就只审最后一条回复，词条只核回复里链到的 */ }
-  let hedge = ''
-  try { hedge = hedgeReason(hookInput, raw, process.env) } catch { /* 失灵就不核 */ }
-  // 打回后的重写：模型几路与其余机械核对不再跑，只再核一次没查清标记
+  let hits = []
+  try { hits = hedgeHits(hookInput, raw, process.env) } catch { /* 失灵就不核 */ }
+  const claudeBin = resolveClaude()
+  // 打回后的重写：其余几路不再跑，只再核一次没查清标记（脚本命中 + 语义复核）
   if (hookInput.stop_hook_active) {
+    const hedge = await reviewHedge(claudeBin, hookInput, contextLines, hits, process.env).catch(() => '')
     if (hedge) fs.writeSync(1, JSON.stringify({ decision: 'block', reason: hedge }))
     return
   }
@@ -609,9 +662,11 @@ async function main() {
   let outputs = ''
   try { if (raw && bareValueAuditEnabled(process.env)) outputs = turnOutputsText(turnOutputs(raw, userPromptText)) } catch { /* 取不到就按没有文档与消息审 */ }
 
-  const claudeBin = resolveClaude()
   const t0 = Date.now()
-  const judged = claudeBin ? mergeReasons(await runAudits(claudeBin, hookInput, contextLines, process.env, { turnOutputs: outputs })) : ''
+  const [hedge, judged] = await Promise.all([
+    reviewHedge(claudeBin, hookInput, contextLines, hits, process.env).catch(() => hedgeMarkers.markerReason(hits)),
+    claudeBin ? runAudits(claudeBin, hookInput, contextLines, process.env, { turnOutputs: outputs }).then(mergeReasons) : '',
+  ])
   const reason = [hedge, judged, terms, wiki].filter(Boolean).join('\n\n')
   // 整次审查一行（kind=run，stage=sync）：总耗时、是否打回，供 scripts/stop-audit-stats.py 统计
   if (claudeBin) logFailure('run', {}, Date.now() - t0, { stage: 'sync', blocked: !!reason })
@@ -624,4 +679,4 @@ if (require.main === module) {
   main().catch(() => { /* fail-open */ }).finally(() => process.exit(0))
 }
 
-module.exports = { hedgeReason, hedgeAuditEnabled, hedgeSentences, bareValueAuditEnabled, relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }
+module.exports = { hedgeHits, reviewHedge, parseHedgeReview, buildHedgeReviewInput, hedgeReviewEnabled, hedgeReason, hedgeAuditEnabled, hedgeSentences, bareValueAuditEnabled, relativeLinkAuditEnabled, isExecutable, SCHEMA, THIRD_PARTY_MODEL, CHILD_EFFORT, readTail, logFailure, thirdPartySettings, routeArgs, parseVerdictText, TEXT_TAIL, routeEnv, wikiAuditEnabled, loadAudits, mergeReasons, runAudits, judgeAsync, linkAuditEnabled, buildContextLines, buildJudgeInput, userPromptText, previousRounds, cut, resolveClaude, judge, childEnv }

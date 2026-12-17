@@ -38,11 +38,20 @@ const STUB = path.join(DIR, 'stub-claude')
 fs.writeFileSync(STUB, `#!/usr/bin/env node
 const fs = require('fs')
 const inp = fs.readFileSync(0, 'utf8')
-const kind = inp.includes('回合末后台事实审查') ? 'fact' : inp.includes('回合末裸值审查') ? 'bare' : inp.includes('回合末链接审查') ? 'link' : inp.includes('回合末卡点审查') ? 'stuck' : inp.includes('回合末释义审查') ? 'gloss' : 'source'
+const kind = inp.includes('回合末标记复核') ? 'hedge' : inp.includes('回合末后台事实审查') ? 'fact' : inp.includes('回合末裸值审查') ? 'bare' : inp.includes('回合末链接审查') ? 'link' : inp.includes('回合末卡点审查') ? 'stuck' : inp.includes('回合末释义审查') ? 'gloss' : 'source'
 const argv = process.argv.slice(2)
 const third = argv.includes('--settings')
 if (process.env.STUB_ROUTE_LOG) fs.appendFileSync(process.env.STUB_ROUTE_LOG, kind + ':' + (third ? 'third:' + argv[argv.indexOf('--model') + 1] : 'sub:' + argv[argv.indexOf('--model') + 1]) + ':' + (process.env.ANTHROPIC_BASE_URL || '-') + '\\n')
 if (process.env.STUB_LOG) fs.appendFileSync(process.env.STUB_LOG, kind + '\\n')
+if (kind === 'hedge') {
+  // STUB_HEDGE=keep（默认）全判真命中，drop 全剔除，garbage 吐解析不了的文本，exit1 退出码 1
+  const hm = process.env.STUB_HEDGE || 'keep'
+  if (hm === 'exit1') process.exit(1)
+  const lines = [...inp.matchAll(/^第 (\\d+) 行（命中/gm)].map((x) => Number(x[1]))
+  const v = hm === 'drop' ? { keep: [], drop: lines.map((n) => ({ line: n, why: '业务状态' })) } : { keep: lines, drop: [] }
+  process.stdout.write(JSON.stringify({ result: hm === 'garbage' ? '我看都没问题' : JSON.stringify(v) }))
+  process.exit(0)
+}
 if (process.env.STUB_ARGV_LOG) fs.appendFileSync(process.env.STUB_ARGV_LOG, JSON.stringify({ kind, argv, apiTimeout: process.env.API_TIMEOUT_MS, base: process.env.ANTHROPIC_BASE_URL || null, child: process.env.DEVKIT_STOP_AUDIT_CHILD, watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG || null, maxRetries: process.env.CLAUDE_CODE_MAX_RETRIES || null, input: inp }) + '\\n')
 if (third && process.env.STUB_THIRD) { const t = process.env.STUB_THIRD; if (t === 'exit1') process.exit(1); if (t === 'garbage') { process.stdout.write('not json'); process.exit(0) } }
 const m = kind === 'source' ? process.env.STUB_MODE : (process.env['STUB_' + kind.toUpperCase()] || 'pass')
@@ -89,7 +98,9 @@ const base = { hook_event_name: 'Stop', stop_hook_active: false, last_assistant_
   const r = run({ ...base, stop_hook_active: true }, { STUB_MODE: 'block' })
   check('stop_hook_active=true → 不调模型直接放行', r.stdout === '' && !r.called)
   const r2 = run({ ...base, stop_hook_active: true, last_assistant_message: '重写后：这个默认值我没核实。' }, { STUB_MODE: 'pass' })
-  check('stop_hook_active=true 仍核没查清标记、不调模型', r2.stdout.includes('回合末标记核对') && !r2.called, r2.stdout)
+  check('stop_hook_active=true 仍核没查清标记、复核判真命中 → 打回', r2.stdout.includes('回合末标记核对'), r2.stdout)
+  const kinds = fs.readFileSync(path.join(DIR, 'log-' + (pass + fail - 1)), 'utf8').trim().split('\n')
+  check('stop_hook_active=true 只调标记复核一路', kinds.join() === 'hedge', kinds.join())
 }
 {
   const r = run(base, { STUB_MODE: 'block', DEVKIT_STOP_AUDIT: 'off' })
@@ -1006,6 +1017,41 @@ out('PASS\\n')
   check('首轮：模型几路都放行、标记核对单独打回', r0.stdout.includes('回合末标记核对') && !r0.stdout.includes('回合末出处审查'), r0.stdout)
   const rOff = run({ ...base, last_assistant_message: '结论：这个值我未复核。' }, { STUB_MODE: 'pass', DEVKIT_HEDGE_AUDIT: 'off' })
   check('DEVKIT_HEDGE_AUDIT=off → 不核', rOff.stdout === '', rOff.stdout)
+}
+
+// ---- 5.3.0 脚本命中后的语义复核（stop-audit-hedge-prompt.txt）----
+{
+  const { parseHedgeReview, buildHedgeReviewInput } = require(HOOK)
+  const pv = parseHedgeReview({ result: '```json\n{"keep":[2],"drop":[{"line":3,"why":"业务状态"}]}\n```' })
+  check('复核解析：容忍代码块，drop 取行号与理由', pv && pv.drop.get(3) === '业务状态' && !pv.drop.has(2), JSON.stringify(pv && [...pv.drop]))
+  const pk = parseHedgeReview({ result: '{"keep":[3],"drop":[{"line":3,"why":"x"}]}' })
+  check('复核解析：同一行既 keep 又 drop → 按真命中', pk && !pk.drop.has(3))
+  check('复核解析：没有 keep 数组 → 失败', parseHedgeReview({ result: '{"ok":true}' }) === null && parseHedgeReview({ result: '都没问题' }) === null)
+  const tpl = fs.readFileSync(path.join(__dirname, '..', 'hooks', 'stop-audit-hedge-prompt.txt'), 'utf8')
+  const inp = buildHedgeReviewInput(['[user]: 查一下'], '第一行\n状态：未确认', [{ line: 2, words: ['未确认'], text: '状态：未确认' }], tpl)
+  check('复核输入：带会话摘录、整条回复与逐行命中', inp.includes('[user]: 查一下') && inp.includes('第 2 行（命中「未确认」）：状态：未确认') && !inp.includes('$HITS'), inp.slice(-400))
+
+  const msg = '结论：这个值我未复核。'
+  const rd = run({ ...base, last_assistant_message: msg }, { STUB_MODE: 'pass', STUB_HEDGE: 'drop' })
+  check('复核全剔除 → 不打回', rd.stdout === '', rd.stdout)
+  const rk = run({ ...base, last_assistant_message: msg }, { STUB_MODE: 'pass', STUB_HEDGE: 'keep' })
+  check('复核判真命中 → 打回', rk.stdout.includes('回合末标记核对'), rk.stdout)
+  const rg = run({ ...base, last_assistant_message: msg }, { STUB_MODE: 'pass', STUB_HEDGE: 'garbage' })
+  check('复核输出解析不了 → 按脚本结果打回', rg.stdout.includes('回合末标记核对'), rg.stdout)
+  const re = run({ ...base, last_assistant_message: msg }, { STUB_MODE: 'pass', STUB_HEDGE: 'exit1' })
+  check('复核进程失败 → 按脚本结果打回', re.stdout.includes('回合末标记核对'), re.stdout)
+  const ra = run({ ...base, stop_hook_active: true, last_assistant_message: msg }, { STUB_MODE: 'pass', STUB_HEDGE: 'drop' })
+  check('重写后复核全剔除 → 放行', ra.stdout === '', ra.stdout)
+  const rv = run({ ...base, last_assistant_message: msg }, { STUB_MODE: 'pass', STUB_HEDGE: 'drop', DEVKIT_HEDGE_REVIEW: 'off' })
+  check('DEVKIT_HEDGE_REVIEW=off → 不复核、按脚本结果打回', rv.stdout.includes('回合末标记核对'), rv.stdout)
+  const rc = run({ ...base, last_assistant_message: msg }, { STUB_MODE: 'pass', DEVKIT_STOP_AUDIT_CLAUDE: path.join(DIR, 'nope') })
+  check('找不到 claude → 按脚本结果打回', rc.stdout.includes('回合末标记核对'), rc.stdout)
+  const r2 = run({ ...base, last_assistant_message: '第一行没问题\n第二行我没核实\n第三行推测如此' }, { STUB_MODE: 'pass', STUB_HEDGE: 'keep' })
+  check('复核保留的行原样列进打回文案', r2.stdout.includes('第 2 行') && r2.stdout.includes('第 3 行'), r2.stdout)
+  const rn = run({ ...base, last_assistant_message: '结论：已查清。' }, { STUB_MODE: 'pass' })
+  const nlog = path.join(DIR, 'log-' + (pass + fail))
+  const nk = fs.existsSync(nlog) ? fs.readFileSync(nlog, 'utf8') : ''
+  check('脚本没命中 → 不调复核', rn.stdout === '' && !nk.includes('hedge'), nk)
 }
 
 fs.rmSync(DIR, { recursive: true, force: true })
