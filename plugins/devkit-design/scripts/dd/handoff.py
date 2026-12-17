@@ -198,7 +198,8 @@ def _judged_reason(j):
     return f'人判{j["result"]}：{j.get("by")} 于 {j.get("at")} 判定；理由：{_line(j.get("note"))}'
 
 
-def gate(space, uid, now, graph=None):
+def gate(space, uid, now, graph=None, package=None):
+    """package：与本单元同一交接包一起交出的单元 ID 集合（handoff 传入；单独 gate 不传，按空集算）。"""
     o = space.objects.get(uid)
     if o is None or o.get('type') != 'unit':
         raise AnalysisError('NOT_FOUND', uid, f'{uid} 不存在或不是设计单元；用 list --type unit 查')
@@ -338,6 +339,14 @@ def gate(space, uid, now, graph=None):
                   'result': FAIL if others else OK,
                   'reasons': [f'{TYPE_LABEL[space.objects[x]["type"]]} {label(space.objects[x])} 以 blocks 阻塞本单元，仍未处置'
                               for x in others]})
+
+    pkg = set(package or ())
+    unmet = [d for d in sorted({e.dst for e in g.out_.get(uid, []) if e.rel == 'depends_on'})
+             if (space.objects.get(d) or {}).get('type') == 'unit'
+             and status(space.objects[d]) not in ('可交接', '已交接', '作废') and d not in pkg]
+    extra.append({'key': 'depends_on', 'title': '依赖的单元已可交接、已交接，或同包交出', 'result': FAIL if unmet else OK,
+                  'reasons': [f'依赖的单元 {label(space.objects[d])} 处于「{status(space.objects[d])}」，'
+                              '既没到可交接、已交接，也不在同一交接包里' for d in unmet]})
 
     mech_failed = any(c['result'] == FAIL for c in conds if c['no'] not in (2, 4)) or any(x['result'] == FAIL for x in extra)
     human_failed = any(c['result'] == FAIL for c in conds if c['no'] in (2, 4))
@@ -547,7 +556,7 @@ def handoff(space, unit_ids, title=None, owner=None, version=None, supersedes=No
     now_s = now or store.now_iso()
     from .validate import parse_dt
     now_dt = parse_dt(now_s)
-    gates = {u: gate(space, u, now_dt, g) for u in units}
+    gates = {u: gate(space, u, now_dt, g, package=set(units)) for u in units}
     for u, r in gates.items():
         if r['verdict'] == TIER_NO:
             for c in r['conditions'] + r['extra']:

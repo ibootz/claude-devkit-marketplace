@@ -11,7 +11,7 @@
 每条边是 Edge(src, dst, rel, via)。via 说明边从哪来：refs / basis / field:<字段> / <正文路径>:<行号>。
 
 影响流向（FLOW，02 只给了 rel 的含义，流向是推定，见 04 §10）：
-- 'back'：dst 变了波及 src（src 依赖 dst），如 relies_on、covers、amends、basis、mentions、conditions、全部 ID 字段；
+- 'back'：dst 变了波及 src（src 依赖 dst），如 relies_on、depends_on、covers、amends、basis、mentions、conditions、全部 ID 字段；
 - 'fwd'：src 变了波及 dst，如 blocks（假设推翻 → 被阻塞的单元）、absorbed_into、raises；
 - 'both'：binds（契约与它约束的单元互相牵连）。
 
@@ -33,6 +33,7 @@ FLOW = {
     'binds': 'both', 'blocks': 'fwd', 'corrects': 'back', 'amends': 'back', 'supersedes': 'back',
     'absorbed_into': 'fwd', 'raises': 'fwd', 'about': 'back',
     'basis': 'back', 'mentions': 'back',
+    'depends_on': 'back',   # 被依赖的单元变了，依赖方受波及（07 §21 Q1-a）
     'conditions': 'back',   # 单元 conditions 里的事实：与 relies_on 同向（05 §15）
 }
 # 存 ID 的专有字段，一律 'back'（持有方依赖被指向方）

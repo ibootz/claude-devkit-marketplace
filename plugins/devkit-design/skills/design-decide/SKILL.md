@@ -30,9 +30,11 @@ dd new issue --title <问题> --owner <负责人> --set grade=拍板级         
 dd new issue --title <问题> --owner <负责人> --set grade=默认项 --set default_value=<取值>
 dd new issue --title <问题> --owner <负责人> --set grade=有意不定 --set awaiting=<等什么信号、谁来定>
 dd new issue --title <问题> --owner <负责人> --set grade=留给实施期 --set default_value=<实施方自决边界>
-dd link <IS-ID> blocks <UN-ID>      # 卡住某个单元时
+dd link <IS-ID> blocks <UN-ID>      # 卡住某个单元时：待答的拍板级事项与未处置的错位都要挂，否则 check 报 BLOCKER_UNANCHORED
 dd link <IS-ID> about <任意ID>      # 一般关联
 ```
+
+卡点卡的是一个单元时挂 `blocks`；一个单元要等另一个单元先交接时，在两个单元之间写 `dd link <依赖方UN-ID> depends_on <被依赖UN-ID>`，依赖方因此被间接卡住，不必再给依赖方单独挂 `blocks`。
 
 留给实施期的自决边界写进 `default_value`：事项没有专门的边界字段，交接包 md 会把这个字段以「默认：…」列在该事项后面。
 

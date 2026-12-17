@@ -91,10 +91,16 @@ def brief(r):
     lines += _clock_rows('已到期', r['clock']['expired']) + _clock_rows(f'{r["days"]} 天内到期', r['clock']['due_soon'])
     lines.append(f'失效假设（{len(r["invalid_assumptions"])}）')
     lines += [f'  {_lab(x)}{_st(x)}  仍被依赖：{"、".join(x["dependents"])}' for x in r['invalid_assumptions']]
-    lines.append(f'零阻塞单元（{len(r["zero_block_units"])}）')
+    lines.append(f'零阻塞单元（{len(r["zero_block_units"])}，只含可推进的）')
     lines += [f'  {_lab(x)}{_st(x)}' for x in r['zero_block_units']]
-    lines.append(f'高杠杆卡点（{len(r["leverage"])}）')
-    lines += [f'  {_lab(x)}{_st(x)}  阻塞 {x["count"]} 个单元：{"、".join(x["blocks"])}' for x in r['leverage']]
+    lines.append(f'间接被卡单元（{len(r["indirect_blocked_units"])}）')
+    lines += [f'  {_lab(x)}{_st(x)}  经 ' + '；'.join('→'.join(v['path']) + '（卡点：' + '、'.join(v['blockers']) + '）' for v in x['via'])
+              for x in r['indirect_blocked_units']]
+    lines.append(f'等待上游单元（{len(r["waiting_units"])}）')
+    lines += [f'  {_lab(x)}{_st(x)}  等：{"、".join(x["waiting_on"])}' for x in r['waiting_units']]
+    lines.append(f'高杠杆卡点（{len(r["leverage"])}，计直接加间接卡住的单元数）')
+    lines += [f'  {_lab(x)}{_st(x)}  卡住 {x["count"]} 个单元：直接 {"、".join(x["blocks"])}'
+              + (f'；间接 {"、".join(x["indirect"])}' if x['indirect'] else '') for x in r['leverage']]
     lines.append(f'最近变化（{len(r["recent_changes"])}）')
     lines += [f'  {x["at"]}  {_lab(x)}  {x["from"]} → {x["to"]}  by {x["by"]}' + (f'：{x["note"]}' if x['note'] else '')
               for x in r['recent_changes']]

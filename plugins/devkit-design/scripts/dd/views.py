@@ -159,8 +159,9 @@ def view_readme(c):
     body += table(['对象', '类型', '状态', '最晚时点', '触发信号', '到期后'], _clock_rows(c)) + ['']
     body += ['## 阻塞与失效假设', '', '### 未处置的阻塞', '']
     lev = analysis.leverage(c.space, c.g)
-    body += table(['阻塞方', '类型', '阻塞的单元数', '阻塞的单元'],
-                  [[c.link(x['id']), TYPE_LABEL.get(x['type'], ''), str(x['count']), c.links(x['blocks'])]
+    body += table(['阻塞方', '类型', '阻塞的单元数（直接加间接）', '直接阻塞的单元', '间接阻塞的单元'],
+                  [[c.link(x['id']), TYPE_LABEL.get(x['type'], ''), str(x['count']), c.links(x['blocks']),
+                    c.links(x['indirect'])]
                    for x in lev]) + ['']
     st = analysis.stale(c.space, c.g)
     body += ['### 失效假设', '']

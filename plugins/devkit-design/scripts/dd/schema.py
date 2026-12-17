@@ -159,6 +159,7 @@ RELS = {
     'corrects':      [({'decision'}, {'decision'})],
     'amends':        [({'record'}, {'record'})],     # 05 §14，用户 2026-12-13 拍板
     'supersedes':    [({'handoff'}, {'handoff'}), ({'unit'}, {'unit'})],
+    'depends_on':    [({'unit'}, {'unit'})],   # 07 §21 Q1-a：依赖方要等被依赖方可交接；不许成环（DEPENDS_CYCLE）
     'absorbed_into': [({'record'}, {'unit', 'decision'} | set(LEDGER))],
     'raises':        [({'record', 'unit'}, {'issue', 'mismatch', 'request'})],
     'about':         [({'issue', 'mismatch', 'request'}, None)],

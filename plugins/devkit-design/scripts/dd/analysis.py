@@ -377,23 +377,123 @@ def invalid_assumptions(space, st):
     return out
 
 
+# 单元阻塞状态（07 §21 Q1-a）。本函数只算不存。
+BLOCK_DIRECT, BLOCK_INDIRECT, BLOCK_WAITING, BLOCK_READY = '直接被卡', '间接被卡', '等待上游单元', '可推进'
+HANDOFF_OK = ('可交接', '已交接')
+# 这三种单元不参与四档判定，状态栏直接写它们自己的单元状态
+OUT_OF_SCOPE = ('已交接', '暂缓', '作废')
+
+
+def _unit_deps(space, g, uid):
+    """uid 经 depends_on 直接依赖的单元（已存在的单元），按 ID 排序。"""
+    return sorted({e.dst for e in g.out_.get(uid, []) if e.rel == 'depends_on'
+                   and (_obj(space, e.dst) or {}).get('type') == 'unit'})
+
+
+def unit_states(space, g):
+    """每个单元的阻塞状态与卡点链：{单元 ID: {state, blockers, via, waiting_on}}。
+
+    - 直接被卡：unresolved_blockers 非空；blockers 为这些卡点。
+    - 间接被卡：不直接被卡，但沿 depends_on 可达的单元里有直接被卡的；via 逐个列出
+      {path: [本单元, …, 被卡单元], blockers: [卡点]}，每个被卡单元取最短路径。
+    - 等待上游单元：不被卡，但直接依赖的单元里有没到「可交接」「已交接」的；waiting_on 列这些单元。
+    - 可推进：以上都不是。
+    作废、已交接、暂缓的单元：state 直接写它们的单元状态，不判四档，也不向依赖方传递阻塞
+    （作废的依赖视为已撤销；已交接的已不拦人；暂缓的是负责人有意搁置，由等待上游体现）。
+    遍历时已访问集合防环（环在 check 里报 DEPENDS_CYCLE）。"""
+    live = lambda u: (_obj(space, u) or {}).get('type') == 'unit' and status(_obj(space, u)) not in OUT_OF_SCOPE
+    blockers = {u: unresolved_blockers(space, g, u) for u, o in space.objects.items()
+                if o.get('type') == 'unit' and live(u)}
+    out = {}
+    for uid, o in sorted(space.objects.items()):
+        if o.get('type') != 'unit':
+            continue
+        if not live(uid):
+            out[uid] = {'state': status(o), 'blockers': [], 'via': [], 'waiting_on': []}
+            continue
+        if blockers[uid]:
+            out[uid] = {'state': BLOCK_DIRECT, 'blockers': blockers[uid], 'via': [], 'waiting_on': []}
+            continue
+        seen, queue, via = {uid}, deque([(uid, [uid])]), []
+        while queue:
+            cur, path = queue.popleft()
+            for d in _unit_deps(space, g, cur):
+                if d in seen or not live(d):
+                    continue
+                seen.add(d)
+                if blockers[d]:
+                    via.append({'path': path + [d], 'blockers': blockers[d]})
+                else:
+                    queue.append((d, path + [d]))
+        if via:
+            out[uid] = {'state': BLOCK_INDIRECT, 'blockers': [], 'via': via, 'waiting_on': []}
+            continue
+        waiting = [d for d in _unit_deps(space, g, uid)
+                   if status(_obj(space, d)) not in HANDOFF_OK + ('作废',)]
+        out[uid] = {'state': BLOCK_WAITING if waiting else BLOCK_READY, 'blockers': [], 'via': [],
+                    'waiting_on': waiting}
+    return out
+
+
+def _indirect_closure(space, g, seeds):
+    """沿 depends_on 反向收集依赖 seeds 的单元（传递），不含 seeds；已交接、暂缓、作废的单元不收、也不穿过。"""
+    seen, queue, out = set(seeds), deque(seeds), set()
+    while queue:
+        cur = queue.popleft()
+        for e in g.in_.get(cur, []):
+            u = e.src
+            if e.rel != 'depends_on' or u in seen:
+                continue
+            o = _obj(space, u)
+            if not o or o.get('type') != 'unit' or status(o) in OUT_OF_SCOPE:
+                continue
+            seen.add(u)
+            out.add(u)
+            queue.append(u)
+    return out
+
+
 def leverage(space, g):
-    """高杠杆卡点：未处置、且 blocks 至少一个未作废单元的对象，按阻塞单元数降序。"""
+    """高杠杆卡点：未处置、且 blocks 至少一个未作废单元的对象。count = 直接卡住 + 沿 depends_on 间接卡住的单元数，降序。
+    blocks 是直接卡住的单元，indirect 是间接卡住的单元；已交接、暂缓单元自己算直接被卡，但不向依赖方传递。"""
     lever = {}
     for e in g.edges:
         src, dst = _obj(space, e.src), _obj(space, e.dst)
         if e.rel == 'blocks' and src and dst and not is_closed(src) and not is_dead(dst):
             lever.setdefault(e.src, set()).add(e.dst)
-    out = [dict(_brief_obj(space, k), blocks=sorted(v), count=len(v)) for k, v in lever.items()]
+    out = []
+    for k, direct in lever.items():
+        indirect = _indirect_closure(space, g, direct) - direct
+        out.append(dict(_brief_obj(space, k), blocks=sorted(direct), indirect=sorted(indirect),
+                        count=len(direct) + len(indirect)))
     out.sort(key=lambda x: (-x['count'], created_key(_obj(space, x['id']))))
     return out
 
 
-def zero_block_units(space, g):
-    """探索中 / 收敛中 / 可交接、且没有未处置阻塞的单元。"""
+BRIEF_UNIT_STATUS = ('探索中', '收敛中', '可交接')
+
+
+def _units_in_state(space, g, state):
+    st = unit_states(space, g)
     return [_brief_obj(space, o['id']) for o in sorted_objs(space.objects.values())
-            if o.get('type') == 'unit' and status(o) in ('探索中', '收敛中', '可交接')
-            and not unresolved_blockers(space, g, o['id'])]
+            if o.get('type') == 'unit' and status(o) in BRIEF_UNIT_STATUS and st[o['id']]['state'] == state]
+
+
+def zero_block_units(space, g):
+    """探索中 / 收敛中 / 可交接、且阻塞状态为可推进的单元（直接、间接被卡与等待上游的都不收）。"""
+    return _units_in_state(space, g, BLOCK_READY)
+
+
+def indirect_blocked_units(space, g):
+    """探索中 / 收敛中 / 可交接、且间接被卡的单元，带卡点链 via。"""
+    st = unit_states(space, g)
+    return [dict(u, via=st[u['id']]['via']) for u in _units_in_state(space, g, BLOCK_INDIRECT)]
+
+
+def waiting_units(space, g):
+    """探索中 / 收敛中 / 可交接、且在等上游单元的单元，带 waiting_on。"""
+    st = unit_states(space, g)
+    return [dict(u, waiting_on=st[u['id']]['waiting_on']) for u in _units_in_state(space, g, BLOCK_WAITING)]
 
 
 def brief(space, now, days=7, recent=10):
@@ -405,6 +505,8 @@ def brief(space, now, days=7, recent=10):
         'clock': {'expired': ck['expired'], 'due_soon': ck['due_soon']},
         'invalid_assumptions': invalid_assumptions(space, st),
         'zero_block_units': zero_block_units(space, g),
+        'indirect_blocked_units': indirect_blocked_units(space, g),
+        'waiting_units': waiting_units(space, g),
         'leverage': leverage(space, g),
         'recent_changes': recent_changes(space, recent),
         'stale_counts': st['counts'],

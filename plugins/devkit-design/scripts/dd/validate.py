@@ -410,8 +410,59 @@ def _validate_refs(obj, oid, t, known):
 
 # ---------- 状态与属性的不变式（跨对象）----------
 
+def _depends_cycles(objects):
+    """depends_on 成环检测（07 §21 Q1-a）：返回 [(环里最小的 ID, [环路径 ID…])]，每个强连通环报一次；自依赖也算。"""
+    adj = {}
+    for oid, o in objects.items():
+        for r in o.get('refs', []) if isinstance(o.get('refs'), list) else []:
+            if isinstance(r, dict) and r.get('rel') == 'depends_on' and r.get('to') in objects:
+                adj.setdefault(oid, set()).add(r['to'])
+
+    def reach(start):
+        seen, stack = set(), list(adj.get(start, ()))
+        while stack:
+            n = stack.pop()
+            if n not in seen:
+                seen.add(n)
+                stack.extend(adj.get(n, ()))
+        return seen
+
+    reached = {n: reach(n) for n in adj}
+    out, done = [], set()
+    for n in sorted(adj):
+        if n in done or n not in reached[n]:
+            continue
+        comp = sorted(m for m in reached[n] if m in reached and n in reached[m])
+        done.update(comp)
+        # 从 n 出发找回到 n 的最短路径，作为报出的环
+        prev, queue, path = {n: None}, [n], None
+        while queue and path is None:
+            nxt = []
+            for cur in queue:
+                for d in sorted(adj.get(cur, ())):
+                    if d == n:
+                        mid, x = [], cur
+                        while x != n:
+                            mid.append(x)
+                            x = prev[x]
+                        path = [n] + mid[::-1] + [n]
+                        break
+                    if d in comp and d not in prev:
+                        prev[d] = cur
+                        nxt.append(d)
+                if path is not None:
+                    break
+            queue = nxt
+        out.append((n, path))
+    return out
+
+
 def _invariants(objects):
     errs = []
+    for first, path in _depends_cycles(objects):
+        errs.append(problem('DEPENDS_CYCLE', first,
+                            '单元依赖成环：' + ' → '.join(f'{objects[x].get("title")}({x})' for x in path)
+                            + '；单元依赖必须是无环图，unlink 其中一条 depends_on（07 §21 Q1-a）'))
     incoming = {}
     for o in objects.values():
         for r in o.get('refs', []) if isinstance(o.get('refs'), list) else []:
@@ -588,6 +639,19 @@ def validate_prose(space):
                            if tgt.get('status') == '已交接' else f'用 dd supersede {oid} {r["to"]} 补上作废')
                     warns.append(problem('SUPERSEDED_ALIVE', r['to'],
                                          f'{oid} 以 supersedes 取代它，但它的状态仍是 {tgt.get("status")}；{fix}（05 §20）'))
+    anchored = {oid for oid, o in space.objects.items()
+                for r in (o.get('refs') if isinstance(o.get('refs'), list) else [])
+                if isinstance(r, dict) and r.get('rel') == 'blocks'
+                and (space.objects.get(r.get('to')) or {}).get('type') == 'unit'}
+    for oid, o in sorted(space.objects.items()):
+        t = o.get('type')
+        pending = (t == 'issue' and o.get('grade') == '拍板级' and o.get('status') == '待答') \
+            or (t == 'mismatch' and o.get('owed') != [])
+        if pending and oid not in anchored:
+            what = '待答的拍板级事项' if t == 'issue' else '未处置的错位'
+            warns.append(problem('BLOCKER_UNANCHORED', oid,
+                                 f'{what}没有 blocks 任何单元：卡哪个单元就 link {oid} blocks <单元ID>；'
+                                 '确实不卡的暂无豁免写法，警告会保留（07 §21 Q1-a，实现回填）'))
     return errs, warns
 
 
