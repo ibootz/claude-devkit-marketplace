@@ -4,7 +4,7 @@
 # ///
 """tech-doc 网页与简报共用词条库。正文里的名词悬停看释义、点开看原文。
 
-只用标准库，`python3 wiki.py …` 与 `uv run wiki.py …` 都能跑。网页用法见 references/web.md。简报流程与判据见 references/wiki.md。
+只用标准库，`python3 wiki.py …` 与 `uv run wiki.py …` 都能跑。网页与简报的流程、判据都在 references/wiki.md（网页看其中「网页场景」一节）。
 
 子命令：
     wiki.py quotes <wiki.json> --root <原文仓根> [--root …]
@@ -29,7 +29,7 @@ wiki.json 结构：
       "entries": [{"id": "", "title": "", "aliases": [], "summary": "", "related": [], "figs": ["flow"],
                    "quotes": [{"src": "docs/x.md", "line": 12, "text": ""}]}]
     }
-    summary 只取两种形态：「『原文逐字片段』」（片段可用 …… 连接；原文里的「」改写成『』）或 "AI 理解：≤20 字"。
+    summary 只取两种形态：「原文逐字片段」（只有这一对「」作摘句边界；片段可用 …… 连接；片段里原文自带的「」改写成『』）或 "AI 理解：≤20 字"。
 
 退出码：0 通过（可能有提醒）；1 输入缺失或格式错；2 有不合格项（quote 对不上原文、页映射指向
 不存在的词条或词面不在该页），stderr 逐条列出。

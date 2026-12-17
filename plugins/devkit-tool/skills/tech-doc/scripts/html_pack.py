@@ -48,11 +48,11 @@ MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
         ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
 BRIEF = """设计简报｜按网页设计老手的标准制作公开发布的互动式网页，外壳是文档站：顶栏搜索、分区标签、左侧栏、本页目录。
 正文写成若干 article[data-page]：data-title 页标题（外壳生成 h1，正文不写 h1），data-tab 分区，data-group 侧栏分组，data-ref 标参考页。
-首页先放 <p class="lead"> 一句话答案。每节只讲一个问题。默认露出主线、拍板论证与选项、影响拍板的风险摘要；细节、原文、明细表和风险明细点开再看。
+首页先放 <p class="lead"> 一句话答案。每节只讲一个问题。默认露出主线、拍板论证与选项、影响拍板的风险摘要（待拍板项超过 5 条时每条露一行：问句、推荐、一句代价）；细节、原文、明细表和风险明细点开再看。
 结论、说明、风险用 <aside class="callout tip|info|warn"><b>标题</b>正文</aside>。一屏一个焦点，避开渐变字、emoji、成排徽章和滥用动效。
 让每个筛选、切换和点选详情回答真实问题。检查键盘、窄屏和 prefers-reduced-motion。
 源稿与成品分开：源稿留在临时工作目录、图用文件路径引用，每次 pack 源稿 -o 成品；成品不当源稿再改。先读 references/web.md。"""
-REMINDER = "设计复核｜按公开发布的互动式网页交付，避免 Word / md 全文平铺。首页一句答案，每页每节一问一焦点，露出主线、拍板论证与选项和影响拍板的风险摘要，细节与风险明细收进抽屉与折叠。保持克制冷静，兼顾审美与实用。检查键盘、窄屏与减弱动效。交付前跑 web_review.py 外审。"
+REMINDER = "设计复核｜按公开发布的互动式网页交付，避免 Word / md 全文平铺。首页一句答案，每页每节一问一焦点，露出主线、拍板论证与选项和影响拍板的风险摘要，细节与风险明细收进抽屉与折叠。保持克制冷静，兼顾审美与实用。检查键盘、窄屏与减弱动效。交付前跑 web_review.py 外审（一轮，意见逐条列给用户）。"
 WARN_BYTES = 20 * 1024 * 1024
 DEFAULT_MINUTES = 15
 # svg-diagram 的描述：顶层恰含其一；SVG 里的内嵌格式与 devkit-readable 里 svg-diagram 的 render.py 一致
@@ -106,20 +106,22 @@ def template_html(title: str, body: str, style: str | None = None, minutes: int 
 
 # ---------- pack ----------
 
-def encode_image(p: Path, max_width: int) -> str:
-    data = p.read_bytes()
+def encode_image(p: Path, max_width: int) -> tuple[str, int | None]:
+    """返回 data URI 与缩图前的原宽；没有缩图时原宽为 None。"""
+    data, shrunk_from = p.read_bytes(), None
     mime = MIME.get(p.suffix.lower(), "application/octet-stream")
     if mime in ("image/png", "image/jpeg", "image/webp") and max_width > 0:
         from PIL import Image
         with Image.open(io.BytesIO(data)) as im:
+            im_width = im.width
             if im.width > max_width:
                 im = im.resize((max_width, round(im.height * max_width / im.width)), Image.LANCZOS)
                 buf = io.BytesIO()
                 fmt = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}[mime]
                 im.save(buf, fmt, optimize=True, **({"quality": 88} if fmt != "PNG" else {}))
                 if buf.tell() < len(data):
-                    data = buf.getvalue()
-    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
+                    data, shrunk_from = buf.getvalue(), im_width
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}", shrunk_from
 
 
 def diagram_spec(p: Path) -> dict | None:
@@ -431,7 +433,11 @@ def pack_soup(soup: BeautifulSoup, base: Path, max_width: int, warnings: list[st
         if p.suffix.lower() == ".svg":
             img = inline_image(img, p)
         else:
-            img["src"] = encode_image(p, max_width)
+            img["src"], shrunk_from = encode_image(p, max_width)
+            # 外壳按 naturalWidth / 2 估位图可读宽度（2 倍图假设）。缩图后 naturalWidth 变小，估算会失准：
+            # 作者没写 data-read-width 时按原图宽的一半补上，它是显示宽度（CSS 像素），与缩图无关。
+            if shrunk_from and not img.get("data-read-width"):
+                img["data-read-width"] = str(round(shrunk_from / 2))
         if p not in names:
             names[p] = img.get("data-diagram") or img.get("data-excalidraw") or unique_name(p.stem, used)
         name = names[p]

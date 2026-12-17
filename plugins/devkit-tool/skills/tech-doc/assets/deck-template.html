@@ -33,7 +33,7 @@ html,body{margin:0;background:var(--muted);font-family:var(--font-sans);color:va
 
 a{color:var(--primary)}
 
-/* ---------- 默认：滚动阅读（无 JS、钉钉预览、打印时也是这个样子） ---------- */
+/* ---------- 默认：滚动阅读（无 JS、钉钉预览时也是这个样子） ---------- */
 #stage{width:1280px;margin:24px auto;counter-reset:pg}
 .slide{position:relative;width:1280px;height:720px;margin:0 auto 28px;padding:64px 72px 52px;background:var(--background);
   border-radius:var(--radius);box-shadow:0 6px 28px oklch(from color-mix(in srgb,var(--foreground) 80%,var(--background)) 0.22 0.015 h / 8%);overflow:hidden;counter-increment:pg}
@@ -64,18 +64,6 @@ html.deck #notes.show{display:block}
 #nav{position:fixed;right:14px;bottom:12px;gap:6px;z-index:6}
 #nav button{background:var(--foreground);color:var(--background);border:1px solid var(--accent);border-radius:var(--radius);padding:6px 12px;font-size:13px;cursor:pointer;font-family:var(--font-sans)}
 #nav button:hover{background:var(--accent);color:var(--accent-foreground)}
-
-/* ---------- 打印 / 导出 PDF：一页一张 ---------- */
-@media print{
-  #wiki-pop,#wiki-tip{display:none!important} .wk{border:0}
-  @page{size:1280px 720px;margin:0}
-  html,body{background:var(--background)!important;height:auto!important;overflow:visible!important}
-  #viewport{position:static!important;display:block!important}
-  #stage{transform:none!important;zoom:1!important;width:1280px!important;height:auto!important;margin:0!important}
-  .slide{display:block!important;position:relative!important;margin:0!important;border-radius:0!important;box-shadow:none!important;break-after:page}
-  .chrome,#notes,#nav{display:none!important}
-  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-}
 
 /* ---------- 文字 ---------- */
 h1{font-size:44px;line-height:1.25;margin:0 0 18px;letter-spacing:.5px}
@@ -254,8 +242,6 @@ figure.fig > svg{width:auto}
   document.getElementById('notesBtn').onclick=function(){ if(mode==='deck') toggleNotes(); };
   modeBtn.onclick=function(){ setMode(mode==='deck'?'scroll':'deck'); };
   window.addEventListener('resize',fit);
-  window.addEventListener('beforeprint',function(){ stage.style.transform=''; stage.style.zoom=''; });
-  window.addEventListener('afterprint',fit);
   if(/[?&]notes=1/.test(q)) notes.classList.add('show');
   slides[cur].classList.add('active');
   setMode(mode);

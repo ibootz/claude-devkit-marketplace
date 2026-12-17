@@ -52,7 +52,7 @@ api[订单服务]:::svc -->|推送任务| mq[消息队列]:::plat
 
 ## 四、选载体
 
-- 先调 `devkit-readable:diagram-types` 定图型，再按 `show-me` 调 `devkit-readable:svg-diagram`。Markdown 引用文档旁 `figures/` 里的 SVG 或 PNG 文件，同目录留 JSON 图源。用户点名 Excalidraw 时保留 `.excalidraw` 和 PNG。
+- 画新图按 SKILL.md 开头的画图入口：`show-me` 定视图与载体 → `devkit-readable:diagram-types` 定图型 → `devkit-readable:svg-diagram`。复用已有的图、不改图型时不走入口，按 doc.md 第四步末段的复用判据核对（HTML 的图宽判据在 [图宽与复用原图](web.md#图宽与复用原图)）。Markdown 引用文档旁 `figures/` 里的 SVG 或 PNG 文件，同目录留 JSON 图源。用户点名 Excalidraw 时保留 `.excalidraw` 和 PNG。
 - **svg-diagram 用不了**：按 `show-me` 的「svg-diagram 用不了时」处理——只是转 PNG 跑不通就用 SVG 交付；都不行才退 mermaid（自动排版），不退 Excalidraw（坐标靠 AI 手算、无检查）。mermaid 源码写进 md；要发布到不渲染 mermaid 的平台时，先导出 PNG 再引用，源文件 `.mmd` 同放 `figures/`。
 - 单文件 HTML 文档先按 [网页设计](web.md) 选择主视觉和原图位置。用 `--inline --tokens <本文档>` 渲染到临时目录，由 `scripts/html_pack.py` 把本地 SVG 内联，源稿一并保存。简单图可直接手写 SVG。HTML 不用 Mermaid，细则见 `html.md` 第四节。
 

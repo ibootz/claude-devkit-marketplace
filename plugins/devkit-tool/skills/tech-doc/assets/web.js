@@ -110,7 +110,7 @@
       for (const n of el.childNodes) {
         if (n.nodeType !== 1) continue;
         const tag = n.localName;
-        if (n.matches('.page-head,.copy,.otp-mini,script,style,svg,.seg,.track,.fig-hint')) continue;
+        if (n.matches('.page-head,.copy,.otp-mini,script,style,svg,.seg,.track,.track-hint,.fig-hint')) continue;
         if (/^h[1-6]$/.test(tag)) out.push('#'.repeat(Math.min(+tag[1], 6)) + ' ' + clean(n.textContent));
         else if (tag === 'p' || tag === 'figcaption') out.push(clean(n.textContent));
         else if (tag === 'ul' || tag === 'ol') all(':scope > li', n).forEach((li, i) => out.push((tag === 'ol' ? (i + 1) + '. ' : '- ') + clean(li.textContent)));
@@ -369,6 +369,7 @@
     function paint() {
       buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
       items.forEach(item => { item.hidden = !matches(item, buttons[index]); });
+      box._painted?.();
     }
     buttons.forEach((b, i) => b.addEventListener('click', () => { index = i; paint(); }));
     box._select = item => {
@@ -393,11 +394,30 @@
     const buttons = views.map(view => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = view.dataset.view;
+      if (box.dataset.views === 'steps') {
+        // 阶段名做成可点的标签；textContent 不变，切换匹配照旧按名称。
+        const label = document.createElement('span');
+        label.className = 'lbl';
+        label.textContent = view.dataset.view;
+        b.append(label);
+      } else b.textContent = view.dataset.view;
       row.append(b);
       return b;
     });
     group(box, buttons, views, (v, b) => v.dataset.view === b.textContent);
+    if (box.dataset.views === 'steps' && buttons.length > 1) {
+      // 阶段条看起来像静态进度条，读者会漏看后面几段：条下常显可点提示与当前位置。
+      const hint = document.createElement('p');
+      hint.className = 'track-hint';
+      hint.setAttribute('aria-live', 'polite');
+      const paintHint = () => {
+        const i = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+        hint.textContent = `共 ${buttons.length} 步，点阶段名切换 · 当前第 ${i + 1} 步`;
+      };
+      box._painted = paintHint;  // 点按钮、搜索或 #id 跳到某一步时都会重画
+      row.after(hint);
+      paintHint();
+    }
   }
   for (const table of all('table[data-bars]')) {
     const cells = all('tbody tr', table).map(row => row.lastElementChild).filter(Boolean);
@@ -509,10 +529,10 @@
     if (figures[fi].isConnected) figures[fi].before(figSlot);
     stage.append(figures[fi]);
     stage.scrollTop = stage.scrollLeft = 0;
-    // 窄屏默认放大到可读宽度（按「适应全图」看全貌）；宽屏默认适应全图。
-    const zoomed = stage.classList.toggle('zoom', NARROW.matches);
+    // 宽屏与窄屏都默认适应全图，先看全貌与图例；按「放大」切到可读宽度看细节。
+    stage.classList.remove('zoom');
     layoutFigure(figures[fi]);
-    zoom.textContent = zoomed ? '适应全图' : '放大';
+    zoom.textContent = '放大';
     $('.dbar span', gallery).textContent = (fi + 1) + ' / ' + figures.length;
   }
   figures.forEach((fig, i) => {
@@ -568,7 +588,7 @@
     for (const p of pages) {
       let section = '';
       for (const el of all(BLOCK + ',h2,h3', p.el)) {
-        if (el.closest('.page-head,.otp-mini,.copy,.seg,.track,.fig-hint,svg')) continue;
+        if (el.closest('.page-head,.otp-mini,.copy,.seg,.track,.track-hint,.fig-hint,svg')) continue;
         const outline = el.matches('h2,h3') && isOutline(el);
         if (outline) { section = clean(el.textContent); ensureId(el, el.textContent); }
         if (el.querySelector(BLOCK)) continue;

@@ -193,6 +193,15 @@ def main():
         assert ends == [False, False, False, True, False, False], ("4+2 折行：第 4 项行尾不画箭头", ends)
         assert not page.evaluate("document.querySelector('.flow').classList.contains('stack')")
         assert not page.evaluate("document.querySelector('.track').classList.contains('stack')"), "宽屏阶段条横排"
+        # 阶段条看得出可点：阶段名是带边框的标签、当前项高亮、条下常显提示并随切换更新。
+        hint_text = "document.querySelector('.track-hint').textContent"
+        assert page.evaluate(hint_text) == "共 7 步，点阶段名切换 · 当前第 1 步"
+        lbl = page.evaluate("""(() => { const l = document.querySelectorAll('.track .lbl');
+          return [l.length, getComputedStyle(l[0]).borderTopStyle, getComputedStyle(l[0]).borderTopColor !== getComputedStyle(l[1]).borderTopColor,
+                  getComputedStyle(document.querySelector('.track button')).cursor]; })()""")
+        assert lbl == [7, "solid", True, "pointer"], ("阶段名为可点标签、当前项与其余区分", lbl)
+        page.locator(".track button").nth(2).click()
+        assert page.evaluate(hint_text).endswith("当前第 3 步"), "提示随切换更新"
         page.locator("article.on figure img, article.on figure svg").first.click()
         page.wait_for_timeout(200)
         assert page.locator("dialog.gallery [data-zoom]").inner_text() == "放大", "宽屏图库默认适应全图"
@@ -204,7 +213,7 @@ def main():
         assert hint == [True, "block", "none"], ("宽屏缩小的图提示点图看大图、不提示横滑", hint)
         margin = page.evaluate("getComputedStyle(document.querySelector('main figure .fig-open')).marginLeft")
         assert margin == "0px", ("只剩点图提示时居中，不留左边距", margin)
-        print("PASS  宽屏：折叠行箭头右对齐（有无状态、只有标题）、路线折行行尾无箭头、阶段条横排")
+        print("PASS  宽屏：折叠行箭头右对齐（有无状态、只有标题）、路线折行行尾无箭头、阶段条横排且可点标签与提示随切换更新")
 
         page.set_viewport_size({"width": 390, "height": 844})
         page.goto(layout)
@@ -237,16 +246,16 @@ def main():
         assert all(h >= 44 for _, h in page.evaluate(SIZE, "dialog.gallery[open] button")), "图库按钮 ≥44"
         fit = """(() => { const s = document.querySelector('.stage'), p = s.querySelector('figure :is(img,svg)');
           return [p.getBoundingClientRect().width, s.clientWidth]; })()"""
-        # 窄屏图库默认放大到可读宽度并提示横滑；按「适应全图」看全貌。
-        assert page.evaluate(fit)[0] >= 1400 * 11 / 16 - 1, "窄屏图库默认可读宽度"
+        # 窄屏图库默认适应全图（看得到全貌和图例），不提示横滑；按「放大」切到可读宽度并提示横滑。
+        pic_w, stage_w = page.evaluate(fit)
+        assert pic_w <= stage_w, ("窄屏图库默认适应全图", pic_w, stage_w)
+        assert page.evaluate("getComputedStyle(document.querySelector('.stage .fig-hint')).display") == "none"
+        assert page.locator("dialog.gallery [data-zoom]").inner_text() == "放大"
+        page.click("dialog.gallery [data-zoom]")
+        assert page.evaluate(fit)[0] >= 1400 * 11 / 16 - 1, "按放大切到可读宽度"
         assert page.locator("dialog.gallery [data-zoom]").inner_text() == "适应全图"
         hint = page.evaluate("(() => { const h = document.querySelector('.stage .fig-hint'); return [getComputedStyle(h).display, getComputedStyle(h.querySelector('.fig-open')).display]; })()")
         assert hint == ["block", "none"], ("放大态提示横滑，不再提示点图", hint)
-        page.click("dialog.gallery [data-zoom]")
-        pic_w, stage_w = page.evaluate(fit)
-        assert pic_w <= stage_w, ("适应全图", pic_w, stage_w)
-        assert page.evaluate("getComputedStyle(document.querySelector('.stage .fig-hint')).display") == "none"
-        assert page.locator("dialog.gallery [data-zoom]").inner_text() == "放大"
         page.keyboard.press("Escape")
         page.wait_for_timeout(100)
         back = page.evaluate("document.querySelector('article.on figure .fig-scroll > *').getBoundingClientRect().width")
@@ -272,7 +281,7 @@ def main():
         page.keyboard.press("Escape")
         trail = page.evaluate("(() => { const t = document.querySelector('.trail span:last-child'); return getComputedStyle(t).textOverflow; })()")
         assert trail == "ellipsis", "窄屏面包屑末段省略号"
-        print("PASS  窄屏图库默认可读宽度并提示横滑、可切适应全图、按钮 ≥44、面包屑省略号、搜索弹层留边、空查询列小节并跳转、标题命中路径到小节")
+        print("PASS  窄屏图库默认适应全图、按放大切到可读宽度并提示横滑、按钮 ≥44、面包屑省略号、搜索弹层留边、空查询列小节并跳转、标题命中路径到小节")
 
         page.goto(layout)
         page.evaluate("document.documentElement.dataset.theme = 'dark'")

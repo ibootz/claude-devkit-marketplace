@@ -95,24 +95,23 @@ def names():
 
 
 def no_print():
-    """assets（deck 除外）、scripts、tests 下不留打印能力。Python 的 print( 与 agy 的 --print 参数不算。"""
+    """tech-doc 的 assets、scripts、references 与插件 tests 下不留打印能力（网页与简报都不提供）。
+    Python 的 print( 与 agy 的 --print 参数不算；本文件自己的正则与说明不扫。"""
     allowed = re.compile(r"\bprint\(|--print(?:-timeout|=)|\bprint-timeout\b")
-    # deck 自带打印，属豁免：style 测试解析 deck 样式前先剥掉它的打印块。
-    exempt = {("tech-doc-style.test.py", r'css = re.sub(r"@media print')}
     hits = []
-    for root in (SKILL / "assets", SKILL / "scripts", PLUGIN / "tests"):
+    for root in (SKILL / "assets", SKILL / "scripts", SKILL / "references", PLUGIN / "tests"):
         for path in sorted(root.rglob("*")):
-            if not path.is_file() or path.suffix not in (".py", ".js", ".css", ".html", ".json"):
+            if not path.is_file() or path.suffix not in (".py", ".js", ".css", ".html", ".json", ".md"):
                 continue
-            if path.name in ("deck-template.html", "tech-doc-web.test.py") or "deck" in path.name:
+            if path.name == "tech-doc-web.test.py":
                 continue
             for n, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
-                if any(path.name == f and line.strip().startswith(t) for f, t in exempt):
-                    continue
-                if PRINT.search(allowed.sub("", line)):
+                # 说明文档里旧稿兼容会提到 data-expand，只查打印与 PDF。
+                pattern = re.compile(r"print|打印|PDF", re.I) if path.suffix == ".md" else PRINT
+                if pattern.search(allowed.sub("", line)):
                     hits.append(f"{path.relative_to(PLUGIN)}:{n}: {line.strip()[:80]}")
     assert not hits, "\n".join(hits)
-    print("PASS  打印痕迹为 0（deck 除外）")
+    print("PASS  打印痕迹为 0（含简报）")
 
 
 ROUTE_BODY = """<section><h2>走哪条路？</h2>

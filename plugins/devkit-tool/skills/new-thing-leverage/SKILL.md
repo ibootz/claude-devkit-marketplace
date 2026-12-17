@@ -78,7 +78,7 @@ when_to_use: |
 1. 对照 `new-thing-understand` 的 `references/articles.md` 末尾的 Merrill 五原则检查表核对，重点是「问题中心」（方案回到访谈里的进步陈述）与「整合」（落到使用者的系统上）。
 2. 方案与访谈摘要的约束清单逐条对照：每条约束要么被某条路径满足，要么写明哪条路径违反了它。
 3. 交付格式是 HTML 时，在产物目录里重跑 new-thing-understand「收尾」那条 `html_pack.py assemble` 命令。用 `--style <id>` 传入 `run-log.md` 记录的风格。记录缺失时先读原成品的 `tech-doc-style` 元数据。未指定时沿用首篇元数据或缺省风格。文件列表在 `70-*.html` 之后追加实际出了的 `81-adopt.html`、`82-join.html`；`80-interview.md` 是过程记录，不进 HTML。
-4. HTML 合篇到 0 警告后，必须按 [交付前外审](../tech-doc/references/web.md#交付前外审) 运行 `web_review.py`，按结果改稿复审或说明未通过、不可用的原因。
+4. HTML 合篇到 0 警告后，按 [交付前外审](../tech-doc/references/web.md#交付前外审) 跑一轮 `web_review.py`，把审稿意见逐条列给使用者（不可用时写明原因）；不按意见自动修改，也不跑第二轮。
 5. 告诉使用者：交付格式是 HTML 时只给那一个 HTML 文件；各篇一句话提要、推荐路径、待对齐清单最关键的 3 项、建议的下一步（通常是带着待对齐清单去找对应的人，或用 grilling 拷问推荐路径）。
 
 ## 参考文件
