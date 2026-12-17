@@ -149,7 +149,7 @@
       "source": "./plugins/devkit-design",
       "category": "Development",
       "description": "接入方案设计 - 8 个 skill 从引导、立项到交接收尾，数据经 scripts/dd.py 读写校验；开发中",
-      "version": "0.15.0"
+      "version": "0.15.1"
     }
   ]
 }
