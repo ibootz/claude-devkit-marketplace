@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import datetime
 
-from . import analysis, closing, docpack, export, handoff, humandoc, migrate, ops, query, rename, scan, store, textout, upstream, views
+from . import analysis, board, closing, docpack, export, handoff, humandoc, migrate, ops, query, rename, scan, store, textout, upstream, views
 from .schema import MACHINES, RELS, TYPE_LABEL, TYPES
 from .validate import validate_data, validate_prose
 
@@ -340,6 +340,14 @@ def _analysis_parsers(sub, common):
     _now_opts(p)
     p.add_argument('--recent', type=int, default=10, help='最近变化取几条，缺省 10')
 
+    p = sub.add_parser('board', parents=[common], help='生成单元看板 views/board.html，或输出看板数据 json',
+                       description='看板：单元按 depends_on 拓扑分层的依赖图（红、橙、黄、浅蓝、绿、灰、浅灰虚线表示阻塞状态）加卡点表，'
+                                   '点单元节点展开汇总；单文件、离线可开。缺省（--format html）写 views/board.html，'
+                                   '数据层有错误时拒绝；render 与写命令后的自动 render 也会重生它。'
+                                   '--format json 只读：把同一份数据（单元节点、depends_on 边、四档状态、卡点表、'
+                                   '每单元挂的对象、未归属对象）写到标准输出，不落盘，数据被手改坏时照常运行。')
+    p.add_argument('--format', choices=['html', 'json'], default='html', help='缺省 html')
+
     sub.add_parser('render', parents=[common], help='重新生成 views/ 下的 md 视图',
                    description='写命令成功后会自动跑；手改了正文或想确认视图最新时手动跑。'
                                '数据层有错误时拒绝（视图不基于坏数据生成），先按 check 修好。'
@@ -469,7 +477,7 @@ def run(args):
         except humandoc.DocError as e:
             raise ops.DDError(e.problems, e.hint)
         return r, errs, humandoc.text_check(r)
-    if c in READ_ONLY:
+    if c in READ_ONLY or (c == 'board' and args.format == 'json'):
         bad = validate_data(sp)
         if bad:
             ops.WARNINGS.append({'code': 'DATA_INVALID', 'where': sp.root,
@@ -517,6 +525,16 @@ def run(args):
     if c == 'health':
         r = closing.health(sp)
         return r, [], closing.text_health(r)
+    if c == 'board':
+        if args.format == 'json':
+            r = board.build(sp)
+            return r, [], json.dumps(r, ensure_ascii=False, indent=2)
+        errs = validate_data(sp)
+        if errs:
+            raise ops.DDError(errs, ops.FIX_HINT)
+        r = views.render(sp)
+        return {'file': 'views/' + views.BOARD_HTML, 'written': 'views/' + views.BOARD_HTML in r['written']}, [], \
+            f'已生成 views/{views.BOARD_HTML}（视图同步重生：改动 {len(r["written"])} 个，未变 {len(r["unchanged"])} 个）'
     if c == 'render':
         errs = validate_data(sp)
         if errs:

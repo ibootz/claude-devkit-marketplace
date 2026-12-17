@@ -18,10 +18,14 @@ from .schema import MACHINES, MATURITY, TYPE_LABEL
 
 NOTICE = '本文件由脚本生成，勿手改；改数据后重新生成'  # 逐字固定，hook 与测试按原文匹配
 # 固定文件（相对 views/）。上游视图另按上游个数生成 upstream/<上游ID>.md，未挂上游的事实进 upstream/unattached.md。
+# 单元汇总视图另按单元个数生成 units/<单元正文同名>.md，加 units/未归属.md（0.12.0，07 §21 Q4-a）；
+# 看板 board.html 由 render 另行生成（不进 build，export 不带）。
 VIEW_FILES = ['README.md', 'units.md', 'decisions.md', 'ledger.md', 'upstream/README.md',
               'coverage.md', 'handoffs.md', 'terms.md']
 UPSTREAM_DIR = 'upstream'
 UNATTACHED = 'unattached.md'  # 与 ID 格式（两位大写前缀-四位字符）不会撞名
+UNITS_DIR = 'units'
+BOARD_HTML = 'board.html'
 LEGACY_FILES = ['upstream.md']  # 0.8.0 及以前的单文件上游视图，render 时删除
 LEGACY_HTML = ['reader.html']  # 0.8.1 的脚本读本，0.9.0 起不再生成（06 §6），render 时删除
 WARN_CHARS, MAX_CHARS = 20000, 35000  # 文档组织规范：超 2 万提醒拆，超 3.5 万必须拆（按字符计）
@@ -78,8 +82,10 @@ class Ctx:
     """targeter(对象, base) -> 相对 base 的链接目标；base 是当前视图文件所在目录（相对空间根，如 views、
     views/upstream）。缺省用 target（链 data JSON 与正文），export 换成链导出的 md。"""
 
-    def __init__(self, space, targeter=None, base='views', g=None):
+    def __init__(self, space, targeter=None, base='views', g=None, has_board=None):
         self.space = space
+        # 看板 board.html 只在 render 落盘时生成；export 换了 targeter，导出目录里没有它，视图里就不写它的链接
+        self.has_board = targeter is None if has_board is None else has_board
         self.objects = space.objects
         self.g = g or Graph(space)
         self.base = base
@@ -88,7 +94,7 @@ class Ctx:
 
     def at(self, base):
         """同一份数据、换一个所在目录的 Ctx（子目录里的视图用）。"""
-        return Ctx(self.space, self.raw_targeter, base, self.g)
+        return Ctx(self.space, self.raw_targeter, base, self.g, self.has_board)
 
     def link(self, oid):
         o = self.objects.get(oid)
@@ -149,7 +155,11 @@ def view_readme(c):
     rows = [[s, str(sum(1 for u in units if status(u) == s))] for s in MACHINES['unit']['states']]
     body += table(['状态', '单元数'], rows) + ['', '逐个单元见 [units.md](units.md)。', '']
     body += ['## 其他视图', '',
-             '- [units.md](units.md)：设计单元', '- [decisions.md](decisions.md)：拍板',
+             '- [units.md](units.md)：设计单元（总表，逐个单元的汇总视图在 [units/](units/) 下，不挂单元的对象见 '
+             '[units/未归属.md](<units/未归属.md>)）']
+    if c.has_board:
+        body.append('- [board.html](board.html)：单元看板（依赖图与卡点表，浏览器打开）')
+    body += ['- [decisions.md](decisions.md)：拍板',
              '- [ledger.md](ledger.md)：台账', '- [upstream/README.md](upstream/README.md)：上游与事实层（一个上游一份）',
              '- [coverage.md](coverage.md)：需求覆盖', '- [handoffs.md](handoffs.md)：交接包',
              '- [terms.md](terms.md)：术语对照', '']
@@ -179,14 +189,16 @@ def view_readme(c):
 
 
 def view_units(c):
+    from . import board
+    files = board.unit_files(c.space)
     rows = []
     for u in c.of_type('unit'):
         covers = [e.dst for e in c.g.out_.get(u['id'], []) if e.rel == 'covers']
         blockers = analysis.unresolved_blockers(c.space, c.g, u['id'])
         rows.append([c.link(u['id']), esc(status(u)), esc(u.get('owner')), esc(u.get('handoff_tier')),
-                     str(len(covers)), str(len(blockers))])
-    return page('设计单元', ['阻塞数只算未处置的阻塞方。', ''] +
-                table(['单元', '状态', '负责人', '交接档位', '承接需求数', '阻塞数'], rows))
+                     str(len(covers)), str(len(blockers)), f'[汇总](<units/{files[u["id"]]}>)'])
+    return page('设计单元', ['阻塞数只算未处置的阻塞方；「单元视图」是该单元的汇总（依据、指向它的对象、依赖、卡点链）。', ''] +
+                table(['单元', '状态', '负责人', '交接档位', '承接需求数', '阻塞数', '单元视图'], rows))
 
 
 def view_decisions(c):
@@ -369,6 +381,8 @@ def build(space, targeter=None):
     c = Ctx(space, targeter)
     out = {name: BUILDERS[name](c) for name in VIEW_FILES if name in BUILDERS}
     out.update(upstream_views(c.at('views/' + UPSTREAM_DIR)))
+    from . import unitviews
+    out.update(unitviews.build(c))
     return dict(sorted(out.items()))
 
 
@@ -402,8 +416,10 @@ def render(space):
     d = os.path.join(space.root, 'views')
     os.makedirs(d, exist_ok=True)
     files = build(space)
+    from . import board
+    extra = {BOARD_HTML: board.render_html(space)}
     written, same, removed = [], [], []
-    for name, text in files.items():
+    for name, text in {**files, **extra}.items():
         p = os.path.join(d, *name.split('/'))
         os.makedirs(os.path.dirname(p), exist_ok=True)
         data = text.encode('utf-8')
@@ -423,6 +439,9 @@ def render(space):
     ud = os.path.join(d, UPSTREAM_DIR)
     if os.path.isdir(ud):
         stale += [f'{UPSTREAM_DIR}/{fn}' for fn in sorted(os.listdir(ud)) if fn.endswith('.md')]
+    sd = os.path.join(d, UNITS_DIR)
+    if os.path.isdir(sd):  # 改名或删了单元后，units/ 下留下的旧单元视图
+        stale += [f'{UNITS_DIR}/{fn}' for fn in sorted(os.listdir(sd)) if fn.endswith('.md')]
     for name in stale:
         p = os.path.join(d, *name.split('/'))
         if name not in files and os.path.isfile(p) and _generated(p):
