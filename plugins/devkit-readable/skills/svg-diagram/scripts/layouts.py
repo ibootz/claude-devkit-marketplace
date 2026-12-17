@@ -16,7 +16,7 @@ import math
 import re
 from datetime import date
 
-from render import (Box, ROUND_SHAPES, header_box, zone_title_boxes, column_width, corner_radius, draw_arrow, draw_edges, draw_node, draw_shape,
+from render import (Box, ROUND_SHAPES, header_box, zone_title_boxes, col_w, corner_radius, draw_arrow, draw_edges, draw_node, draw_shape,
                     ellipse_segs, esc, line_seg, node_metrics, rect_segs, role_style, route, seg_hits_box, text_w,
                     top_offset, wrap, _dist, _lerp, _towards)
 
@@ -127,7 +127,7 @@ def layout_tree(spec, th, findings):
     L = th["layout"]
     roots = _tree_roots(spec)
     nodes = list(_walk(roots))
-    colw = spec.get("col_width") or column_width(nodes, th)
+    colw = col_w(spec, nodes, th)
     right_dir = spec.get("direction", "down") == "right"
     for n in nodes:
         tl, dl, h = node_metrics(n, th, colw)
@@ -226,7 +226,7 @@ def layout_lanes(spec, th, findings):
     L = th["layout"]
     lanes = spec.get("lanes") or []
     steps = spec.get("steps") or []
-    colw = spec.get("col_width") or column_width(steps, th)
+    colw = col_w(spec, steps, th)
     gx, gutter, zp = L["grid_gap_x"], L["gutter"], L["zone_pad"]
     latin = th["font"]["latin_w"]
     lane_ids = [ln.get("id") for ln in lanes]
@@ -335,12 +335,12 @@ def layout_tasks(spec, th, findings):
     step = axis.get("step")
     if not step:
         cands = (1, 2, 7, 14, 28, 56) if is_date else (1, 2, 5, 10, 20, 50, 100, 200, 500)
-        step = next((c for c in cands if span / c <= 12), cands[-1])
+        step = next((c for c in cands if span / c <= L.get("max_ticks", 12)), cands[-1])
     t1 = t0 + math.ceil(span / step) * step
     ls = L["label_size"]
     fmt = axis.get("format", "{n}")
     tick_w = max(text_w(_tick_label(t0 + i * step, is_date, fmt), ls, latin) for i in range(int((t1 - t0) / step) + 1)) + 32
-    tl_w = axis.get("width") or max(600, tick_w * (t1 - t0) / step)
+    tl_w = axis.get("width") or max(L.get("axis_min", 600), tick_w * (t1 - t0) / step)
     unit = tl_w / (t1 - t0)
     ts = L["title_size"]
     label_w = min(max([text_w(t.get("title", ""), ts, latin) for t in tasks] + [L["col_min"] * 0.6]) + L["zone_pad"], L["col_max"])
@@ -458,6 +458,7 @@ def layout_entities(spec, th, findings):
             w = text_w(nm, ds, latin) + (text_w(k, ds, latin) + kgap if k else 0) + (text_w(ty, ds, latin) + 2 * kgap if ty else 0)
             want = max(want, w + 2 * px)
     colw = spec.get("col_width") or min(math.ceil(want / 4) * 4, L["col_max"] * 1.3)
+    colw = min(colw, L.get("col_cap", colw))
     cols = spec.get("columns") or max(1, math.ceil(math.sqrt(len(ents))))
     head_h = ts * 1.3 + py * 1.4
     fh = ds * 1.75
@@ -472,7 +473,7 @@ def layout_entities(spec, th, findings):
     hts = {e["id"]: head_h + max(len(e.get("fields") or []), 1) * fh + py * 0.8 for e in ents}
     nrows = max([r for r, _ in pos.values()] + [0]) + 1
     row_h = {r: max([hts[i] for i, (rr, _) in pos.items() if rr == r] + [0]) for r in range(nrows)}
-    gx, gy = L["grid_gap_x"] * 1.4, L["grid_gap_y"]
+    gx, gy = L.get("entity_gap_x", L["grid_gap_x"] * 1.4), L["grid_gap_y"]
     x0, y = L["canvas_pad"], top_offset(spec, th)
     row_y = {}
     for r in range(nrows):

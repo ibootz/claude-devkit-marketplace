@@ -11,9 +11,15 @@ Every layout colors through the semantic roles below, `canvas` included. A spec 
 | `title` | string | Diagram title, top left. |
 | `subtitle` | string | One secondary line under the title. |
 | layout key | array / object | One of the nine; see the layout sections below. |
-| `legend` | array | `{"role": "<role>", "label": "..."}` for a color swatch, `{"edge": "solid" \| "dashed", "label": "..."}` for a line sample. Drawn at the bottom. |
+| `legend` | array | `{"role": "<role>", "label": "..."}` for a color swatch, `{"edge": "solid" \| "dashed", "label": "..."}` for a line sample. Drawn at the bottom; wraps onto more rows instead of growing wider than the diagram body (or `max_width`). |
 | `code` | array | Code or data blocks drawn under the diagram: `{"title": "// comment line", "lines": ["...", "..."]}`. Lines starting with `//`, `#`, `--` render in the comment color. |
-| `col_width` | number | Card width in px. Default: fits the widest single-line title or desc, between 200 and 300. Raise it instead of wrapping long titles. |
+| `col_width` | number | Card width in px. Default: fits the widest single-line title or desc, between `col_min` and 300. Raise it instead of wrapping long titles. |
+| `max_width` | number | Widest viewBox allowed, in px. A wider result is laid out again with tighter spacing and narrower, wrapping cards until it fits; see [Width budget](#width-budget). Default: none. `--max-width N` on the command line overrides it. |
+| `col_gap` | number | Horizontal gap between card columns, px. Defaults: layers and downward tree 40, grid / sequence / swimlane / rightward tree 100, ER 140. |
+| `row_gap` | number | Vertical gap between grid rows, tree levels and ER rows, px. Default 80; sequence messages step by 0.8 × this. |
+| `col_min` | number | Narrowest auto-fitted card, px. Default 200. Lower it for short titles. |
+| `gutter` | number | Width of the left title column in layers and swimlanes, px. Default 200. |
+| `theme` | — | Deprecated and ignored (prints one `NOTE`, exit stays 0). Colors follow the document tokens; delete the field. |
 
 ## Node (card)
 
@@ -91,6 +97,8 @@ Each node takes `"row"` and `"col"` (0-based). Row heights fit their tallest car
 | `both` | Arrowheads at both ends. |
 
 Routing: same row → straight horizontal; same column → straight vertical; otherwise an elbow. When that path would cross a third card or a zone title, the router tries other elbows (into the target's side instead of its top, turning nearer one end) and then a detour round the outside of the blocking cards; the canvas grows to fit. Only when every option crosses does `LINT ... crosses node` fire. Still plan the grid so connected nodes share a row or column: a straight edge reads faster than a detour.
+
+Two kinds of overlap are fixed after routing. Arrows that would end on one spot of a card enter it through separate ports along that side, in the order that crosses least. When two edges with no card in common would run along one line (a shared trunk), the middle segment of one Z-shaped edge moves 14 or 28px into a parallel channel. Edges from one source may still share a trunk (a fan-out bus), as may edges into one target. Whatever cannot be separated this way is linted.
 
 `groups` draw a zone behind the listed nodes with the title above them. Keep groups to contiguous rectangles of cells.
 
@@ -232,16 +240,47 @@ The fallback when no layout above fits. Place each element by `x`, `y`, `w` (and
 | `elements[]` `line`, `arrow` | `points`: ≥2 `[x, y]` pairs in canvas px. `role` takes that role's accent color; `dashed`; `both` (arrow only). |
 | `edges` | Top level, as in Grid layout; `from` / `to` are element ids. |
 
-`edges` route like the grid layout, detours included: a fan-out to a column of boxes routes without crossings, and elbows leaving the same side overlap into one trunk. For full control of a bus's trunk position, draw it with `line` and `arrow` elements, as `examples/canvas-freeform.json` does.
+`edges` route like the grid layout, detours and trunk separation included: a fan-out to a column of boxes routes without crossings, and elbows leaving the same side of one source share one trunk. For full control of a bus's trunk position, draw it with `line` and `arrow` elements, as `examples/canvas-freeform.json` does.
+
+## Width budget
+
+Every render prints a `SIZE` line on stdout after the output path:
+
+```text
+SIZE viewBox 904x642, body text 16px, web-readable max width 912 (body px x 57)
+```
+
+Body text is the smallest running text in the figure: 16px (`desc`, edge labels), or 14.1px in a sequence diagram with message `desc`. A tech-doc web page shows a figure about 630px wide, and text there stays readable at 11px or more, so the viewBox should be at most body × 57: 912 for most layouts, 804 for such sequence diagrams. Without `max_width`, a wider figure only gets a `NOTE` suggesting the value; nothing else changes.
+
+With `max_width` set, a wider figure is laid out again with the spacing squeezed just enough to fit. Values drop in step, toward these floors:
+
+| Layout | What narrows (floor) |
+|---|---|
+| `zones` | `col_gap` (16), `gutter` (widest zone title, ≥120), card width (140) |
+| `nodes` | `col_gap` (widest edge label + both arrowheads, ≥40), card width (140) |
+| `participants` | `col_gap` (40), card width (140) |
+| `tree` | sibling gap (16) or level gap for `direction: "right"` (40), card width (140) |
+| `lanes` | `col_gap` (widest edge label + both arrowheads, ≥40), `gutter` (widest lane title, ≥120), card width (140) |
+| `entities` | column gap (40); field rows do not wrap, so cards keep their width |
+| `tasks` | time axis length (320), ticks on the axis (12 down to 4, so the step coarsens); a set `axis.width` / `axis.step` is kept |
+| `matrix`, `canvas` | nothing; size them yourself |
+
+Titles and `desc` wrap as cards narrow. A field set in the spec (`col_gap`, `gutter`, `col_width`) keeps its value. A `NOTE max_width ...` line reports the width before and after and each value that moved. When the narrowest layout still does not fit, `LINT viewBox width ... is over max_width` names the widest part (cards and edges, a code block, or the legend). The fix is usually to split the figure into an overview plus detail diagrams, or to put fewer cards in a row. Squeezing can also surface new findings (a single character on its own line, a sequence label wider than its gap); a `NOTE` then says they came from the squeeze. Shorten that text or split the diagram; raising `col_width` would undo the squeeze.
+
+`examples/grid-narrow.json` and `examples/layers-narrow.json` are three-column specs that fit 900.
 
 ## Findings
 
-Exit 2 means the SVG was written and the stderr lines below need fixing. Fix the spec and re-render; do not ship a diagram with findings.
+Exit 2 means the SVG was written and the stderr lines below need fixing. Fix the spec and re-render; do not ship a diagram with findings. `NOTE` lines go to stdout and do not change the exit code.
 
 | Line starts with | Cause | Fix |
 |---|---|---|
 | `LINT edge X->Y crosses node` | Every path the router tried runs through a third card. | Move nodes so X and Y share a row or column, or move the blocker. |
-| `LINT edges X and Y end at the same point` | Two arrows reach one card at the same spot; their heads draw as one. | Move one source to another row / column, or merge the two edges into one with a two-line label. |
+| `LINT edges X and Y end at the same point` | Two arrows reach one card at the same spot and could not be given separate ports without crossing a card. | Move one source to another row / column, or merge the two edges into one with a two-line label. |
+| `LINT edges X and Y run along the same line` | Two edges with no card in common share a trunk that no parallel channel could separate. | Move a node so one edge takes another row / column, or draw the bus with canvas `line` / `arrow` elements. |
+| `LINT viewBox width W is over max_width M` | Still too wide with the tightest spacing, or the layout cannot be squeezed. | As the line says: split the diagram, put fewer cards in a row, shorten titles, legend labels or code lines. |
+| `LINT max_width ...` / `col_gap ...` / `row_gap ...` / `col_min ...` / `gutter ... must be` | Not a number of px (`max_width` above 0, the others 0 or more). | Give a number; the field was ignored. |
+| `NOTE ...` (stdout, exit unchanged) | Information: the width squeeze that was applied, a width over the web-readable max, a `max_width` above it, or a deprecated `theme`. | Act on it when the figure goes into a web page; delete `theme`. |
 | `LINT label ... overlaps` | Edge label collides with a card or another label. | Shorten the label, or leave an empty row / column between the nodes. |
 | `LINT node ...: line ... is a single character on its own line` | A wrapped title or desc leaves one CJK character (plus punctuation) alone on its last line; the renderer already tried pulling one more character down. | Reword, put a `\n` earlier, or raise `col_width`. |
 | `LINT nodes ... share row/col` | Two grid nodes in one cell. | Give one a free cell. |

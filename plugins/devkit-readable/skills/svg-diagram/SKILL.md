@@ -31,6 +31,7 @@ Write a small JSON spec and let `scripts/render.py` compute layout and check ove
 2. **Write the spec** to `<name>.json` next to where the figure will live. Read [`references/dsl.md`](references/dsl.md) for every field; start from the closest file in `examples/`:
    - `examples/layers-architecture.json`: layered product architecture.
    - `examples/grid-flow.json`: flow with a decision, a group, a code block.
+   - `examples/grid-narrow.json`, `examples/layers-narrow.json`: three-column flow and layers that fit a web page (`max_width` 900).
    - `examples/sequence-login.json`: sequence with a self-call and dashed returns.
    - `examples/tree-org.json`, `lanes-approval.json`, `tasks-release.json`, `entities-exam.json`, `matrix-priority.json`, `canvas-freeform.json`: one per remaining layout.
 
@@ -47,7 +48,9 @@ Write a small JSON spec and let `scripts/render.py` compute layout and check ove
 
    `to_png.py` uses Chromium and installed system fonts. Pass `--tokens page.html` when rasterizing with the page's values. It does not modify the SVG.
 
-   Exit 2 from either script means it drew the diagram but found problems, printed as `LINT ...` or `OVERFLOW ...` lines on stderr. Fix the spec and render again until both exit 0. The findings and their usual fixes are in `references/dsl.md` § Findings. First run of `to_png.py` on a machine: `uv run <skill-dir>/scripts/to_png.py --install-browser`. Windows: `python` or `py -3` instead of `python3`.
+   `render.py` prints a `SIZE` line with the viewBox width, the body text size and the web-readable max width (body px × 57; 912 for 16px text). For a figure going into a tech-doc web page, set `"max_width"` in the spec to that max (or the page's figure limit): the renderer tightens spacing and wraps card text until the figure fits, and reports with a LINT what still does not. Fields and floors: `references/dsl.md` § Width budget.
+
+   Exit 2 from either script means it drew the diagram but found problems, printed as `LINT ...` or `OVERFLOW ...` lines on stderr; `NOTE ...` lines on stdout are information and keep exit 0. Fix the spec and render again until both exit 0. The findings and their usual fixes are in `references/dsl.md` § Findings. First run of `to_png.py` on a machine: `uv run <skill-dir>/scripts/to_png.py --install-browser`. Windows: `python` or `py -3` instead of `python3`.
 
 4. **Check the result** in the target HTML page or read the rendered PNG before handing it over. Lint cannot see a misleading grouping, a missing step, or an arrow that points the wrong way. Fix the spec, not the SVG: hand edits are lost on the next render.
 

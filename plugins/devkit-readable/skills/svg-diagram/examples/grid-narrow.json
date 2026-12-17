@@ -1,0 +1,35 @@
+{
+  "title": "试卷提交与判分（网页窄图）",
+  "max_width": 900,
+  "nodes": [
+    {"id": "submit", "title": "学员交卷", "desc": "考试端提交答卷", "role": "start", "shape": "pill", "row": 0, "col": 0},
+    {"id": "auto", "title": "客观题自动判分", "desc": "判分引擎按标准答案比对", "role": "primary", "row": 0, "col": 1},
+    {"id": "has_sub", "title": "有主观题？", "role": "platform", "shape": "diamond", "row": 0, "col": 2},
+    {"id": "ai", "title": "AI 预评分", "desc": "大模型给出建议分与理由", "role": "ai", "row": 1, "col": 2},
+    {"id": "manual", "title": "老师复核", "desc": "采纳或改写建议分", "role": "manual", "row": 1, "col": 1},
+    {"id": "notify", "title": "通知学员", "desc": "站内信与钉钉消息", "row": 2, "col": 1},
+    {"id": "done", "title": "出成绩", "desc": "写入成绩单", "role": "success", "shape": "pill", "row": 1, "col": 0}
+  ],
+  "groups": [
+    {"title": "自动阶段", "nodes": ["submit", "auto", "has_sub"]}
+  ],
+  "edges": [
+    {"from": "submit", "to": "auto", "label": "提交"},
+    {"from": "auto", "to": "has_sub"},
+    {"from": "has_sub", "to": "ai", "label": "是"},
+    {"from": "has_sub", "to": "done", "label": "否", "dashed": true},
+    {"from": "ai", "to": "manual", "label": "待复核"},
+    {"from": "manual", "to": "done", "accent": "success"},
+    {"from": "manual", "to": "notify", "dashed": true}
+  ],
+  "legend": [
+    {"role": "start", "label": "起点"},
+    {"role": "primary", "label": "自动处理"},
+    {"role": "platform", "label": "判断"},
+    {"role": "ai", "label": "AI 能力"},
+    {"role": "manual", "label": "人工步骤"},
+    {"role": "success", "label": "结束"},
+    {"edge": "solid", "label": "主流程"},
+    {"edge": "dashed", "label": "分支与异步通知"}
+  ]
+}
