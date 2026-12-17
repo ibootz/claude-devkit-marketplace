@@ -38,6 +38,8 @@ else:
 assert "只读" in prompt and "主线与收起边界" in prompt and "可用性" in prompt
 assert "未能核实" in prompt and "不得判不通过" in prompt and '"归属":"外壳"' in prompt
 assert "影响拍板的风险摘要" in prompt and "风险清单收进" not in prompt
+assert "待拍板项超过 5 条" in prompt and "点阶段名切换" in prompt, "规则与外审口径一致：拍板项取舍、阶段条提示"
+assert "默认「适应全图」" in prompt and "data-wide" in prompt, "图库默认态与超宽图不判字小"
 assert "读者：运维组长" in prompt and "阅读时间：7 分钟" in prompt
 rules, payload = prompt.split("审查材料（JSON）：\n", 1)
 data = json.loads(payload)
@@ -104,6 +106,11 @@ def test_material():
         '<h2>订单拆分怎么做？</h2></article>'), "html.parser")
     assert web_review.search_word(soup, ["a", "b"]) == "订单拆分", "查询词取第二页首个不在折叠里的 h2"
     assert web_review.figure_page(soup, ["a", "b"]) == "a"
+    wide = web_review.material(html_pack.template_html("题", '<article data-page="a"><h2>图</h2>'
+        '<figure data-wide><svg aria-label="全景"></svg></figure><figure><svg aria-label="分图"></svg></figure></article>'), None)
+    shown = wide["页"][0]["默认可见"]
+    assert "超宽图（作者已标 data-wide）：全景" in shown and "图：分图" in shown, "豁免对得上具体的图"
+    assert wide["组件清单"]["超宽图（作者已标 data-wide）"] == 1
     for style_id in web_review.STYLE_IDS:
         assert web_review.style_description(style_id), style_id
     assert len(web_review.CHECKLIST) == 6
@@ -144,12 +151,14 @@ def test(folder):
         assert doc.read_bytes() == before
         assert trace.read_text().split() == order.split(), proc
         if expected == 3:
-            assert "外审未完成" in proc.stdout and not report.exists()
+            assert "外审未完成｜退出码 3" in proc.stdout and not report.exists()
         else:
             text = report.read_text(encoding="utf-8")
             assert text.count("证据：") == text.count("建议：") == 6 and "desktop-01-page1.png" in text
             assert ("审稿方：" + order.split()[-1] + "（") in text, "回执记录实际审稿方"
-            assert ("非终审" in proc.stdout) == (order.split()[-1] == "agy" and expected != 1)
+            assert "非终审" not in proc.stdout and "补一轮" not in text, "只审一轮：不要求 codex 补审"
+            assert f"退出码 {expected}" in text.splitlines()[2] and f"退出码 {expected}" in proc.stdout, "退出码落盘"
+            assert "逐条列给用户" in proc.stdout if expected else "全部通过" in proc.stdout
             assert shots.is_dir()
             if expected:
                 assert "补本页目录" in text and "导航与定位" in proc.stdout
@@ -177,7 +186,7 @@ def test(folder):
     (folder / "agy").unlink()
     assert "命令不存在" in run("ok", "ok", 3, "")
     print("PASS  截图打桩、codex 与 agy 参数形态、读者与阅读时间、CLI 回退、Playwright 不可用退出 3、逐项结论")
-    print("PASS  不通过项分稿件/外壳：只有外壳退出 4、漏标按稿件；回执记审稿方；agy 通过标非终审")
+    print("PASS  不通过项分稿件/外壳：只有外壳退出 4、漏标按稿件；回执记审稿方与退出码；只审一轮、无补审")
 
 
 test_material()

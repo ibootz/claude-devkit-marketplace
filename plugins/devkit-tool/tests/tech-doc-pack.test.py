@@ -177,7 +177,28 @@ def check_repack(tmp):
     print("PASS  换 main 后重复 pack：图源份数不变、无引用的旧源稿清掉")
 
 
+def check_read_width(tmp):
+    """位图宽于 --max-width 被缩小时，没写 data-read-width 的按原图宽一半补上；作者写了的原样保留；没缩的不补。"""
+    try:
+        from PIL import Image
+    except ImportError:
+        print("SKIP  缺 Pillow，跳过缩图后可读宽度")
+        return
+    folder = tmp / "readw"
+    folder.mkdir()
+    Image.new("RGB", (3000, 400), "white").save(folder / "big.png")
+    Image.new("RGB", (800, 200), "white").save(folder / "small.png")
+    doc = folder / "doc.html"
+    doc.write_text(pack.template_html("缩图", '<img src="big.png" alt="大"><img src="big.png" alt="指定" data-read-width="900">'
+                                       '<img src="small.png" alt="小">'), encoding="utf-8")
+    pack.cmd_pack(SimpleNamespace(doc=doc, output=None, max_width=2000))
+    imgs = BeautifulSoup(doc.read_text(encoding="utf-8"), "html.parser").select("main img")
+    assert [i.get("data-read-width") for i in imgs] == ["1500", "900", None], [i.attrs for i in imgs]
+    print("PASS  缩图后按原图宽一半补 data-read-width，作者值保留，未缩不补")
+
+
 with tempfile.TemporaryDirectory() as directory:
+    check_read_width(Path(directory))
     check_repack(Path(directory))
     check_wiki(Path(directory))
     check_parts(Path(directory))

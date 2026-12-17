@@ -5,9 +5,10 @@
 """对已 pack 的文档站网页做截图外审：Playwright 截图后交 codex（失败回退 agy）只读审查，
 截图存 <主干>.review/，结论写 <主干>.review.md。
 
-退出码：0 全部通过；1 有归属稿件的不通过项（作者改稿重审）；2 输入或写入错误；
-3 截图或外审不可用（不退回纯文字审）；4 不通过项全部归属外壳（稿件已过，交付并上报外壳问题）。
-默认先 codex，失败转 agy；由 agy 审出的通过不算终审，stdout 与回执首行会写明，codex 恢复后须补一轮。
+每份网页只审一轮：结论是给用户的审稿意见，作者把不通过项逐条列给用户，不自动修改、不跑第二轮。
+退出码：0 全部通过；1 有归属稿件的不通过项；2 输入或写入错误；
+3 截图或外审不可用（不退回纯文字审）；4 不通过项全部归属外壳（稿件项都过，外壳问题转 tech-doc 维护者）。
+退出码同时写进 stdout 与回执首行。默认先 codex，失败转 agy；回执首行写明实际审稿方与模型。
 """
 from __future__ import annotations
 
@@ -27,19 +28,21 @@ from html_pack import SKILL_DIR, Fail, check_packed
 from web_checks import pages_of, read_minutes, read_sources, visible, visible_text
 
 CHECKLIST = {
-    "主线与收起边界": "首页先给一句答案；每页每节围绕一个问题；默认可见的是主线、拍板论证与选项、影响拍板的风险摘要；原文、明细表、风险明细收进抽屉或折叠，入口明确。",
+    "主线与收起边界": "首页先给一句答案；每页每节围绕一个问题；默认可见的是主线、拍板论证与选项、影响拍板的风险摘要"
+                "（待拍板项超过 5 条时，每条常显问句、推荐与一句代价即可，完整论证可收起）；原文、明细表、风险明细收进抽屉或折叠，入口明确。",
     "导航与定位": "分区标签、左栏、本页目录、上一页/下一页让读者知道身在何处、下一步去哪；带查询词的搜索截图里结果能定位到页与小节。",
     "读者能否看懂": "按给定读者与阅读时间判断：术语有解释或词条，主线在时间内读得完，读者读完知道要做什么。",
     "外壳完整一致": "宽屏与窄屏的顶栏、标签、侧栏、目录、抽屉、深色模式都完整，无错位、遮挡、溢出或空白块。",
-    "审美克制": "一屏一个焦点，留白与字号层级清楚；无渐变、无 emoji、无成串徽章、无阴影卡片堆、无全大写小标签。",
-    "可用性": "可点元素看得出可点，焦点与当前位置清楚，窄屏触达区域够大，对比度足够。",
+    "审美克制": "一屏一个焦点，留白与字号层级清楚；无渐变、无 emoji、无成串徽章、无阴影卡片堆、无全大写小标签"
+              "（阶段条的阶段名标签是外壳的切换控件，不算徽章）。",
+    "可用性": "可点元素看得出可点（阶段条的阶段名是可点标签，下方有「点阶段名切换」提示），焦点与当前位置清楚，窄屏触达区域够大，对比度足够。",
 }
 COMPONENTS = {
     "页": "main > article[data-page]", "参考页": "main > article[data-ref]", "提示框": ".callout",
     "图库": "main figure", "筛选": "[data-filter]", "视图": '[data-views]:not([data-views="steps"])',
     "阶段条": '[data-views="steps"]', "流程": ".flow", "卡片行": ".cards", "柱状图": "[data-bars]",
     "普通表": "table:not([data-bars])", "折叠行": "details:not([data-drawer])", "抽屉": "details[data-drawer]",
-    "词条": "#wiki-store article",
+    "词条": "#wiki-store article", "超宽图（作者已标 data-wide）": "main figure[data-wide]",
 }
 VIEWPORTS = (("desktop", 1440, 900), ("mobile", 390, 844))
 MAX_PAGES = 8
@@ -79,7 +82,9 @@ def material(raw, source):
         shown = []
         for node in visible(page, svg_text=True):
             if isinstance(node, Tag) and node.name in ("img", "svg"):
-                shown.append("图：" + (node.get("alt") or node.get("aria-label") or "无说明"))
+                wide = node.find_parent("figure", attrs={"data-wide": True})
+                shown.append(("超宽图（作者已标 data-wide）：" if wide else "图：")
+                             + (node.get("alt") or node.get("aria-label") or "无说明"))
             elif isinstance(node, str) and node.strip():
                 shown.append(node.strip())
         folded = [{"类型": "抽屉" if item.has_attr("data-drawer") else item.get("data-view") or item.name,
@@ -215,7 +220,10 @@ def shoot(html, out_dir):
                         pic.click(timeout=3000)
                         page.wait_for_timeout(300)
                         if page.locator("dialog.gallery[open]").count():
-                            snap("gallery", "窄屏点开大图后")
+                            snap("gallery", "窄屏点开大图后（默认适应全图）")
+                            page.click("dialog.gallery [data-zoom]", timeout=3000)
+                            page.wait_for_timeout(300)
+                            snap("gallery-zoom", "窄屏图库按「放大」切到可读宽度后")
                         page.keyboard.press("Escape")
                     except Exception:
                         pass  # 图点不开不让整次外审失败
@@ -252,6 +260,8 @@ def prompt_for(data, shots, agy=False):
 {rules}
 只按截图里看得见的判。截图判断不了的（键盘焦点、实际触控热区、悬停与动效、截图之外的交互）不得判不通过，
 写进证据的「未能核实」部分。上一页/下一页看页底截图，搜索能否定位到小节看带查询词的搜索截图。
+图库点开后默认「适应全图」，为的是先看全貌与图例，字小于 11px 属于设计；图内文字是否读得清看「放大」后的截图。
+组件清单里「超宽图（作者已标 data-wide）」是作者声明压不进正文宽度的图：外壳在宽屏提示点图看大图，不因它在正文里字小判不通过。
 不通过项必须写「归属」：
 - 外壳：模板与外壳脚本决定、作者在 main 正文里改不了的，如顶栏、侧栏、本页目录、搜索弹层、抽屉、图库、按钮尺寸、
   深色色板、组件（折叠行、路线、阶段条、宽图横滑）的默认样式与排版；
@@ -345,7 +355,7 @@ def main():
     try:
         shots = shoot(args.html, shot_dir)
     except Unavailable as exc:
-        print(f"外审未完成｜{exc}")
+        print(f"外审未完成｜退出码 3｜{exc}")
         return 3
     errors = []
     for cli in ([args.cli] if args.cli else MODELS):
@@ -361,20 +371,21 @@ def main():
                    else f"全部 {len(rows)} 项通过")
         draft = any(who == "稿件" for _, who in failures)
         code = 1 if draft else 4 if failures else 0
-        verdict = {1: "改稿后重审", 4: "外壳缺陷，稿件已过：交付并上报外壳问题", 0: "可交付"}[code]
-        if cli == "agy" and code != 1:
-            verdict += "；agy 审，非终审：codex 恢复后须补一轮 codex"
+        verdict = {1: "有稿件项不通过：逐条列给用户，不自动修改、不跑第二轮",
+                   4: "只剩外壳项不通过：稿件项都过，逐条列给用户并转 tech-doc 维护者",
+                   0: "全部通过"}[code]
         model = os.getenv(f"TECH_DOC_{cli.upper()}_MODEL") or MODELS[cli]
-        report = [f"# 网页外审 · {args.html.name}", f"审稿方：{cli}（{model}） · {summary} · {verdict}", *errors,
+        report = [f"# 网页外审 · {args.html.name}",
+                  f"审稿方：{cli}（{model}） · 退出码 {code} · {summary} · {verdict}", *errors,
                   "截图：\n" + "\n".join(f"- {label}：{path.name}" for label, path in shots)]
         for name, row in zip(CHECKLIST, rows):
             head = f"## {name} · {row['结论']}" + (f"（{owner(row)}）" if row["结论"] == "不通过" else "")
             report += [head, "证据：" + row["证据"], "建议：" + row["建议"]]
         target = args.html.with_suffix(".review.md")
         target.write_text("\n\n".join(report) + "\n", encoding="utf-8")
-        print(f"{cli} 外审｜{summary}｜{verdict}｜{target}｜截图 {shot_dir}")
+        print(f"{cli} 外审｜退出码 {code}｜{summary}｜{verdict}｜{target}｜截图 {shot_dir}")
         return code
-    print("外审未完成｜" + "；".join(errors))
+    print("外审未完成｜退出码 3｜" + "；".join(errors))
     return 3
 
 

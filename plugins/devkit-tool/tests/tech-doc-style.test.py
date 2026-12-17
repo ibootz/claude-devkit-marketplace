@@ -78,7 +78,6 @@ def resolve(expr, values):
 def rules(template):
     css = (ASSETS / template).read_text(encoding="utf-8").split("</style>")[0]
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    css = re.sub(r"@media print\s*\{(?:[^{}]|\{[^{}]*\})*\}", "", css)
     result = {}
     for selector, props in re.findall(r"([^{}]+)\{([^{}]+)\}", css):
         result.setdefault(selector.strip(), {}).update(

@@ -128,7 +128,7 @@ uv run '<本 skill 目录>/../tech-doc/scripts/html_pack.py' assemble \
 
 在产物目录里跑；先 `ls` 核对，列表里只写实际存在的文件（合篇、没出教程时去掉对应项，zsh 下匹配不到的通配会让整条命令报错），顺序就是读者的阅读顺序。`run-log.md`、`00-sources.md`、`01-fact-base.md`、`checkpoint.md` 是过程记录，不进 HTML。退出码与警告的处理见 `references/html.md` 第五节「打包与检查」，处理到警告为 0 条。
 
-每次合篇到 0 警告后（含首份可读版），必须按 [交付前外审](../tech-doc/references/web.md#交付前外审) 运行 `web_review.py`，按结果改稿复审或说明未通过、不可用的原因。
+每次交付合篇（含首份可读版）到 0 警告后，按 [交付前外审](../tech-doc/references/web.md#交付前外审) 跑一轮 `web_review.py`，把审稿意见逐条列给使用者（不可用时写明原因）；不按意见自动修改，也不跑第二轮。
 
 写 `run-log.md` 的结束时刻，然后告诉使用者：
 
