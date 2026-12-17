@@ -19,7 +19,7 @@ from . import analysis, export, humandoc, naming, views
 from .body import FENCE_RE
 from .graph import sorted_objs
 from .humandoc import DocError, _problem
-from .schema import TYPE_LABEL, TYPES
+from .schema import LEGACY_FIELDS, TYPE_LABEL, TYPES
 
 PACK_MARK = '本目录由设计空间工具 dd.py doc-pack 生成，是撰写人读文档的素材包，用完可删。'
 LINK_RE = re.compile(r'(!?)\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\(\s*(<[^>\n]*>|[^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)'
@@ -247,7 +247,8 @@ def pack(space, out_dir=None, now=None):
         f'{r["id"]}\t{r["type_label"]}\t{(r["title"] or "").replace(chr(9), " ").replace(chr(10), " ")}\t{r["status"] or ""}\n'
         for r in required)
     files['ownership.tsv'] = _ownership_tsv(space, own)
-    files['objects.json'] = json.dumps(objs, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+    shown = [{k: v for k, v in o.items() if k not in LEGACY_FIELDS.get(o.get('type'), ())} for o in objs]  # 旧字段不进素材包
+    files['objects.json'] = json.dumps(shown, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
     now_dt = (analysis.parse_now(now) if now else None) or datetime.now().astimezone()
     status = {'brief': analysis.brief(space, now_dt), 'coverage': analysis.coverage(space),
               'stale_counts': analysis.stale(space)['counts']}

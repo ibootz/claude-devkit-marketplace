@@ -184,9 +184,7 @@ def health(space):
         m['adopted'] = len(m['adopted_conclusions'])
     waivers = [_b(o, breaks=o.get('breaks'), exit_condition=o.get('exit_condition')) for o in of('workaround')]
     per_unit, total = _assertion_stats(space)
-    sp = space.space_obj or {}
     return {
-        'budget': sp.get('budget'),
         'outdated_basis': {'count': len(outdated), 'ids': outdated},
         'invalid_basis': {'count': len(invalid), 'ids': invalid},
         'unverified_assumptions': {'count': len(unverified), 'items': unverified},
@@ -204,7 +202,7 @@ def health(space):
 
 
 def text_health(r):
-    lines = ['健康度量（只统计、不判优劣，不按人排名）', f'  投入上限：{r["budget"] or "—"}',
+    lines = ['健康度量（只统计、不判优劣，不按人排名）',
              f'  依据过期的条目：{r["outdated_basis"]["count"]}（依据失效另有 {r["invalid_basis"]["count"]}）',
              f'  未验证的假设：{r["unverified_assumptions"]["count"]}',
              f'  未处置的拍板级事项（重大评审发现候选，需人判）：{r["open_review_findings"]["count"]}',

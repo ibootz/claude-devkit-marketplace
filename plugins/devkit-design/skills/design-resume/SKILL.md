@@ -61,7 +61,6 @@ when_to_use: 用户说「现在什么状态」「上游更新了」「重核一�
 按 [recheck.md 第 3 节](../../references/recheck.md#3-冷启动摘要分层问51)的八层顺序呈现：目标与边界 → 单元状态 → 上次以来的变化 → 到期与阻塞 → 失效假设 → 零阻塞单元 → 高杠杆卡点 → 建议的下一步。第 8 层取前沿：按 [guide-and-autonomy.md 第 3 节](../../references/guide-and-autonomy.md#3-前沿取数与排序)排出前沿，首选写前沿第一题，备选写第二、三题（最多两个），各写一句为什么排在后面；前沿为空时写「前沿为空，请确认是否已对齐」。
 
 - 按负责人过滤时，阻塞本人单元的他人到期项另起一栏列出，不过滤掉。
-- 投入超过 `space.budget` 时，在摘要末尾列四个选项，见 [space-and-upstream.md 第 5 节](../../references/space-and-upstream.md#5-投入上限问64)。负责人选定后落数据：缩小范围——把不做的部分写进单元边界，需求按 design-write「5. 回头校对需求」定去向；追加投入——`dd set <SP-ID> budget=<新上限>`，原因写进当轮过程记录；暂缓——`dd move <UN-ID> 暂缓 --set clock='{"deadline":"<日期>"}'`；作废——`dd move <UN-ID> 作废 --note "<原因>"`。
 - 对象一律写「标题(ID)」。
 - 摘要以 `dd` 数据为准（`brief`、`list`、`stale`、`clock` 与对象当前字段）。过程记录正文里的「下一步」只作历史参考；它与 `dd` 数据或更晚的记录冲突时，按后者写，并在摘要里指出冲突的记录「标题(ID)」与现状，见 [recheck.md 第 3 节](../../references/recheck.md#3-冷启动摘要分层问51)。
 

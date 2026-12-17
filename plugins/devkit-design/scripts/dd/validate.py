@@ -17,7 +17,7 @@ from . import body as bodymod
 from . import ids as idsmod
 from . import naming
 from .schema import (ADVICE_FIELDS, AUTONOMY_DEFAULT, AUTONOMY_FULL, BODY_DIR, ID_ALPHABET, PROVISIONAL, CLOCK_FIELDS, CONDITION_ITEM_FIELDS, COMMON_FIELDS, COMMON_REQUIRED, HISTORY_ITEM_FIELDS,
-                     JUDGMENT_ITEM_FIELDS, JUDGMENT_KEYS, MACHINES, PREFIX, REF_ITEM_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
+                     JUDGMENT_ITEM_FIELDS, JUDGMENT_KEYS, LEGACY_FIELDS, MACHINES, PREFIX, REF_ITEM_FIELDS, RELS, SCHEMA_VERSION, SPECIFIC,
                      SPECIFIC_REQUIRED, TYPE_LABEL, TYPES, TYPE_OF_PREFIX, field_spec)
 
 # 进入这些状态时 move 必须带 --note（留理由）。出处：01:58「留理由」；01:60 退回收敛中的触发。
@@ -174,6 +174,8 @@ def validate_object(obj, known, root=None):
             E('FIELD_MISSING', f'{TYPE_LABEL[t]}缺必填字段 {f}')
 
     for k, v in obj.items():
+        if k in LEGACY_FIELDS.get(t, ()):
+            continue  # 已删除的旧字段，存量数据里静默忽略（schema.LEGACY_FIELDS）
         spec = field_spec(t, k)
         if spec is None:
             allowed = sorted(set(COMMON_FIELDS) | set(SPECIFIC[t]))

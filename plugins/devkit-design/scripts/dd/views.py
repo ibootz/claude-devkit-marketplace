@@ -147,8 +147,7 @@ def view_readme(c):
     body = ['## 目标与类型', '']
     if sp:
         body.append(f'- 空间：{c.link(sp.get("id"))}')
-    for k, name in (('kind', '类型'), ('goal', '目标'), ('owner', '负责人'),
-                    ('answer_user', '答案使用者'), ('budget', '投入上限')):
+    for k, name in (('kind', '类型'), ('goal', '目标'), ('owner', '负责人'), ('answer_user', '答案使用者')):
         body.append(f'- {name}：{esc(sp.get(k)) or "—"}')
     body += ['', '## 单元状态', '']
     units = c.of_type('unit')
