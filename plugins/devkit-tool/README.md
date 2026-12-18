@@ -1,16 +1,37 @@
 # DevKit-Tool
 
-**版本**: 8.9.0
+**版本**: 8.10.0
 **作者**: zhangq
 **许可证**: MIT
 
-工具技能套件（原 `devkit-core`），当前聚焦 12 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、技术文档与简报（按场景必问或自定）、看懂新事物并接进自己的系统、多模型协作与 Claude Code 自身运维辅助工具。
+工具技能套件（原 `devkit-core`），当前聚焦 13 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、技术文档与简报（按场景必问或自定）、看懂新事物并接进自己的系统、把大白话换成行内术语、多模型协作与 Claude Code 自身运维辅助工具。
 
 ---
 
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 8.10.0 新增 reframe：把大白话换成行内术语
+
+**一句话：** 新增 `reframe`，使用者手动输入 `/devkit-tool:reframe` 后，把他对所做事物的大白话描述换成行内专家的说法。
+
+- 流程四步：给 8～12 个按影响排序的术语（每个附白话释义、对应原描述哪部分、一个带链接的真实用例、懂了能怎么向 agent 提要求）；借 2～3 个相邻领域的说法并写明类比在哪失效；点出没提但该关心的事；用新术语重写原描述。引用的链接逐个打开核对，核对不了的删掉。
+- 保留上游的 `disable-model-invocation: true`：不进模型的 skill 列表、不占每轮上下文，AI 不会自行调起，只能手动输入。要让 AI 听到「换成行话」时自己调起，删掉这一行即可，代价是每个会话常驻一段 description。
+
+**移植自** [backnotprop/pstack](https://github.com/backnotprop/pstack)（`cursor/plugins` 里 pstack 的镜像）的 `skills/reframe/SKILL.md`（该文件最后提交 `5d390ef`，2026-11-24；移植时仓库 HEAD `51534cf`）。
+
+**相对上游的改动：**
+
+| 改动 | 原因 |
+|---|---|
+| 正文与 description 译为中文 | 与本市场其余技能一致 |
+| 新增「输出语言」一节：正文跟随使用者语言，术语写成「中文通行译名（English term）」，无通行译名保留英文 | 上游未规定输出语言；英文原词保留可供搜索与对 agent 提要求 |
+| 末尾新增「出处」一节 | MIT 许可要求随附版权声明 |
+
+**许可：** 上游为 MIT 许可，版权归 Lauren Tan 所有，许可全文随附于 `skills/reframe/LICENSE`。
 
 ---
 

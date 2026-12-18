@@ -54,8 +54,8 @@
       "name": "devkit-tool",
       "source": "./plugins/devkit-tool",
       "category": "Development",
-      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、技术文档与简报、新事物认知与为我所用",
-      "version": "8.9.0"
+      "description": "工具技能集：submodule 同步推送、提交推送、会话起法与交接、技术文档与简报、新事物认知与为我所用、术语重写",
+      "version": "8.10.0"
     },
     {
       "name": "devkit-discipline",

@@ -18,7 +18,7 @@ Claude Code / Codex 插件市场，提供精选的开发工具集与生产力插
 
 ### 1. devkit-tool
 
-工具技能集（原 `devkit-core`），覆盖会话起法与交接、提交推送、submodule 同步、技术文档与简报、新事物认知，以及 Claude Code 自身运维辅助工具。12 个技能。
+工具技能集（原 `devkit-core`），覆盖会话起法与交接、提交推送、submodule 同步、技术文档与简报、新事物认知、术语重写，以及 Claude Code 自身运维辅助工具。13 个技能。
 
 **Skills**:
 - `commit-push` - 提交推送一步做完：先 rebase 再推；在 worktree 里只提交、合回主分支并清理临时分支
@@ -33,6 +33,7 @@ Claude Code / Codex 插件市场，提供精选的开发工具集与生产力插
 - `tech-doc` - 写给人读的文档与简报：动笔前先问前置问题（读者、用途、格式、阅读时间等），再按答案出 md、单文件互动式网页或 HTML 幻灯片简报。网页默认生成技术文档站（[外壳与组件库](plugins/devkit-tool/skills/tech-doc/references/web.md)：搜索、左栏导航、本页目录、批注），点名「精修」时增加首页插画和专用交互图
 - `new-thing-understand` - 看懂一个新事物：多角度专业文章（导读、本质、机制、坐标、融会贯通）+ 检验检查点，分速览 / 标准 / 深入三档；6.38.0 新增
 - `new-thing-leverage` - 萃取访谈后出纳入、融入方案，把新事物接进自己的系统；6.38.0 新增
+- `reframe` - 把大白话描述换成行内术语：教 8～12 个术语、借相邻领域说法、用新术语重写原描述；只能手动 `/devkit-tool:reframe`，移植自 pstack；8.10.0 新增
 
 2026-12-10 删除了 `discover-unknowns` 与 `session-review-import`；`show-me`、`diagram-types` 移到 `devkit-readable`（见第 7 节）。
 
