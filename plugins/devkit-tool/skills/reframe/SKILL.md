@@ -25,4 +25,4 @@ disable-model-invocation: true
 
 ## 出处
 
-改编自 pstack 的 [reframe](https://github.com/backnotprop/pstack/blob/main/skills/reframe/SKILL.md)（上游提交 `5d390ef`），MIT 许可，版权声明见同目录 `LICENSE`。相对上游的改动只有两处：正文译为中文；新增「输出语言」一节。
+改编自 pstack 的 [reframe](https://github.com/backnotprop/pstack/blob/5d390ef/skills/reframe/SKILL.md)，MIT 许可，版权声明见同目录 `LICENSE`；相对上游的改动见 devkit-tool 的 README「8.10.0」一节。

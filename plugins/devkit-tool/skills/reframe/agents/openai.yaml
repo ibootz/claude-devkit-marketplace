@@ -1,0 +1,3 @@
+# 与 SKILL.md 的 disable-model-invocation 对应：Codex 下同样只允许手动调用。
+policy:
+  allow_implicit_invocation: false

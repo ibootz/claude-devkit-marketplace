@@ -19,7 +19,7 @@
 **一句话：** 新增 `reframe`，使用者手动输入 `/devkit-tool:reframe` 后，把他对所做事物的大白话描述换成行内专家的说法。
 
 - 流程四步：给 8～12 个按影响排序的术语（每个附白话释义、对应原描述哪部分、一个带链接的真实用例、懂了能怎么向 agent 提要求）；借 2～3 个相邻领域的说法并写明类比在哪失效；点出没提但该关心的事；用新术语重写原描述。引用的链接逐个打开核对，核对不了的删掉。
-- 保留上游的 `disable-model-invocation: true`：不进模型的 skill 列表、不占每轮上下文，AI 不会自行调起，只能手动输入。要让 AI 听到「换成行话」时自己调起，删掉这一行即可，代价是每个会话常驻一段 description。
+- 保留上游的 `disable-model-invocation: true`（Codex 侧对应 `agents/openai.yaml`）：不进模型的 skill 列表、不占每轮上下文，AI 不会自行调起，只能手动输入。要让 AI 听到「换成行话」时自己调起，删掉这一行并删除 `agents/openai.yaml` 即可，代价是每个会话常驻一段 description。
 
 **移植自** [backnotprop/pstack](https://github.com/backnotprop/pstack)（`cursor/plugins` 里 pstack 的镜像）的 `skills/reframe/SKILL.md`（该文件最后提交 `5d390ef`，2026-11-24；移植时仓库 HEAD `51534cf`）。
 
@@ -30,6 +30,7 @@
 | 正文与 description 译为中文 | 与本市场其余技能一致 |
 | 新增「输出语言」一节：正文跟随使用者语言，术语写成「中文通行译名（English term）」，无通行译名保留英文 | 上游未规定输出语言；英文原词保留可供搜索与对 agent 提要求 |
 | 末尾新增「出处」一节 | MIT 许可要求随附版权声明 |
+| 新增 `agents/openai.yaml`（`allow_implicit_invocation: false`） | 上游同样随附此文件；Codex 不认 `disable-model-invocation`，靠它保持只能手动调用 |
 
 **许可：** 上游为 MIT 许可，版权归 Lauren Tan 所有，许可全文随附于 `skills/reframe/LICENSE`。
 
