@@ -1,4 +1,5 @@
 """PATH 只含临时桩，任何分支都无法调用用户的 CLI；截图函数打桩，不起浏览器。"""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -19,6 +20,10 @@ with open(os.environ["TRACE"], "a") as trace:
 mode = os.getenv(cli)
 if mode == "error":
     sys.exit("quota exceeded")
+if mode == "auth":
+    sys.exit("https://x/?state=a429b Error: authentication timed out.")
+if mode == "model":
+    sys.exit("error: invalid model selection: model x is not recognized as a known model")
 if mode == "timeout":
     time.sleep(4)
 args = sys.argv[1:]
@@ -27,6 +32,15 @@ if cli == "codex":
     prompt, flag, images = args[8], args[9], args[10:]
     assert flag == "-i" and len(images) == 4 and all(Path(x).is_absolute() and Path(x).is_file() for x in images)
     assert not prompt.startswith("工具限制")
+elif cli in ("claude", "omp"):
+    prompt = args[-1]
+    assert not prompt.startswith("工具限制")
+    if cli == "claude":
+        assert args[args.index("--tools")+1] == "Read" and "disableAllHooks" in args[args.index("--settings")+1]
+        assert args[args.index("--model")+1] == "claude-cfg" and "CLAUDECODE" not in os.environ
+    else:
+        assert args[:5] == ["-p", "--no-session", "--no-tools", "--tools", "read"] and "--model" not in args
+        assert args[args.index("--thinking")+1] == "low"
 else:
     assert args[:6] == ["--mode", "plan", "--sandbox", "--disable-slash-commands", "--output-format", "json"]
     assert args[args.index("--model")+1] == "agy-test"
@@ -71,6 +85,8 @@ if mode == "partial":
 answer = json.dumps(rows) if mode != "quota" else "usage limit reached"
 if cli == "codex":
     Path(args[args.index("-o")+1]).write_text(answer)
+elif cli in ("claude", "omp"):
+    print(answer)
 else:
     print(json.dumps({"response":answer}))
 '''
@@ -114,6 +130,9 @@ def test_material():
     for style_id in web_review.STYLE_IDS:
         assert web_review.style_description(style_id), style_id
     assert len(web_review.CHECKLIST) == 6
+    twin = SCRIPTS.parents[3] / "devkit-second-opinion/skills/second-opinion/scripts/reviewers_config.py"
+    if twin.is_file():  # 单独安装本插件时没有另一份
+        assert twin.read_bytes() == (SCRIPTS / "reviewers_config.py").read_bytes(), "两份 reviewers_config.py 要逐字一致"
 
 
 def test(folder):
@@ -134,15 +153,18 @@ def test(folder):
     report = folder / "test.kit.review.md"
     shots = folder / "test.kit.review"
     trace = folder / "trace"
-    for cli in ("codex", "agy"):
+    cfg = folder / "reviewers.json"
+    for cli in ("codex", "agy", "omp", "claude"):
         exe = folder / cli
         exe.write_text(f"#!{sys.executable}\n" + STUB, encoding="utf-8")
         exe.chmod(0o700)
 
-    def run(codex, agy, expected, order, *args, shots_mode="ok"):
+    def run(codex, agy, expected, order, *args, shots_mode="ok", omp="ok", claude="ok", reviewers=("codex", "agy")):
+        cfg.write_text(json.dumps({"reviewers": reviewers, "models": {"claude": "claude-cfg"}, "efforts": {"omp": "low"}}))
         trace.write_text("")
         report.unlink(missing_ok=True)
-        env = dict(os.environ, PATH=str(folder), TRACE=str(trace), codex=codex, agy=agy, SHOTS=shots_mode,
+        env = dict(os.environ, PATH=str(folder), TRACE=str(trace), codex=codex, agy=agy, omp=omp, claude=claude,
+                   CLAUDECODE="1", DEVKIT_REVIEWERS_CONFIG=str(cfg), SHOTS=shots_mode,
                    TECH_DOC_CODEX_MODEL="codex-test", TECH_DOC_AGY_MODEL="agy-test",
                    REVIEW_TIMEOUT="1" if codex == "timeout" else "1800")
         command = [sys.executable, "-c", FAKE.format(scripts=str(SCRIPTS))]
@@ -181,6 +203,16 @@ def test(folder):
     run("ok", "fail", 1, "agy", "--cli", "agy")
     run("error", "ok", 3, "codex", "--cli", "codex")
     assert "playwright" in run("ok", "ok", 3, "", shots_mode="none")
+    run("ok", "ok", 0, "omp", reviewers=("omp", "codex"))          # 顺序由配置定，停用的不调
+    run("ok", "ok", 0, "claude", reviewers=("claude",))
+    out = run("ok", "auth", 0, "agy omp", reviewers=("agy", "omp"))
+    out = run("ok", "auth", 3, "agy", reviewers=("agy",))
+    assert "登录失效或订阅不可用" in out and str(cfg) in out and "额度" not in out, "登录地址里的 429 不误判成限流"
+    assert "模型不可用" in run("ok", "model", 3, "agy", reviewers=("agy",))
+    cfg.write_text('{"reviewers": ["gemini"]}')
+    bad = subprocess.run([sys.executable, web_review.__file__, doc], text=True, capture_output=True,
+                         env=dict(os.environ, DEVKIT_REVIEWERS_CONFIG=str(cfg)))
+    assert bad.returncode == 2 and "只能取" in bad.stderr, bad
     (folder / "codex").unlink()
     run("ok", "ok", 0, "agy")
     (folder / "agy").unlink()

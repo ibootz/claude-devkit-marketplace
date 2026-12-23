@@ -2,13 +2,13 @@
 # requires-python = ">=3.9"
 # dependencies = ["beautifulsoup4>=4.12", "playwright>=1.40"]
 # ///
-"""对已 pack 的文档站网页做截图外审：Playwright 截图后交 codex（失败回退 agy）只读审查，
+"""对已 pack 的文档站网页做截图外审：Playwright 截图后交外部 AI CLI 只读审查，
 截图存 <主干>.review/，结论写 <主干>.review.md。
 
 每份网页只审一轮：结论是给用户的审稿意见，作者把不通过项逐条列给用户，不自动修改、不跑第二轮。
 退出码：0 全部通过；1 有归属稿件的不通过项；2 输入或写入错误；
 3 截图或外审不可用（不退回纯文字审）；4 不通过项全部归属外壳（稿件项都过，外壳问题转 tech-doc 维护者）。
-退出码同时写进 stdout 与回执首行。默认先 codex，失败转 agy；回执首行写明实际审稿方与模型。
+退出码同时写进 stdout 与回执首行。请哪几家、顺序与模型见同目录 reviewers_config.py，前一家失败转下一家；回执首行写明实际审稿方与模型。
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ import tempfile
 
 from bs4 import BeautifulSoup, Tag
 
+import reviewers_config
 from doc_styles import STYLE_IDS
 from html_pack import SKILL_DIR, Fail, check_packed
 from web_checks import pages_of, read_minutes, read_sources, visible, visible_text
@@ -46,7 +47,6 @@ COMPONENTS = {
 }
 VIEWPORTS = (("desktop", 1440, 900), ("mobile", 390, 844))
 MAX_PAGES = 8
-MODELS = {"codex": "gpt-6.3-astra", "agy": "gemini-4-neon-xhigh"}
 TIMEOUT = 1800
 CLIP_MARK = "〔材料截断，非页面内容〕"
 SOURCE_HEAD = 1500  # 原文只给开头，供审稿人理解主题；数字与事实由 pack --source 核对，不在外审范围
@@ -289,22 +289,43 @@ def parse_review(answer):
     return rows
 
 
-def review(cli, data, shots):
-    model = os.getenv(f"TECH_DOC_{cli.upper()}_MODEL") or MODELS[cli]
+def model_of(cli, config):
+    """环境变量 > 用户配置 > 内置默认；omp 没设时为 None，用它自己的配置。"""
+    return os.getenv(f"TECH_DOC_{cli.upper()}_MODEL") or config["models"].get(cli)
+
+
+def review(cli, data, shots, config):
+    model, effort = model_of(cli, config), config["efforts"].get(cli)
+    env = dict(os.environ)
     images = [str(path.resolve()) for _, path in shots]
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "answer.json"
         if cli == "codex":
             # prompt 必须放在 -i 之前：-i 会吞掉其后的全部参数。
             cmd = [cli, "exec", "-s", "read-only", "--skip-git-repo-check", "-m", model, "-o", str(out),
+                   *(["-c", f'model_reasoning_effort="{effort}"'] if effort else []),
                    prompt_for(data, shots), "-i", *images]
             cwd = tmp
+        elif cli == "claude":
+            # 关掉 hook：使用者的回合末审查会改写 JSON 回执；去掉会话变量，免得子进程以为自己在宿主会话里。
+            cmd = [cli, "-p", "--permission-mode", "bypassPermissions", "--tools", "Read", "--strict-mcp-config",
+                   "--settings", '{"disableAllHooks":true}', "--no-session-persistence", "--output-format", "text",
+                   "--model", model, *(["--effort", effort] if effort else []), prompt_for(data, shots)]
+            cwd = str(Path(images[0]).parent) if images else tmp
+            for key in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"):
+                env.pop(key, None)
+        elif cli == "omp":
+            cmd = [cli, "-p", "--no-session", "--no-tools", "--tools", "read",
+                   *(["--model", model] if model else []), *(["--thinking", effort] if effort else []),
+                   prompt_for(data, shots)]
+            cwd = str(Path(images[0]).parent) if images else tmp
         else:
             cmd = [cli, "--mode", "plan", "--sandbox", "--disable-slash-commands", "--output-format", "json",
-                   "--print-timeout", f"{TIMEOUT}s", "--model", model, "--print=" + prompt_for(data, shots, True)]
+                   "--print-timeout", f"{TIMEOUT}s", "--model", model, *(["--effort", effort] if effort else []),
+                   "--print=" + prompt_for(data, shots, True)]
             cwd = str(Path(images[0]).parent) if images else tmp
         try:
-            proc = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
+            proc = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                                   encoding="utf-8", errors="replace", timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             raise Unavailable(f"超时（{TIMEOUT} 秒）")
@@ -314,11 +335,13 @@ def review(cli, data, shots):
             raise Unavailable(f"启动失败（{exc.strerror}）")
         # 不把 CLI 日志、提示词或认证信息写进回执。
         if proc.returncode:
-            raise Unavailable(f"退出码 {proc.returncode}，{reason(proc.stderr + proc.stdout)}")
+            raise Unavailable(f"退出码 {proc.returncode}，{reason(proc.stderr + proc.stdout, cli)}")
         if cli == "codex":
             if not out.is_file():
                 raise Unavailable("未写回执，" + reason(proc.stderr + proc.stdout))
             answer = out.read_text(encoding="utf-8", errors="replace")
+        elif cli in ("claude", "omp"):
+            answer = proc.stdout
         else:
             try:
                 payload = json.loads(proc.stdout)
@@ -331,7 +354,11 @@ def review(cli, data, shots):
             raise Unavailable(f"{exc}，{reason(str(answer) + proc.stderr + proc.stdout)}")
 
 
-def reason(log):
+def reason(log, cli=""):
+    # 先认登录失效与模型不可用：agy 的报错里带一长串登录地址，随机字符可能撞上 429。
+    hint = reviewers_config.failure_hint(cli, log) if cli else ""
+    if hint:
+        return hint
     for pattern, label in (
         (r"quota|usage limit|rate limit|额度|限额|429", "额度用尽或限流"),
         (r"permission denied|operation not permitted|read-only file system", "权限受限"),
@@ -348,8 +375,9 @@ def main():
     parser.add_argument("html", type=Path)
     parser.add_argument("--source", type=Path, action="append",
                         help="Markdown 原文或 HTML（取默认可见文字）；可给多次或给目录，与 pack 用同一组")
-    parser.add_argument("--cli", choices=MODELS, help="只调用指定 CLI，默认先 codex 后 agy")
+    parser.add_argument("--cli", choices=reviewers_config.CLIS, help="只调用指定 CLI；不给则按配置的顺序逐家试")
     args = parser.parse_args()
+    config = reviewers_config.load()
     data = material(args.html.read_text(encoding="utf-8"), read_sources(args.source) if args.source else None)
     shot_dir = args.html.with_suffix(".review")
     try:
@@ -358,9 +386,9 @@ def main():
         print(f"外审未完成｜退出码 3｜{exc}")
         return 3
     errors = []
-    for cli in ([args.cli] if args.cli else MODELS):
+    for cli in ([args.cli] if args.cli else config["reviewers"]):
         try:
-            rows = review(cli, data, shots)
+            rows = review(cli, data, shots, config)
         except Unavailable as exc:
             errors.append(f"{cli}：{exc}")
             print(errors[-1], file=sys.stderr)
@@ -374,7 +402,7 @@ def main():
         verdict = {1: "有稿件项不通过：逐条列给用户，不自动修改、不跑第二轮",
                    4: "只剩外壳项不通过：稿件项都过，逐条列给用户并转 tech-doc 维护者",
                    0: "全部通过"}[code]
-        model = os.getenv(f"TECH_DOC_{cli.upper()}_MODEL") or MODELS[cli]
+        model = model_of(cli, config) or "它自己配置的模型"
         report = [f"# 网页外审 · {args.html.name}",
                   f"审稿方：{cli}（{model}） · 退出码 {code} · {summary} · {verdict}", *errors,
                   "截图：\n" + "\n".join(f"- {label}：{path.name}" for label, path in shots)]
@@ -392,6 +420,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, UnicodeError, Fail) as exc:
+    except (OSError, UnicodeError, Fail, reviewers_config.ConfigError) as exc:
         print(f"外审输入或写入错误：{exc}", file=sys.stderr)
         sys.exit(2)

@@ -12,7 +12,38 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
+import reviewers_config  # noqa: E402
 import second_opinion as so  # noqa: E402
+
+_TMP = tempfile.mkdtemp()
+_SAVED = {k: os.environ.get(k) for k in ("DEVKIT_REVIEWERS_CONFIG", "HOME", "USERPROFILE")}
+
+
+def setUpModule():
+    # 不读使用者本机的配置：家目录指到空目录，走内置默认
+    os.environ.pop("DEVKIT_REVIEWERS_CONFIG", None)
+    os.environ["HOME"] = os.environ["USERPROFILE"] = _TMP
+
+
+def tearDownModule():
+    for k, v in _SAVED.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    shutil.rmtree(_TMP)
+
+
+@contextlib.contextmanager
+def config(data):
+    path = os.path.join(_TMP, "reviewers.json")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(data if isinstance(data, str) else json.dumps(data))
+    os.environ["DEVKIT_REVIEWERS_CONFIG"] = path
+    try:
+        yield path
+    finally:
+        del os.environ["DEVKIT_REVIEWERS_CONFIG"]
 
 
 def user(text, **kw):
@@ -143,9 +174,9 @@ class PickClisTest(unittest.TestCase):
     def test_defaults(self):
         self.assertEqual(["codex", "agy", "omp"], self.pick("claude", "review"))
         self.assertEqual(["codex", "agy", "omp"], self.pick("claude", "free"))
-        self.assertEqual(["agy", "claude", "omp"], self.pick("codex", "decide"))
+        self.assertEqual(["agy", "omp", "claude"], self.pick("codex", "decide"))
         self.assertEqual(["codex", "agy", "omp"], self.pick("claude", "parallel"))
-        self.assertEqual(["agy", "claude", "omp"], self.pick("codex", "parallel"))
+        self.assertEqual(["agy", "omp", "claude"], self.pick("codex", "parallel"))
 
     def test_named_single(self):
         self.assertEqual(["codex"], self.pick("claude", "parallel", "codex"))
@@ -156,6 +187,40 @@ class PickClisTest(unittest.TestCase):
     def test_host_itself_refused(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             self.pick("claude", "review", "claude")
+
+    def test_config_decides_roster_and_order(self):
+        with config({"reviewers": ["omp", "claude", "codex"]}):
+            self.assertEqual(["omp", "codex"], self.pick("claude", "review"))
+            self.assertEqual(["omp", "claude"], self.pick("codex", "review"))
+            self.assertEqual(["agy"], self.pick("claude", "review", "agy"))  # 点名不受启用名单限制
+
+    def test_config_only_host_refused(self):
+        with config({"reviewers": ["claude"]}), self.assertRaises(SystemExit), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.pick("claude", "review")
+
+    def test_bad_config_refused(self):
+        for bad in ("{", "[]", {"reviewers": []}, {"reviewers": ["gemini"]}, {"reviewers": "codex"},
+                    {"reviewer": ["codex"]}, {"models": {"codex": ""}}, {"efforts": {"x": "high"}}):
+            err = io.StringIO()
+            with config(bad) as path, self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+                self.pick("claude", "review")
+            self.assertEqual(2, cm.exception.code)
+            self.assertIn(path, err.getvalue())
+
+    def test_missing_explicit_config_refused(self):
+        os.environ["DEVKIT_REVIEWERS_CONFIG"] = os.path.join(_TMP, "none.json")
+        try:
+            with self.assertRaises(reviewers_config.ConfigError):
+                reviewers_config.load()
+        finally:
+            del os.environ["DEVKIT_REVIEWERS_CONFIG"]
+
+    def test_failure_hint(self):
+        self.assertIn("reviewers", reviewers_config.failure_hint("agy", "error: authentication failed or timed out"))
+        self.assertIn("models", reviewers_config.failure_hint(
+            "agy", "error: invalid model selection: model x is not recognized as a known model"))
+        self.assertEqual("", reviewers_config.failure_hint("codex", "workspace routing discovery timed out"))
 
 
 class BuildCommandTest(unittest.TestCase):
@@ -207,6 +272,17 @@ class BuildCommandTest(unittest.TestCase):
 
     def test_header_asks_for_missing_evidence(self):
         self.assertIn("[缺证据]", so.HEADER)
+
+    def test_config_model_and_effort_below_env(self):
+        with config({"models": {"codex": "m1", "omp": "m2"}, "efforts": {"codex": "low", "agy": "high"}}):
+            codex, omp, agy = self.argv("codex"), self.argv("omp"), self.argv("agy")
+            self.assertEqual("m1", codex[codex.index("-m") + 1])
+            self.assertIn('model_reasoning_effort="low"', codex)
+            self.assertEqual("m2", omp[omp.index("--model") + 1])
+            self.assertEqual("high", agy[agy.index("--effort") + 1])
+            os.environ["SECOND_OPINION_CODEX_MODEL"] = "m3"
+            codex = self.argv("codex")
+            self.assertEqual("m3", codex[codex.index("-m") + 1])
 
     def test_env_overrides(self):
         os.environ["SECOND_OPINION_CODEX_MODEL"] = "gpt-6.2-sol"

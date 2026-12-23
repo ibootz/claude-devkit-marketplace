@@ -13,6 +13,7 @@
 
 模式（中英文都收）：review/审议、critique/挑刺、decide/决策、parallel/并行分析、free/自由。
 退出码：0 至少一家答出来；1 全部没答出来；2 输入不合格（缺文件、骨架没填、命中倾向词等）。
+默认请哪几家、顺序、模型：见同目录 reviewers_config.py。
 平台：macOS、Linux、Windows（Windows 未实测）。
 """
 
@@ -30,6 +31,9 @@ import tempfile
 import time
 import uuid
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import reviewers_config  # noqa: E402
+
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DIR = os.path.join(SKILL_DIR, "templates")
 
@@ -43,8 +47,8 @@ MODES = {
 MODE_ALIASES = {"审议": "review", "挑刺": "critique", "决策": "decide", "并行分析": "parallel",
                 "自由": "free", "自由指令": "free"}
 
-ALL_CLIS = ("codex", "agy", "omp", "claude")
-HOST_PEERS = {"claude": ("codex", "agy", "omp"), "codex": ("agy", "claude", "omp")}
+ALL_CLIS = reviewers_config.CLIS
+HOSTS = ("claude", "codex")
 
 # D22：中立陈述里出现即打回的倾向词
 LEANING_WORDS = ("我认为", "我建议", "推荐", "倾向", "更好", "显然", "最佳", "首选", "结论是")
@@ -54,9 +58,6 @@ DEFAULT_TIMEOUT = 1800
 DEFAULT_EFFORT = "xhigh"
 # omp 默认模型 kimi-k3.1-pro 的思考档只有 low/high/max，没有 xhigh，按用户拍板取它的 max 当作 xhigh 档（spec D28）
 DEFAULT_EFFORT_BY_CLI = {"omp": "max"}
-# 各家默认旗舰模型（spec D28）：codex gpt-6.3-astra（2026-12-13 用户改定，D31）；agy neon 的 xhigh 档，等级写在模型名里；
-# claude 用别名 fable（解析到当前最新的 Fable）。omp 不在表里：它按中转路由多家模型，没有统一的旗舰名，沿用它自己的配置。
-DEFAULT_MODEL = {"codex": "gpt-6.3-astra", "agy": "gemini-4-neon-xhigh", "claude": "fable"}
 TRANSCRIPT_ROUNDS = 5
 TRANSCRIPT_BUDGET = 40000
 TOOL_LINE_CUT = 200
@@ -395,6 +396,13 @@ def build_prompt(d, meta, transcript_text):
 
 # ---------- 调用旁审方 ----------
 
+def load_config():
+    try:
+        return reviewers_config.load()
+    except reviewers_config.ConfigError as e:
+        die(f"旁审方配置有误：{e}")
+
+
 def env_override(cli, key, default=None):
     return os.environ.get(f"SECOND_OPINION_{cli.upper()}_{key}") or default
 
@@ -405,8 +413,11 @@ def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True, se
     会话都落在各家默认存储里，供 followup 续接（spec D30）。session：claude / omp 首轮由脚本生成的 UUID，
     续接时为首轮记下的会话 id；codex / agy 首轮不传（id 从输出里取），续接时传。resume=True 表示续接。
     """
-    model = env_override(cli, "MODEL", DEFAULT_MODEL.get(cli))
-    effort = env_override(cli, "EFFORT", DEFAULT_EFFORT_BY_CLI.get(cli, DEFAULT_EFFORT))
+    # 优先级：环境变量 > 用户配置 > 内置默认
+    config = load_config()
+    model = env_override(cli, "MODEL", config["models"].get(cli))
+    explicit_effort = env_override(cli, "EFFORT", config["efforts"].get(cli))
+    effort = explicit_effort or DEFAULT_EFFORT_BY_CLI.get(cli, DEFAULT_EFFORT)
     if cli == "codex":
         if resume:
             # resume 子命令没有 -s / -C：沙箱沿用首轮的 read-only（2026-12-12 实测日志 sandbox: read-only、写文件失败），
@@ -426,8 +437,8 @@ def build_command(cli, exe, prompt, cwd, timeout, out_file, with_effort=True, se
                 "--output-format", "json", "--print-timeout", f"{timeout}s"]
         if resume:
             argv += ["--conversation", session]
-        # 默认模型名已带等级，只有用户显式设了 SECOND_OPINION_AGY_EFFORT 才传 --effort
-        if with_effort and env_override(cli, "EFFORT"):
+        # 默认模型名已带等级，只有用户显式设了等级（环境变量或配置）才传 --effort
+        if with_effort and explicit_effort:
             argv += ["--effort", effort]
         if model:
             argv += ["--model", model]
@@ -545,7 +556,8 @@ def call_one(cli, prompt, cwd, timeout, d, resume_id=None):
     res["session"] = session
     answer = clean_answer(cli, answer)
     if p.returncode != 0:
-        res["reason"] = f"报错：退出码 {p.returncode}"
+        hint = reviewers_config.failure_hint(cli, (p.stderr or "") + (p.stdout or ""))
+        res["reason"] = f"报错：退出码 {p.returncode}" + (f"，{hint}" if hint else "")
         res["answer"] = answer or p.stdout  # 留 stdout 原文供排查（codex 的报错事件、agy 的非 JSON 输出在这里）
     elif not answer:
         res["reason"] = "报错：退出码 0 但输出为空"
@@ -649,10 +661,12 @@ def finish(d, meta, results, source, git_warning, rnd):
 def cmd_prepare(a):
     mode = norm_mode(a.mode)
     host = a.host or detect_host()
-    if host not in HOST_PEERS:
+    if host not in HOSTS:
         die("判不出宿主：既没有 CLAUDE_CODE_SESSION_ID 也没有 CODEX_* 环境变量。加 --host claude 或 --host codex。")
     sid = session_id(host)
     cwd = os.path.abspath(a.cwd or os.getcwd())
+    config = load_config()
+    peers = default_clis(host, config)
     meta = {"mode": mode, "blind": bool(a.blind), "host": host, "session_id": sid, "cwd": cwd,
             "created": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
     if not isolated(meta):
@@ -672,6 +686,7 @@ def cmd_prepare(a):
     with open(os.path.join(d, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
     print(d)
+    print(f"默认旁审方：{'、'.join(peers) or '无，要用 --cli 点名'}（{config['source']}）")
     todo = required_inputs(meta)
     print("待填：" + "、".join(os.path.join(d, n) for n in todo))
     if mode == "free":
@@ -687,8 +702,12 @@ def load_meta(d):
     return json.loads(read_text(p))
 
 
+def default_clis(host, config):
+    return [c for c in config["reviewers"] if c != host]
+
+
 def pick_clis(meta, arg):
-    peers = HOST_PEERS[meta["host"]]
+    peers = [c for c in ALL_CLIS if c != meta["host"]]
     if arg:
         clis = [c.strip().lower() for c in arg.split(",") if c.strip()]
         clis = ["claude" if c in ("cc", "claude-code") else c for c in clis]
@@ -699,8 +718,12 @@ def pick_clis(meta, arg):
         if own:
             die(f"宿主是 {meta['host']}，不请宿主自己：{'、'.join(own)}。可选：{'、'.join(peers)}")
         return list(dict.fromkeys(clis))
-    # 没点名时任何模式都请宿主以外的全部三家（spec D27，覆盖 D14/D15）
-    return list(peers)
+    # 没点名时任何模式都请配置里启用的、宿主以外的全部（spec D27）；点了名的不受启用名单限制
+    config = load_config()
+    clis = default_clis(meta["host"], config)
+    if not clis:
+        die(f"配置里除宿主 {meta['host']} 外没有启用别的旁审方（{config['source']}）：在 reviewers 里加一家，或用 --cli 点名")
+    return clis
 
 
 def validate(d):
@@ -838,7 +861,7 @@ def main(argv=None):
     c.set_defaults(fn=cmd_check)
     r = sub.add_parser("run", help="并发调旁审方并落盘")
     r.add_argument("--dir", required=True)
-    r.add_argument("--cli", help="逗号分隔，如 agy,omp；不给按模式默认")
+    r.add_argument("--cli", help="逗号分隔，如 agy,omp；不给则请配置里启用的全部")
     r.add_argument("--timeout", type=int, help=f"单家超时秒数，默认 {DEFAULT_TIMEOUT}")
     r.add_argument("--dry-run", action="store_true", help="只写 prompt.md，不调用")
     r.set_defaults(fn=cmd_run)

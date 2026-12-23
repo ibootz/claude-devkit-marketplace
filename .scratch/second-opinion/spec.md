@@ -39,6 +39,7 @@ Status: 已实现 0.1.0（2026-12-01），Codex 宿主侧待实测
 | D29 | 旁审方缺运行时证据（日志、服务状态、配置中心、数据库）时，由主模型取证喂给它：首轮材料写入已查到的证据（命令或入口 · 查询时刻 · 输出摘录）；提示词要求旁审方单列 `[缺证据]` 行；主模型补查写 `evidence.md`，续接首轮会话复核一轮。**不给旁审方开 shell 与联网**（维持 D5、D24）：开了会把凭据与线上访问交给第三方模型，宿主的安全确认 hook 对第三方 CLI 不生效。起因：用户问「只在 cc 中安装的工具是否应通知给第三方 agent」；读码确认对话截取丢弃 tool_result、claude/omp 无 shell | 2026-12-12 用户选 a（jev 同选 a，置信度 0.97） |
 | D30 | 续接用的会话写进各家 CLI 默认存储，工作目录仍为用户仓库（接受 claude 旁审会话出现在该仓 `claude --resume` 列表里）：codex 去 `--ephemeral` 加 `--json`、claude 去 `--no-session-persistence` 加 `--session-id`、omp 去 `--no-session` 加 `--session-id`、agy 改 `--output-format json`。未选：claude/omp 会话改放运行目录（a）、不续接而重开会话（c） | 2026-12-12 用户选 b（jev 选 a，置信度 0.31） |
 | D31 | codex 默认模型改为 `gpt-6.3-astra`（**覆盖 D28 的 codex 模型**，等级仍 `xhigh`）；模型名继续写死在脚本里、换代时手动改常量并发版，不改成跟随各 CLI 自己的配置。未选：codex、agy 不传模型名而跟随 CLI 配置（a，本机 `~/.codex/config.toml` 为 `gpt-6.2-sol`，会降档）、只靠环境变量覆盖（c）。2026-12-13 实测 `codex debug models` 列出该模型「Our most capable and intuitive model.」，`-m gpt-6.3-astra` + `xhigh` 7 秒答出 | 2026-12-13 用户选 b（jev 选 a，置信度 0.91） |
+| D32 | 默认请哪几家、顺序、模型、思考等级移到用户配置 `~/.config/devkit/reviewers.json`，与 devkit-tool 的网页外审共用；没有文件时用内置默认，写错时报错退出（**覆盖 D27 的「全部三家」为「配置里启用的全部」，覆盖 D31 的「换代时改常量并发版」**）。点名的不受启用名单限制。未选：每个插件一个环境变量（b）、直接删掉 agy（c）。重开条件：要接入 codex、agy、omp、claude 以外的 CLI | 2026-12-23 用户选 a（agy 订阅过期；jev 调用失败，无意见） |
 
 ### 各模式给旁审方的上下文（D10）
 

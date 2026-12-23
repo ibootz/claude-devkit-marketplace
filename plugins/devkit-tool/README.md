@@ -1,6 +1,6 @@
 # DevKit-Tool
 
-**版本**: 8.9.0
+**版本**: 8.10.0
 **作者**: zhangq
 **许可证**: MIT
 
@@ -11,6 +11,24 @@
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 8.10.0 网页外审不再写死审稿方
+
+请哪几家外部 AI、按什么顺序、用什么模型，改由用户配置 `~/.config/devkit/reviewers.json` 决定，与 devkit-second-opinion 共用一份：
+
+```json
+{
+  "reviewers": ["codex", "omp", "claude"],
+  "models": { "codex": "gpt-6.3-astra" },
+  "efforts": { "codex": "xhigh" }
+}
+```
+
+- 新增 omp、claude 两家审稿方（2026-12-23 实测都能看截图），原来只有 codex 和 agy。没有配置文件时按 codex、agy、omp、claude 逐家试。
+- 订阅到期的，从 `reviewers` 里去掉即可；登录失效或模型不可用时回执会写明怎么处理。
+- 四家以外的 CLI 仍要写适配代码。字段说明见 devkit-second-opinion 的 README「配置」一节。
 
 ---
 

@@ -28,7 +28,7 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "8.9.0"
+      "version": "8.10.0"
     },
     {
       "author": {
@@ -208,7 +208,7 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "version": "0.6.1"
+      "version": "0.7.0"
     },
     {
       "author": {

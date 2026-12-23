@@ -1,9 +1,9 @@
 # devkit-second-opinion
 
 **旁审**：主模型把当前对话或一个问题交给宿主以外的 CLI，请它只读作答，再把意见带回本对话逐条表态。
-**宿主**指当前在跑的 Claude Code 或 Codex。旁审方不会是宿主自己：Claude Code 下请 `codex` `agy` `omp`，Codex 下请 `agy` `claude` `omp`。
+**宿主**指当前在跑的 Claude Code 或 Codex。旁审方不会是宿主自己。已适配 `codex` `agy` `omp` `claude` 四家，默认请哪几家由[配置](#配置)决定。
 
-**证伪模式**：一个结论交出去之前，把它拆成关键断言，改写成不带答案的「盲问」，交给看不到原稿证据的证伪者从源头独立推一遍；推出来不一样就改稿，两轮还证不实就交给人拍板。证伪者默认是宿主自己派的同模型子代理，也可以指定 agy 或 codex。
+**证伪模式**：一个结论交出去之前，把它拆成关键断言，改写成不带答案的「盲问」，交给看不到原稿证据的证伪者从源头独立推一遍；推出来不一样就改稿，两轮还证不实就交给人拍板。证伪者默认是宿主自己派的同模型子代理，也可以指定宿主以外的某家 CLI。
 
 术语定义以仓库根目录 `GLOSSARY.md` 的「旁审」一节为准。
 
@@ -11,7 +11,7 @@
 
 用自然语言说即可，例如：
 
-- 「让 agy 看看这个方案」
+- 「让 omp 看看这个方案」
 - 「找 codex 和 omp 挑挑刺」
 - 「这两个方案让别的模型帮着拍板」
 - 「几家并行分析一下这个 bug 的根因」
@@ -23,13 +23,13 @@
 
 | 模式 | 用户的说法 | 旁审方拿到什么 | 没点名时请谁 |
 |---|---|---|---|
-| 审议 | 审一下、看看对不对 | 最近 5 轮对话原文 + 焦点 + 主模型结论 | 宿主以外的三家全部 |
+| 审议 | 审一下、看看对不对 | 最近 5 轮对话原文 + 焦点 + 主模型结论 | 配置里启用的、宿主以外的全部 |
 | 挑刺 | 挑刺、找毛病 | 同审议 | 同审议 |
 | 决策 | 帮着拍板、选哪个 | 只有中立陈述：问题、约束、已知事实、仓库路径、选项 | 同审议 |
 | 并行分析 | 几家各自分析 | 只有中立陈述 | 同审议 |
 | 自由指令 | 其它具体要求 | 同审议；说「独立」「盲审」时只给中立陈述 | 同审议 |
 
-点了名就只请点名的那几家，点一家就只请一家。
+点了名就只请点名的那几家，点一家就只请一家；没在配置里启用的也可以点名。
 
 **为什么决策和并行分析不给对话**：旁审方看了主模型的推理，容易顺着它走，独立性就没了。
 这两种模式只给主模型写的中立陈述，脚本会扫倾向词（我认为、我建议、推荐、倾向、更好、显然、最佳、首选、结论是），命中就打回重写。
@@ -47,7 +47,7 @@
 
 1. 把原稿拆成断言，挑出高风险的，一轮最多 5 条；
 2. 改写成盲问，不带答案、不带原稿出处；
-3. 派证伪者独立作答，答案要带出处，答不出写卡点。默认是同模型子代理；用户点名或调用方指定 agy / codex 时，走本插件的 `free --blind` 通道，失败就回落到子代理；
+3. 派证伪者独立作答，答案要带出处，答不出写卡点。默认是同模型子代理；用户点名或调用方指定某家 CLI 时，走本插件的 `free --blind` 通道，失败就回落到子代理；
 4. 逐条比对，判绿、红、疑红、灰。与原稿冲突的先亲读证伪者的出处再判，读不完记疑红并按红处理；灰的改成条件式；
 5. 全部处理完就停止；新加了高风险断言就再跑一轮；跑满 2 轮仍有红就升级给人拍板。
 
@@ -64,7 +64,7 @@
 
 **为什么要主模型补查**：旁审方只能读仓库文件，宿主里装的内部查询工具它们用不上，脚本截取的对话记录也只带工具调用的命令、不带输出。给旁审方开 shell 和联网能让它们自己查，但会把凭据和线上访问交给第三方模型，宿主里拦高风险命令的 hook 对它们也不生效，所以不开。
 
-某家没装、超时（默认 1800 秒，即 30 分钟）或报错时，那家记「没答出来：原因」并附报错原文，其余照常交付；全部失败才整体报错。不会自动换别家补位。
+某家没装、超时（默认 1800 秒，即 30 分钟）或报错时，那家记「没答出来：原因」并附报错原文，其余照常交付；全部失败才整体报错。报错像登录失效、订阅过期或模型不可用时，原因里会写明怎么处理：重新登录、换模型，或去哪份配置里停用它。不会自动换别家补位。
 
 ## 前置条件
 
@@ -87,17 +87,42 @@
 
 claude 与 omp 的白名单只限制工具，插件 hook 等其它加载项未逐一核实。
 
+## 配置
+
+`~/.config/devkit/reviewers.json` 决定默认请哪几家外部 AI、用什么模型。**订阅到期、换一家、换模型都只改这一份**，不用改插件；devkit-tool 的网页外审读同一份。
+
+```json
+{
+  "reviewers": ["codex", "omp", "claude"],
+  "models": { "codex": "gpt-6.3-astra" },
+  "efforts": { "codex": "xhigh" }
+}
+```
+
+| 键 | 作用 | 省略时 |
+|---|---|---|
+| `reviewers` | 启用名单，只能取 `codex` `agy` `omp` `claude`。旁审并发请名单里宿主以外的全部；网页外审按顺序逐家试，前一家失败才用下一家 | 四家全启用，顺序 codex、agy、omp、claude |
+| `models` | 每家用的模型 | codex `gpt-6.3-astra`，agy `gemini-4-neon-xhigh`，claude `fable`（别名，解析到当前最新的 Fable）；omp 用它自己的配置 |
+| `efforts` | 每家的思考等级 | 旁审见下节的默认值；网页外审不传，用各家自己的默认 |
+
+- 文件不存在时全用默认值。写错（JSON 不合法、键名或 CLI 名不认识）时脚本退出码 2 并指出错处，不会悄悄退回默认。
+- 改完下一次运行就生效，不用重启会话。环境变量 `DEVKIT_REVIEWERS_CONFIG` 可以指定别的路径。
+- 接入这四家以外的 CLI 仍要改插件：各家的参数、输出格式和续接方式都不同，要写适配代码。
+
 ## 环境变量
+
+只想临时改一次、或只改旁审不改网页外审时用。优先级：环境变量 > 配置文件 > 内置默认。
+
 
 | 变量 | 作用 | 默认 |
 |---|---|---|
-| `SECOND_OPINION_<CLI>_MODEL` | 指定某家的模型，如 `SECOND_OPINION_AGY_MODEL=gemini-4-neon-high` | codex `gpt-6.3-astra`，agy `gemini-4-neon-xhigh`，claude `fable`（别名，解析到当前最新的 Fable）；omp 不传，用它自己的配置，见「已知限制」 |
-| `SECOND_OPINION_<CLI>_EFFORT` | 指定某家的思考等级 | `xhigh`（codex 写成 `-c model_reasoning_effort="xhigh"`，claude `--effort xhigh`）；omp 为 `--thinking max`（它的默认模型没有 xhigh 档，max 当作 xhigh 用）；agy 不传，见下 |
+| `SECOND_OPINION_<CLI>_MODEL` | 指定某家的模型，如 `SECOND_OPINION_AGY_MODEL=gemini-4-neon-high` | 取配置文件 |
+| `SECOND_OPINION_<CLI>_EFFORT` | 指定某家的思考等级 | 取配置文件；也没写时为 `xhigh`（codex 写成 `-c model_reasoning_effort="xhigh"`，claude `--effort xhigh`）；omp 为 `--thinking max`（它的默认模型没有 xhigh 档，max 当作 xhigh 用）；agy 不传，见下 |
 | `SECOND_OPINION_TIMEOUT` | 单家超时秒数 | `1800` |
 
 `<CLI>` 取 `CODEX`、`AGY`、`OMP`、`CLAUDE`。
 
-agy 的模型把思考等级写在模型名里（`agy models` 列出 `gemini-4-neon-xhigh`「Gemini 4 Neon (XHigh)」等），默认模型已是 neon 的 xhigh 档，所以默认不传 `--effort`（2026-12-02 实测：同时传会报 `conflicts with --effort=max`）。只有设了 `SECOND_OPINION_AGY_EFFORT` 才传；被拒时脚本去掉 `--effort` 重跑一次，并在结果里注明。
+agy 的模型把思考等级写在模型名里（`agy models` 列出 `gemini-4-neon-xhigh`「Gemini 4 Neon (XHigh)」等），默认模型已是 neon 的 xhigh 档，所以默认不传 `--effort`（2026-12-02 实测：同时传会报 `conflicts with --effort=max`）。只有设了 `SECOND_OPINION_AGY_EFFORT` 或配置里的 `efforts.agy` 才传；被拒时脚本去掉 `--effort` 重跑一次，并在结果里注明。
 
 codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic task delegation」），多出的是自动派子任务，旁审不用；默认取 `xhigh`，要更高设 `SECOND_OPINION_CODEX_EFFORT=max`。
 
@@ -125,7 +150,7 @@ codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic ta
 - 续接时历史整段重发：2026-12-12 实测 agy 第 2 轮输入 token 26747，是第 1 轮 13215 的约 2 倍。续接省的是旁审方重读仓库和重新推理，不是 token。
 - 除 codex 外，提示词按命令行参数传入。对话记录预算按字符计（约 40000），中文按 UTF-8 约 120KB：macOS 实测可用，Linux 单个参数上限约 128KB、Windows 整条命令约 32K 字符，可能超限。
 - Claude Code 下每家一个子代理，2026-12-02 实测每个子代理约耗 5 万 token（子代理自身的系统提示与工具定义，只跑 1 次 Bash），换来界面上逐家可见的进度。
-- 默认模型按本机可用列表定（codex 为 2026-12-13，其余为 2026-12-11）。中转或 CLI 换了模型名，用 `SECOND_OPINION_<CLI>_MODEL` 覆盖。
+- 默认模型按本机可用列表定（codex 为 2026-12-13，其余为 2026-12-11）。中转或 CLI 换了模型名，在配置的 `models` 里改。
 - omp 本机配置的中转未登记 `gpt-6.2-astra`（报 `Model not found`），`gpt-6-astra` 中转无可用通道（503），所以 omp 沿用自己的配置（本机为 `kimi-k3.1-pro`）。`omp models` 里该模型的思考档只列 low、high、max，没有 xhigh，所以 omp 默认传 `--thinking max`。
 
 ## 组件
@@ -135,10 +160,19 @@ codex 另有 `ultra` 档（模型表原文「Maximum reasoning with automatic ta
 | `skills/second-opinion/SKILL.md` | 旁审的五步流程与表态格式；证伪模式的入口 |
 | `skills/second-opinion/references/falsify.md` | 证伪模式的流程、调用方契约、证伪者与审查者的派发模板，只在走证伪模式时读 |
 | `skills/second-opinion/scripts/second_opinion.py` | `prepare` / `check` / `run` / `followup` 四个子命令 |
+| `skills/second-opinion/scripts/reviewers_config.py` | 读用户配置；与 devkit-tool 的 `tech-doc` 下那份逐字一致，改一份要同步另一份 |
 | `skills/second-opinion/templates/` | 四种模式的任务与输出格式、输入骨架 |
 | `skills/second-opinion/tests/` | 单测，`unit-tests.json` 登记 |
 
 ## 版本变更
+
+### 0.7.0
+
+用户 2026-12-23 拍板（spec D32）：默认请哪几家、顺序与模型移到用户配置 `~/.config/devkit/reviewers.json`，与 devkit-tool 的网页外审共用。
+
+- 没有配置文件时：Claude Code 下默认名单不变；Codex 下仍是 agy、omp、claude 三家，只是顺序变了。
+- 证伪者可以指定任意一家已适配的 CLI，原来只有 agy 和 codex。
+- 某家登录失效、订阅过期或模型不可用时，结果里直接写明怎么处理。
 
 ### 0.6.0
 
