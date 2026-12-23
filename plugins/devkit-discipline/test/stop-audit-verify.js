@@ -903,6 +903,34 @@ out('PASS\\n')
   check('宿主门控：终端开、webview 与 Codex 关', relativeLinkAuditEnabled({}, {}) && !relativeLinkAuditEnabled({ CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' }, {}) && !relativeLinkAuditEnabled({ PLUGIN_ROOT: '/x' }, {}) && !relativeLinkAuditEnabled({}, { turn_id: 't' }))
 }
 
+// ---- 5.4.0 引用式链接：终端不渲染，正文标记与定义行原样露出 ----
+{
+  const { referenceLinks, referenceLinksReason, termLinksReason } = require(path.join(__dirname, '..', 'hooks', 'term-links.js'))
+  const msg = '见 **[`agent`][plan]** 与 [混部方案][plan]。\n\n| a |\n|---|\n| [清单][List] |\n\n[plan]: file:///tmp/方案.md\n[list]: file:///tmp/a.md#3'
+  const r = referenceLinks(msg)
+  check('引用式：定义与每处用法都列出，标签里的反引号保留、标签不分大小写', r.defs.length === 2 && r.uses.map((u) => u.fix).join('|') === '[`agent`](file:///tmp/方案.md)|[混部方案](file:///tmp/方案.md)|[清单](file:///tmp/a.md#3)', JSON.stringify(r))
+  check('引用式：换算后不剩引用标记与定义行', !/\]\[|\]:/.test(r.inlined), r.inlined)
+  check('引用式：折叠写法 [词][] 与尖括号、带标题的定义也认', referenceLinks('[词][]\n\n[词]: <file:///a b.md> "标题"').uses[0].fix === '[词](file:///a%20b.md)')
+  const clean = ['[a](file:///a.md#1)', '数组 a[i][j] 与 [0][1]', '[注意]: 先备份', '正文[^1]\n\n[^1]: https://e.com', '```\n[a][p]\n\n[p]: file:///a.md\n```', '写成 `[词][标签]` 和 `[标签]: file:///a.md` 都不行', '- [ ] 待办\n- [x] 完成']
+  check('引用式：行内式、下标、普通方括号、脚注、代码里的都不判', clean.every((t) => referenceLinksReason(t) === ''), clean.filter((t) => referenceLinksReason(t)).join(' || '))
+  const both = termLinksReason('[甲乙][p]，后面又裸写甲乙\n\n[p]: file:///tmp/a.md', null, { relativeAudit: true })
+  check('引用式：同一次打回里连裸写一起报', both.includes('改成 [甲乙](file:///tmp/a.md)') && both.includes('「甲乙」1 处'), both)
+  check('引用式：不开 relativeAudit（webview / Codex）不判', termLinksReason(msg, null, { linkAudit: false }) === '')
+  const off = run({ ...base, last_assistant_message: msg }, { STUB_MODE: 'pass', CLICKABLE_PATHS: 'off' })
+  check('端到端：CLICKABLE_PATHS=off 仍打回引用式', off.stdout.includes('引用式链接'), off.stdout)
+  const again = run({ ...base, stop_hook_active: true, last_assistant_message: msg }, { STUB_MODE: 'pass' })
+  check('端到端：打回后的重写仍用引用式 → 再打回，且不调模型', again.stdout.includes('引用式链接') && !again.called, again.stdout)
+  const web = run({ ...base, stop_hook_active: true, last_assistant_message: msg }, { STUB_MODE: 'pass', CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' })
+  check('端到端：VS Code 侧边栏不判', web.stdout === '', web.stdout)
+  const tp = path.join(DIR, 'transcript-ref.jsonl')
+  const fbRow = { type: 'user', isMeta: true, message: { role: 'user', content: 'Stop hook feedback:\n' + referenceLinksReason(msg) } }
+  const blocked = (n) => {
+    fs.writeFileSync(tp, jsonl([user('本轮'), ...Array(n).fill(fbRow)]))
+    return run({ ...base, transcript_path: tp, stop_hook_active: true, last_assistant_message: msg }, { STUB_MODE: 'pass' }).stdout
+  }
+  check('端到端：本轮因引用式打回 1 次还核，满 2 次放行', blocked(1).includes('引用式链接') && blocked(2) === '')
+}
+
 // ---- 4.40.0 裸值审查：本轮写出的文档与发出的消息填进 $TURN_OUTPUTS ----
 {
   const { turnOutputs, turnOutputsText, isSendCommand } = require(path.join(__dirname, '..', 'hooks', 'bare-values.js'))

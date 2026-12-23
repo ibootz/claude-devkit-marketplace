@@ -1,6 +1,6 @@
 # devkit-readable — 让 AI 的输出更容易读
 
-**版本**：2.2.0
+**版本**：2.3.0
 **作者**：zhangq
 **许可证**：MIT（`skills/excalidraw-diagram` 移植自上游 MIT 项目，见 [历史 · excalidraw-diagram](docs/history/excalidraw-diagram.md#许可)）
 
@@ -81,6 +81,12 @@ macOS + iTerm2 要先配一步才能点开，见 [历史 · clickable-paths「�
 改了注入文字后刷新 golden：`node plugins/devkit-readable/hooks/tests/codex-host.test.js --update-golden`，确认 diff 只含有意的改动再提交。
 
 ---
+
+## 2.3.0（2026-12-23）链接只写行内式
+
+- 终端两种形态的注入加一条「每一处都写行内式」。Claude Code 终端不渲染引用式链接，正文标记和文末网址会原样露出（2.1.346、2.1.350、2.1.356 抓屏实测）。
+- VS Code 侧边栏没实测过，不加这条；Codex 本来就不写 markdown 链接。
+- 回合末的打回由 `devkit-discipline` 5.4.0 负责。
 
 ## 2.2.0（2026-12-17）svg-diagram 图宽预算
 

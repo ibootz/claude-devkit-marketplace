@@ -87,7 +87,8 @@ function userPromptRow(row) {
 }
 
 // 本轮（最后一条真实用户提问之后）有没有派子代理、本核对已打回几次。
-function turnState(raw) {
+// header：数哪一种打回，缺省数标记核对；引用式链接的重写复核（stop-audit.js）传自己的标题。
+function turnState(raw, header = HEADER) {
   const rows = []
   for (const ln of String(raw || '').split('\n')) {
     if (!ln.trim()) continue
@@ -101,7 +102,7 @@ function turnState(raw) {
     if (row.isSidechain) continue
     const c = row.message && row.message.content
     if (row.type === 'assistant' && Array.isArray(c) && c.some((b) => b && b.type === 'tool_use' && (b.name === 'Agent' || b.name === 'Task'))) hasAgent = true
-    if (row.type === 'user' && typeof c === 'string' && c.startsWith('Stop hook feedback') && c.includes(HEADER)) blocks += 1
+    if (row.type === 'user' && typeof c === 'string' && c.startsWith('Stop hook feedback') && c.includes(header)) blocks += 1
   }
   return { hasAgent, blocks }
 }

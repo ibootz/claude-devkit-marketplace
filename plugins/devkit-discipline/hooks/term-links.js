@@ -21,6 +21,12 @@
 //    宿主里都是错。只在两个宿主跳过（由 stop-audit.js 判）：VS Code 侧边栏 webview（相对路径正是
 //    那里的规定形态）与 Codex（不用 markdown 链接）。
 //
+// 7. 5.4.0：引用式链接（正文 `[文字][标签]`、另起一行 `[标签]: 链接`）→ 打回。Claude Code 终端不渲染
+//    引用式：正文标记与定义行原样露出、点不动（2.1.346 / 2.1.350 / 2.1.356 用本机假接口抓屏实测）。
+//    判据是代码块与行内代码之外有定义行；只有 `[a][b]` 而没有定义行的不判，那多是下标或普通方括号。
+//    开关与宿主门控同第 6 条（relativeAudit）。打回后的重写也再核这一条（stop-audit.js 调
+//    referenceLinksReason）。命中时先换算成行内式再跑第 1～5 条，一次报全。
+//
 // 【不核什么】从没挂过链接的词（该不该挂要猜语义，归模型那路与注入）；跨回复的一致性。
 // 【失灵时怎样】任何异常返回 ''，不打回。
 
@@ -187,13 +193,83 @@ function relativeLinks(message, cwd) {
   return out
 }
 
-function termLinksReason(message, writtenThisTurn, opts = {}) {
+// 围栏与行内代码换成等长占位，下标与原文对齐：标签里的反引号（[`x`][id]）要能从原文取回。
+function maskCode(text) {
+  const blank = (m) => m.replace(/[^\n]/g, '\u0001')
+  return text
+    .replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, blank)
+    .replace(/(`+)[^`\n]+\1/g, blank)
+}
+
+// 定义行：`[标签]: 链接`，后面至多跟一个带引号的标题。链接要像地址（有 scheme，或含 / # .），
+// 免得把「[注意]: 先备份」当成定义；[^1] 是脚注。
+const REF_DEF_RE = /^ {0,3}\[([^\]\n]+)\]:[ \t]*(<[^>\n]+>|\S+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/gm
+const REF_USE_RE = /\[([^\[\]\n]+)\]\[([^\[\]\n]*)\]/g
+const refKey = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase()
+
+// 返回 { defs: [{ id, href }], uses: [{ raw, fix }], inlined }；inlined 是换算成行内式后的全文。
+function referenceLinks(message, cwd) {
+  const text = String(message || '')
+  const masked = maskCode(text)
+  const defs = new Map()
+  const edits = []
+  for (const m of masked.matchAll(REF_DEF_RE)) {
+    const href = m[2].replace(/^<|>$/g, '')
+    if (m[1].startsWith('^') || !(SCHEME_RE.test(href) || /[/#.]/.test(href))) continue
+    edits.push([m.index, m[0].length, ''])
+    const key = refKey(m[1])
+    if (defs.has(key)) continue
+    const rel = relativeLinks(`[x](${href})`, cwd)[0]
+    defs.set(key, {
+      id: m[1],
+      href: ((rel && rel.fix) || href).replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29'),
+    })
+  }
+  const uses = new Map()
+  if (defs.size) {
+    for (const m of masked.matchAll(REF_USE_RE)) {
+      const raw = text.slice(m.index, m.index + m[0].length)
+      const label = text.slice(m.index + 1, m.index + 1 + m[1].length)
+      const def = defs.get(refKey(m[2] || label))
+      if (!def) continue
+      const fix = `[${label}](${def.href})`
+      uses.set(raw, fix)
+      edits.push([m.index, m[0].length, fix])
+    }
+  }
+  let inlined = text
+  for (const [at, len, to] of edits.sort((a, b) => b[0] - a[0])) {
+    inlined = inlined.slice(0, at) + to + inlined.slice(at + len)
+  }
+  return { defs: [...defs.values()], uses: [...uses].map(([raw, fix]) => ({ raw, fix })), inlined }
+}
+
+const REF_HEADER = '用了引用式链接'
+
+function referenceLines(refs) {
+  if (!refs.defs.length) return []
+  return [
+    `- ${REF_HEADER}，终端不渲染：正文的方括号标记和另起一行的网址定义都原样露出、点不动。每一处都写成行内式（方括号后紧跟圆括号和完整链接，同一链接出现几次就写几次），并删掉这些定义行：` +
+      refs.defs.map((d) => `「[${d.id}]:」`).join(''),
+    ...refs.uses.map((u) => `  - ${u.raw} → 改成 ${u.fix}`),
+  ]
+}
+
+// 打回后的重写只再核引用式这一条：判据确定、改法现成，漏掉的话错误形态就成了最终回复。
+function referenceLinksReason(message, cwd) {
+  const lines = referenceLines(referenceLinks(message, cwd))
+  return lines.length ? ['回合末链接核对（机械比对，不经模型）：', ...lines, '改完把整条回复完整重写一遍；只有链接问题时不写更正块。'].join('\n') : ''
+}
+
+function termLinksReason(original, writtenThisTurn, opts = {}) {
   const linkOn = opts.linkAudit !== false
+  const refs = opts.relativeAudit ? referenceLinks(original, opts.cwd) : { defs: [], uses: [], inlined: original }
+  const message = refs.defs.length ? refs.inlined : original
   const hits = linkOn ? bareRepeats(message) : []
   const quotes = linkOn ? quoteProblems(message, writtenThisTurn) : []
-  const rels = opts.relativeAudit ? relativeLinks(message, opts.cwd) : []
-  if (!hits.length && !quotes.length && !rels.length) return ''
-  const lines = ['回合末链接核对（机械比对，不经模型）：']
+  const rels = opts.relativeAudit ? relativeLinks(original, opts.cwd) : []
+  if (!hits.length && !quotes.length && !rels.length && !refs.defs.length) return ''
+  const lines = ['回合末链接核对（机械比对，不经模型）：', ...referenceLines(refs)]
   if (rels.length) {
     lines.push('- 链接的圆括号里是相对路径，终端里点了打不开。对话正文的链接圆括号必须以 `file:///`（文件）或 `vscode://file/`（目录）开头；落盘 md 里的相对链接不能照抄进回复：')
     for (const r of rels) {
@@ -213,4 +289,4 @@ function termLinksReason(message, writtenThisTurn, opts = {}) {
   return lines.join('\n')
 }
 
-module.exports = { termLinksReason, relativeLinks, isRelativeHref, quoteProblems, bareRepeats, termsOf, countBare }
+module.exports = { REF_HEADER, termLinksReason, referenceLinks, referenceLinksReason, relativeLinks, isRelativeHref, quoteProblems, bareRepeats, termsOf, countBare }

@@ -60,6 +60,15 @@ const ctxOf = (r) => JSON.parse(r.stdout).hookSpecificOutput.additionalContext
 
 const cases = [
   {
+    name: '终端形态写明只用行内式；webview 不写（没实测过）',
+    run: () => run({ hook_event_name: 'UserPromptSubmit', prompt: 'x' }),
+    check: (r) => {
+      if (!ctxOf(r).includes('每一处都写行内式')) return '终端注入缺行内式规则'
+      const w = run({ hook_event_name: 'UserPromptSubmit', prompt: 'x' }, { CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' })
+      return ctxOf(w).includes('每一处都写行内式') ? 'webview 不该有这条' : null
+    },
+  },
+  {
     name: '主会话事件：回声 UserPromptSubmit 并注入正文',
     run: () => run({ hook_event_name: 'UserPromptSubmit', prompt: 'x' }),
     check: (r) => {

@@ -71,7 +71,7 @@ const os = require('os')
 const path = require('path')
 const { spawnSync, spawn } = require('child_process')
 const { wikiReason, turnWrites } = require('./wiki-check')
-const { termLinksReason } = require('./term-links')
+const { REF_HEADER, termLinksReason, referenceLinksReason } = require('./term-links')
 const { turnOutputs, turnOutputsText } = require('./bare-values')
 const hedgeMarkers = require('./hedge-markers')
 
@@ -640,10 +640,16 @@ async function main() {
   let hits = []
   try { hits = hedgeHits(hookInput, raw, process.env) } catch { /* 失灵就不核 */ }
   const claudeBin = resolveClaude()
-  // 打回后的重写：其余几路不再跑，只再核一次没查清标记（脚本命中 + 语义复核）
+  // 打回后的重写：其余几路不再跑，只再核没查清标记（脚本命中 + 语义复核）与引用式链接（5.4.0，纯脚本）
   if (hookInput.stop_hook_active) {
     const hedge = await reviewHedge(claudeBin, hookInput, contextLines, hits, process.env).catch(() => '')
-    if (hedge) fs.writeSync(1, JSON.stringify({ decision: 'block', reason: hedge }))
+    let refs = ''
+    try {
+      const blocks = raw ? hedgeMarkers.turnState(raw, REF_HEADER).blocks : 0
+      if (blocks < hedgeMarkers.MAX_BLOCKS && relativeLinkAuditEnabled(process.env, hookInput)) refs = referenceLinksReason(hookInput.last_assistant_message, hookInput.cwd)
+    } catch { /* 失灵就不核 */ }
+    const again = [hedge, refs].filter(Boolean).join('\n\n')
+    if (again) fs.writeSync(1, JSON.stringify({ decision: 'block', reason: again }))
     return
   }
   let wiki = ''

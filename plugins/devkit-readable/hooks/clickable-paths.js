@@ -179,6 +179,12 @@ const RELATIVE_HREF_NOTE = (head) =>
   '终端照样画下划线、点了打不开。汇报刚写完的 md 时最容易犯——文档里的相对链接属于落盘那一轨，' +
   '照抄进回复前换成绝对路径。devkit-discipline 的回合末核对会按当前目录解析并打回。'
 
+// 2.3.0：只进终端两种形态。Claude Code 终端不渲染引用式（2.1.346 / 2.1.350 / 2.1.356 抓屏实测），
+// webview 没测过，不对它下断言。
+const INLINE_ONLY_NOTE =
+  '- **每一处都写行内式**：方括号后紧跟圆括号和完整链接，同一个链接出现几次就写几次，网址再长也照写。' +
+  '引用式（正文里方括号接方括号、另起一行给标签配网址）终端不渲染，标记和网址会原样露在屏幕上、点不动。'
+
 // 每种形态自带它在注入文本里的措辞。四支共享的规则（四种漏套、判据、适用面、落盘 md、
 // 章节引用四件事）不在这里，见 buildGuidance() / buildCodexGuidance()——同一条规矩只写一处。
 //
@@ -215,6 +221,7 @@ function inlineSpec(form) {
           '**这个宿主里 `file:` 带行号点不动**——它被交给 `ShellExecute`，' +
           '后者把 `#1` 或 `:1` 当成文件名的一部分去找，找不到也不报错。',
         RELATIVE_HREF_NOTE('vscode://file/'),
+        INLINE_ONLY_NOTE,
       ],
     }
   }
@@ -232,6 +239,7 @@ function inlineSpec(form) {
         'Semantic History 交给编辑器跳行，不带才交给系统默认 md 应用（如 Typora）渲染打开。',
       '- href 用绝对路径：`file://` 后紧跟以斜杠开头的路径，合起来三条斜杠。',
       RELATIVE_HREF_NOTE('file:///'),
+      INLINE_ONLY_NOTE,
       '- **链接指向目录时换 scheme**：写成 [hooks/](vscode://file/abs/path/hooks/)——' +
         '圆括号里写 `vscode://file/`，接绝对路径，以斜杠结尾，不带行号；方括号里写目录名加斜杠。' +
         '点开由 VS Code 打开这个目录。目录写成 `file:` 而漏了 `#` 时，' +

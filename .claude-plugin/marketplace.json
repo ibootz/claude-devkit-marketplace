@@ -62,7 +62,7 @@
       "source": "./plugins/devkit-discipline",
       "category": "Productivity",
       "description": "AI 工作纪律 - 语义规则分三层注入 + 1 道硬拦 1 道事后提醒 + 回合末出处审查，附中文消歧 skill",
-      "version": "5.3.0"
+      "version": "5.4.0"
     },
     {
       "name": "devkit-portable-shell",
@@ -97,7 +97,7 @@
       "source": "./plugins/devkit-readable",
       "category": "Productivity",
       "description": "AI 输出更易读 - 可点击路径、自足引用、洞察框；画图四技能，出图前先定图型",
-      "version": "2.2.0"
+      "version": "2.3.0"
     },
     {
       "name": "devkit-session-auto-title",
