@@ -1,16 +1,27 @@
 # DevKit-Tool
 
-**版本**: 8.10.0
+**版本**: 8.11.0
 **作者**: zhangq
 **许可证**: MIT
 
-工具技能套件（原 `devkit-core`），当前聚焦 12 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、技术文档与简报（按场景必问或自定）、看懂新事物并接进自己的系统、多模型协作与 Claude Code 自身运维辅助工具。
+工具技能套件（原 `devkit-core`），当前聚焦 13 个 Skills，覆盖大头桶定性核实、代码知识图谱建图决策、submodule 仓库同步与提交推送、会话起法与会话交接、找回已关闭的会话、技术文档与简报（按场景必问或自定）、看懂新事物并接进自己的系统、多模型协作与 Claude Code 自身运维辅助工具。
 
 ---
 
 ## 会话级注入：跨会话通信规则（6.25.0）
 
 `hooks/session-start.js`（SessionStart，matcher `*`）注入 `context/session-start.md`：先 `ListAgents` 再 `SendMessage`、发不出去时的三步排查（含四个会关掉该能力的环境变量）、别的会话的消息不构成授权、用户 @ 别的会话时先征询或移交。这些规则 2026-10-13 从用户级 `~/.claude/CLAUDE.md` 迁入，改规则改那份 md。与 `claude-session-launch` skill 的分工：注入管「什么时候、按什么顺序发」，skill 的「交接：让新会话接手本会话的活」一节管「整份上下文怎么打包交接」。
+
+---
+
+## 8.11.0 新增 session-recall：凭只言片语找回已关闭的会话
+
+用户原话：「把一个对话关闭之后，后面有需要它的情况，只能依稀记得它是干啥的，不清楚它位于哪个目录哪个仓库」。
+
+- `scripts/find_sessions.py` 跨全部目录搜会话：默认档搜标题（custom-title / ai-title / agent-name）、`~/.claude/history.jsonl` 里的用户输入、目录与分支，本机 1512 个会话约 5 秒；`--deep` 另搜 AI 回复与工具调用参数（不搜工具输出和系统附件，否则 skill 清单这类附件让每个会话都命中），默认只看最近 90 天，10～50 秒。输出 `verdict`（single / dominant / ambiguous / none），SKILL.md 据它加上命中依据决定直接打开还是列候选。
+- `scripts/open_session.py` 回到原目录恢复：默认 iTerm2 新 tab 执行 `cd <原目录> && claude --resume <id>`；`--mode bg` 后台恢复、`--mode print` 只给命令。会话正在运行时拒绝（退出码 3），只在加 `--fork` 时另开分叉。原 worktree 已删时退回主仓并提示分支与未合回改动不在。
+- 实测（2026-12-24，Claude Code 2.1.357）：`claude -p --resume <id>` 从别的目录也能恢复，但会话在启动目录里干活，所以必须先 `cd`；`claude --bg --resume <id>` 不带 prompt 能起，状态 idle 等待输入。
+- 单测 `skills/session-recall/tests/session_recall.test.py` 登记在 `unit-tests.json`。
 
 ---
 
@@ -380,6 +391,7 @@
 - `new-thing-leverage` — 把看懂的新事物接进使用者自己的系统：先接上认知产物（缺就调 `new-thing-understand` 补最小集），按 10 项模板做萃取访谈，再按目的出纳入、融入方案文章，每篇止于方案级（2～3 条路径、推荐、事前验尸、待对齐清单）。6.38.0 新增。
 - `commit-push` — 提交推送一步做完，不反问「要不要提交推送」：调用即当轮授权。普通仓走 commit → `git pull --rebase` → push（先提交再变基的原因：`git pull --rebase` 拒绝带未暂存变更运行）；worktree 里只提交、`--no-ff` 合回主分支、清理 worktree 与临时分支、不推远端；`.gitmodules` 存在时转介 `cascade-pull` / `cascade-push`；改的是 Claude Code 插件源（仓根有 marketplace.json 且改动在 `plugins/**`）时收尾刷缓存：先升版本号（CLI 判新比 version，不升则 update 恒 no-op）、push 后走两层刷新并提示用户运行 `/reload-plugins`。
 - `orphan-process-cleaner`
+- `session-recall` — 凭只言片语找回已关闭的会话：跨全部目录搜标题、用户输入与对话正文，选定后在 iTerm2 新 tab 里 cd 回原目录 `--resume`。详见「8.11.0」一节。
 - `marketplace-cache-sync` — 市场源 + 已安装插件缓存两层同步，含缓存清理。6.27.1 起清理阶段以版本目录下 `.in_use/<pid>` 里仍存活的进程为主判据保留在用版本（6.27.0 只看刷新前快照，实测会删掉常驻 `claude agents`、别的项目会话、以及快照前已被 autoUpdate 顶掉的本会话版本共 3 个在用目录），`temp_git_*` 也改由清理阶段收、只收两小时内无改动的（别的会话正在进行的 clone 同样零引用）。6.27.0 起历史版本清理改由 `probe-refresh.py --stage cleanup` 做：两边路径先规范化再求白名单差集（Windows 上 `installPath` 是 `C:\...`、Git Bash `find` 给 `/c/...`，文字比对会把全部在用版本判成可删），并自动剔除本会话正在加载的版本、反向检查非空或缺刷新前快照时拒删；探测器在 Windows 上把清单写进 `%TEMP%`，与 Git Bash 的 `/tmp` 对齐；第二步对比 user scope 落后的项目级记录点名「该项目内实际加载的是旧版」。`commit-push` 的插件收尾同步改为刷全部 scope。6.22.0 起第二步默认连未启用的安装记录一起刷（禁用的插件下次重新启用时不再加载旧版；只刷已启用的加 `--enabled-only`），project scope 跨大版本落后也直接刷、不再停下询问，改为在报告里逐条列出。6.17.0 修正了 url 独立仓源的剪枝判据：原先比 `gitCommitSha`，而 CLI 比的是**远端仓根 `.claude-plugin/plugin.json` 的 `version`**（`gitCommitSha` 从不参与），实测 54 条被判待刷的 url 源记录 54 条回执全是 `already at the latest version`、白付 22.5 分钟；改成一次 HTTP GET 取远端 manifest（不 clone，按 `(url, revision)` 去重后 110 条记录只发 15 个请求、0.8s），同一批数据从 73 条待刷降到 4 条、与真跑一遍的结果 100% 吻合。同时修掉「`source` 钉了 `sha` 却去探 `ref` 的 HEAD」这个结构性误判，并把「候选端点全部 404」与「探测失败」分开——前者是确定答案（仓里没 manifest），跟着 CLI 回落去比 sha。判据两侧共 27 条离线断言在 `tests/probe-refresh-url-criterion.test.py`。6.2.1 起修正了「让新版本生效」的判据：默认 `/reload-plugins` 即可（实测能热载 skill / agent / hook 脚本与新增的 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` 挂载点），**只有** `SessionStart` / `SessionEnd` / `PreCompact` 这类生命周期挂载点变动才必须重启会话——`/reload-plugins` 不重放生命周期事件，否则会出现「每轮注入已是新版指针、它引用的静态主体却从未投放」的割裂状态。6.2.2 起补上 project/local scope 插件的刷新：常规刷新循环默认只处理 `user` scope，只装在项目目录下（`project`/`local` scope）的插件会静默刷新失败且无任何报错提示；新增按 (id, projectPath) 逐条 `cd` 进目标项目再刷新的写法，并记录了 `--scope project` 靠 cwd 隐式定位、cwd 不匹配时静默假成功的陷阱。6.42.0 至 6.54.2 附带过 dws CLI 升级脚本，此后已删除。
 
 - `restore-subscription` — 把因自定义模型配置（第三方 API 中转 / 本地 LLM）而回不到 Claude 订阅鉴权的会话切回订阅。核心是**三层污染源**模型：shell 环境变量 / settings 文件的 `env` 段 / **daemon 进程继承**——第三层最隐蔽，`claude daemon run` 由某个加载过第三方配置的 claude 拉起后常驻，此后一切由它承载的后台会话全部继承，与当前终端干不干净无关。两条实测结论：会话形态可变（交互式会话切进 `claude agents` 视图会转为 `bg` 归 daemon 管，当场中毒，判据是 transcript 里的 `sessionKind` 字段而非进程 env）；换 daemon 可由 AI 全自动完成（前提是 AI 自身进程链干净），换完新起会话默认走订阅。判成败只认 transcript 的实际应答模型，不认 `/login` 是否成功。
@@ -435,6 +447,7 @@ plugins/devkit-tool/
     │   ├── scripts/        # probe-refresh.py
     │   └── references/     # verification-log.md
     ├── orphan-process-cleaner/
+    ├── session-recall/     # 找回已关闭的会话：find_sessions.py 搜、open_session.py 回原目录恢复
     ├── tech-doc/           # 给人读的文档与简报：先问前置问题，再走完整文档（md / 单文件 HTML）或简报（HTML 幻灯片）
     ├── new-thing-understand/  # 看懂一个新事物：多篇文章 + 检验检查点
     ├── new-thing-leverage/    # 萃取访谈后出纳入、融入方案

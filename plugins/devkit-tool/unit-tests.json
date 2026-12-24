@@ -9,6 +9,7 @@
     { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-style.test.py"] },
     { "run": ["uv", "run", "--quiet", "--with", "beautifulsoup4", "python", "tests/tech-doc-deck-wiki.test.py"] },
     { "run": ["python3", "skills/orphan-process-cleaner/tests/find_bg_procs.test.py"] },
+    { "run": ["python3", "skills/session-recall/tests/session_recall.test.py"] },
     { "run": ["node", "hooks/tests/worktree-cwd-recovery.js"] },
     { "run": ["node", "hooks/tests/session-start-host.js"] },
     { "run": ["bash", "hooks/tests/codegraph-hint-gating.sh"], "platforms": ["darwin", "linux"] }
